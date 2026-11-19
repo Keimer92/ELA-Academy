@@ -195,8 +195,6 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
   final _pairingCtrl = TextEditingController();
   List<PaymentWithStudent> _recentPayments = [];
   bool _loadingPayments = true;
-  bool _autoSend = true;
-  bool _autoSendLoading = true;
   bool _waProcessing = false;
   bool _usePairingCode = false;
 
@@ -219,7 +217,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
   }
 
   Future<void> _loadData() async {
-    await Future.wait([_loadPayments(), _loadAutoSend()]);
+    await _loadPayments();
   }
 
   Future<void> _loadPayments() async {
@@ -228,19 +226,6 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
       if (mounted) setState(() => _recentPayments = payments.take(10).toList());
     } catch (_) {}
     if (mounted) setState(() => _loadingPayments = false);
-  }
-
-  Future<void> _loadAutoSend() async {
-    try {
-      final val = await getSetting('whatsapp_auto_send');
-      if (mounted) setState(() => _autoSend = val != 'false');
-    } catch (_) {}
-    if (mounted) setState(() => _autoSendLoading = false);
-  }
-
-  Future<void> _toggleAutoSend() async {
-    setState(() => _autoSend = !_autoSend);
-    await setSetting('whatsapp_auto_send', _autoSend ? 'true' : 'false');
   }
 
   Color _statusColor(String status) {
@@ -446,38 +431,6 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Column(
             children: _recentPayments.map((p) => _paymentItem(theme, p)).toList(),
-          ),
-        ),
-      );
-    }
-
-    if (!_autoSendLoading) {
-      list.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: InkWell(
-            onTap: _toggleAutoSend,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text('Enviar recibo automáticamente al registrar un pago',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface)),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 36,
-                    height: 20,
-                    child: Switch.adaptive(
-                      value: _autoSend,
-                      onChanged: (_) => _toggleAutoSend(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       );

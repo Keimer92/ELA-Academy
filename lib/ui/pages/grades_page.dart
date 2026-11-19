@@ -439,8 +439,13 @@ class _GradesPageState extends ConsumerState<GradesPage> {
 
   Future<void> _openCertificateModal({required bool certForAll}) async {
     String? templatePath;
+    final savedTemplate = await getSetting('certificate_last_template');
+    if (!mounted) return;
+    if (savedTemplate != null && savedTemplate.isNotEmpty && File(savedTemplate).existsSync()) {
+      templatePath = savedTemplate;
+    }
     String selectedLevel = '';
-    String format = 'pptx';
+    String format = 'pdf';
     final dateCtrl = TextEditingController(text: _getSaturdayDate());
 
     await showDialog(
@@ -562,7 +567,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                         allowedExtensions: ['pptx'],
                       );
                       if (pick != null && pick.files.isNotEmpty) {
-                        setDState(() => templatePath = pick.files.first.path);
+                        final path = pick.files.first.path;
+                        setDState(() => templatePath = path);
+                        if (path != null) {
+                          await setSetting('certificate_last_template', path);
+                        }
                       }
                     },
                   ),
@@ -571,8 +580,8 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     initialValue: format,
                     decoration: const InputDecoration(labelText: 'Formato'),
                     items: const [
-                      DropdownMenuItem(value: 'pptx', child: Text('PowerPoint (.pptx)')),
                       DropdownMenuItem(value: 'pdf', child: Text('PDF (.pdf)')),
+                      DropdownMenuItem(value: 'pptx', child: Text('PowerPoint (.pptx)')),
                       DropdownMenuItem(value: 'png', child: Text('Imágenes (.png)')),
                     ],
                     onChanged: (v) => setDState(() => format = v!),

@@ -26,6 +26,7 @@ import '../ui/pages/cloud_setup_page.dart';
 import '../ui/pages/teachers_page.dart';
 import '../ui/pages/users_page.dart';
 import '../ui/components/whatsapp_topbar_button.dart';
+import '../ui/components/receipt_toggle_button.dart';
 
 class _NavDest {
   final IconData icon;
@@ -427,6 +428,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                 fontSize: 16,
                 color: theme.colorScheme.primary,
               )),
+          if (Platform.isWindows) ...[
+            const SizedBox(width: 12),
+            const ReceiptToggleButton(),
+          ],
           const Spacer(),
           _buildSyncIndicator(compact: true),
           const SizedBox(width: 8),

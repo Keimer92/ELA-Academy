@@ -314,19 +314,116 @@ void _replaceFileInArchive(Archive archive, String name, List<int> content) {
   archive.addFile(ArchiveFile(name, content.length, content));
 }
 
-Future<void> _convertWithPowerShell(
+Future<String?> _convertWithPowerShell(
   String inputPath,
   String outputPath,
   String format,
 ) async {
   final script = r'''
 param([string]$InputPath, [string]$OutputPath, [string]$Format)
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class PdfFileLocker
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RM_UNIQUE_PROCESS
+    {
+        public int dwProcessId;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime;
+    }
+
+    private const int CCH_RM_MAX_APP_NAME = 255;
+    private const int CCH_RM_MAX_SVC_NAME = 63;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCH_RM_MAX_APP_NAME + 1)]
+        public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCH_RM_MAX_SVC_NAME + 1)]
+        public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool bRestartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmEndSession(uint pSessionHandle);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, RM_UNIQUE_PROCESS[] rgApplications, uint nServices, string[] rgsServiceNames);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[] rgAffectedApps, out uint lpdwRebootReasons);
+
+    public static int[] GetLockingPids(string path)
+    {
+        var pids = new List<int>();
+        uint session;
+        if (RmStartSession(out session, 0, Guid.NewGuid().ToString()) != 0) return pids.ToArray();
+        try
+        {
+            uint needed = 0, count = 0, reasons;
+            if (RmRegisterResources(session, 1, new[] { path }, 0, null, 0, null) != 0) return pids.ToArray();
+            if (RmGetList(session, out needed, ref count, null, out reasons) == 234)
+            {
+                var infos = new RM_PROCESS_INFO[needed];
+                count = needed;
+                if (RmGetList(session, out needed, ref count, infos, out reasons) == 0)
+                    foreach (var info in infos) pids.Add(info.Process.dwProcessId);
+            }
+        }
+        finally { RmEndSession(session); }
+        return pids.ToArray();
+    }
+}
+'@ -ErrorAction Stop
+
+function Close-PdfViewer([string]$path) {
+    $pids = [PdfFileLocker]::GetLockingPids($path)
+    foreach ($id in $pids) {
+        if ($id -le 4) { continue }
+        $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if ($null -ne $proc) {
+            try { [void]$proc.CloseMainWindow() } catch {}
+        }
+    }
+    if ($pids.Count -gt 0) { Start-Sleep -Milliseconds 700 }
+    $remaining = [PdfFileLocker]::GetLockingPids($path)
+    foreach ($id in $remaining) {
+        if ($id -le 4) { continue }
+        $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if ($null -ne $proc) {
+            try { $proc.Kill() } catch {}
+        }
+    }
+    if ($remaining.Count -gt 0) { Start-Sleep -Milliseconds 400 }
+}
+
+$ppt = $null
+$presentation = $null
 try {
     $ppt = New-Object -ComObject PowerPoint.Application
     if ($Format -eq "pdf") {
+        $finalPath = $OutputPath
+        if (Test-Path -LiteralPath $finalPath) {
+            Close-PdfViewer $finalPath
+            Remove-Item -LiteralPath $finalPath -Force -ErrorAction SilentlyContinue
+        }
         $presentation = $ppt.Presentations.Open($InputPath, $true, $false, $false)
-        $presentation.SaveAs($OutputPath, 32)
+        $presentation.SaveAs($finalPath, 32)
         $presentation.Close()
+        $presentation = $null
+        Write-Output "OUTPUT_PATH=$finalPath"
     } elseif ($Format -eq "png") {
         $presentation = $ppt.Presentations.Open($InputPath, $false, $false, $true)
         if ($ppt.Windows.Count -gt 0) {
@@ -352,16 +449,23 @@ try {
             $i++
         }
         $presentation.Close()
+        $presentation = $null
+        Write-Output "OUTPUT_PATH=$OutputPath"
     }
 } catch {
     Write-Error $_.Exception.Message
     exit 1
 } finally {
+    if ($presentation -ne $null) {
+        try { $presentation.Close() } catch {}
+    }
     if ($ppt -ne $null) {
-        if ($ppt.Presentations.Count -eq 0) {
-            $ppt.Quit()
-        }
-        [System.Runtime.Interopservices.Marshal]::ReleaseComObject($ppt) | Out-Null
+        try {
+            if ($ppt.Presentations.Count -eq 0) {
+                $ppt.Quit()
+            }
+            [System.Runtime.Interopservices.Marshal]::ReleaseComObject($ppt) | Out-Null
+        } catch {}
     }
 }
 ''';
@@ -381,6 +485,10 @@ try {
   if (result.exitCode != 0) {
     throw Exception('Error convirtiendo con PowerPoint: ${result.stderr}');
   }
+
+  final out = result.stdout as String? ?? '';
+  final match = RegExp(r'^OUTPUT_PATH=(.+)$', multiLine: true).firstMatch(out);
+  return match?.group(1)?.trim();
 }
 
 Future<Map<String, dynamic>> generateCertificates({
@@ -405,73 +513,91 @@ Future<Map<String, dynamic>> generateCertificates({
   await Directory(baseDir).create(recursive: true);
 
   final safeDate = deliveryDate.replaceAll('/', '-');
-  final pptxPath = '$baseDir/Todos los estudiantes $safeDate.pptx';
+  final outputName = 'Todos los estudiantes $safeDate';
+  final keepPptx = format == 'pptx';
+
+  // En PDF/PNG el PowerPoint es solo un paso intermedio: se genera en el
+  // temporal para que la carpeta de salida contenga únicamente el resultado.
+  final pptxPath = keepPptx
+      ? '$baseDir/$outputName.pptx'
+      : '${Directory.systemTemp.path}/ela_cert_${DateTime.now().microsecondsSinceEpoch}.pptx';
   await File(pptxPath).writeAsBytes(pptx);
 
   int errors = 0;
 
-  if (format == 'pdf') {
-    if (!Platform.isWindows) {
-      throw Exception('La conversión a PDF solo está disponible en Windows (requiere PowerPoint).');
-    }
-    onProgress?.call(1, 1, 'Convirtiendo a PDF...');
-
-    final pdfPath = '$baseDir/Todos los estudiantes $safeDate.pdf';
-
-    try {
-      await _convertWithPowerShell(pptxPath, pdfPath, 'pdf');
-    } catch (e) {
-      errors = students.length;
-      throw Exception(
-        'No se pudo convertir a PDF. Asegúrate de tener PowerPoint instalado.\n'
-        'Error: $e',
-      );
-    }
-
-    if (Platform.isWindows) {
-      try {
-        await Process.run('cmd', ['/c', 'start', '', pdfPath], runInShell: true);
-      } catch (_) {}
-    }
-  } else if (format == 'png') {
-    if (!Platform.isWindows) {
-      throw Exception('La exportación a imágenes solo está disponible en Windows (requiere PowerPoint).');
-    }
-    onProgress?.call(1, 1, 'Exportando imágenes PNG...');
-
-    final pngDir = '$baseDir/Todos los estudiantes $safeDate';
-    await Directory(pngDir).create(recursive: true);
-
-    try {
-      await _convertWithPowerShell(pptxPath, pngDir, 'png');
-      for (int i = 0; i < students.length; i++) {
-        final safeName = students[i].name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-        final src = '$pngDir/temp_slide_${i + 1}.png';
-        final dst = '$pngDir/${i + 1}. $safeName.png';
-        final srcFile = File(src);
-        if (await srcFile.exists()) {
-          await srcFile.rename(dst);
-        } else {
-          errors++;
-        }
+  try {
+    if (format == 'pdf') {
+      if (!Platform.isWindows) {
+        throw Exception('La conversión a PDF solo está disponible en Windows (requiere PowerPoint).');
       }
-    } catch (e) {
-      errors = students.length;
-      throw Exception(
-        'No se pudieron exportar las imágenes. Asegúrate de tener PowerPoint instalado.\n'
-        'Error: $e',
-      );
-    }
+      onProgress?.call(1, 1, 'Convirtiendo a PDF...');
 
-    if (Platform.isWindows) {
+      final pdfPath = '$baseDir/$outputName.pdf';
+
+      String finalPdfPath = pdfPath;
       try {
-        await Process.run('explorer', [pngDir], runInShell: true);
+        final converted = await _convertWithPowerShell(pptxPath, pdfPath, 'pdf');
+        if (converted != null && converted.isNotEmpty) finalPdfPath = converted;
+      } catch (e) {
+        errors = students.length;
+        throw Exception(
+          'No se pudo convertir a PDF. Asegúrate de tener PowerPoint instalado '
+          'y de que el PDF no esté abierto en otro programa.\n'
+          'Error: $e',
+        );
+      }
+
+      if (Platform.isWindows) {
+        try {
+          await Process.run('cmd', ['/c', 'start', '', finalPdfPath], runInShell: true);
+        } catch (_) {}
+      }
+    } else if (format == 'png') {
+      if (!Platform.isWindows) {
+        throw Exception('La exportación a imágenes solo está disponible en Windows (requiere PowerPoint).');
+      }
+      onProgress?.call(1, 1, 'Exportando imágenes PNG...');
+
+      final pngDir = '$baseDir/$outputName';
+      await Directory(pngDir).create(recursive: true);
+
+      try {
+        await _convertWithPowerShell(pptxPath, pngDir, 'png');
+        for (int i = 0; i < students.length; i++) {
+          final safeName = students[i].name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+          final src = '$pngDir/temp_slide_${i + 1}.png';
+          final dst = '$pngDir/${i + 1}. $safeName.png';
+          final srcFile = File(src);
+          if (await srcFile.exists()) {
+            await srcFile.rename(dst);
+          } else {
+            errors++;
+          }
+        }
+      } catch (e) {
+        errors = students.length;
+        throw Exception(
+          'No se pudieron exportar las imágenes. Asegúrate de tener PowerPoint instalado.\n'
+          'Error: $e',
+        );
+      }
+
+      if (Platform.isWindows) {
+        try {
+          await Process.run('explorer', [pngDir], runInShell: true);
+        } catch (_) {}
+      }
+    } else if (Platform.isWindows) {
+      try {
+        await Process.run('cmd', ['/c', 'start', '', pptxPath], runInShell: true);
       } catch (_) {}
     }
-  } else if (Platform.isWindows) {
-    try {
-      await Process.run('cmd', ['/c', 'start', '', pptxPath], runInShell: true);
-    } catch (_) {}
+  } finally {
+    if (!keepPptx) {
+      try {
+        await File(pptxPath).delete();
+      } catch (_) {}
+    }
   }
 
   return {'success': 1, 'errors': errors};

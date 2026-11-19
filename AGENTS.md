@@ -15,7 +15,7 @@
 - `lib/database/sync_schemas.dart` — Postgres-compatible DDL for all 12 sync tables (legacy, unused by D1)
 - `lib/services/` — Auth, Activation, D1 client/engine, WhatsApp service, Sync provider
 - `lib/services/sync_provider.dart` — `SyncStateNotifier` (StateNotifier), debounced auto-sync, full sync logic
-- `lib/ui/pages/` — 10 screens (home, students, teachers, levels, payments, attendance, grades, users, settings, info). WhatsApp ya no tiene página: se gestiona desde `lib/ui/components/whatsapp_topbar_button.dart` (dropdown en el topbar: QR, código de vinculación, iniciar/cerrar, auto-enviar, últimos pagos)
+- `lib/ui/pages/` — 10 screens (home, students, teachers, levels, payments, attendance, grades, users, settings, info). WhatsApp ya no tiene página: se gestiona desde `lib/ui/components/whatsapp_topbar_button.dart` (dropdown en el topbar: QR, código de vinculación, iniciar/cerrar, últimos pagos). El toggle de auto-enviar de recibos vive aparte en `lib/ui/components/receipt_toggle_button.dart`, junto al título del topbar (solo Windows).
 - `lib/ui/components/` — Shared widgets (ConfirmDialog)
 - `lib/ui/themes/` — 9 acentos macOS + theme provider (modo sistema/claro/oscuro)
 - `lib/router/` — GoRouter config with auth redirect guard
@@ -167,6 +167,13 @@ La tarjeta **Windows Build** ofrece tres subcards:
 | Windows `<arch>` | `windows-build` | carpeta Release (solo build) |
 | Portable (un exe) | `flutter-portable` | `<name> v<ver> <arch> portable.exe` (~48 MB, extrae al arrancar) |
 | Instalador | `flutter-installer` | `<name> v<ver> <arch> Setup.exe` (~32 MB, NSIS LZMA) |
+
+> `<name>` en los artefactos es el **nombre visible** `display_name:` de
+> `pubspec.yaml` (en este proyecto, `ELA Academy`), no el nombre técnico
+> `name:`. Compass lee `display_name:` para nombrar todo artefacto de release
+> (Windows, portable, installer, APK, AAB); si no existe, cae a `name:`. El exe
+> real del Release sigue llamándose `ela_academy.exe` (lo decide CMake, no
+> Compass). Sin `display_name:`, el instalador saldría `ela_academy v...`.
 
 - El portable comprime la carpeta Release completa con gzip (`BestCompression`),
   la extrae a `%LOCALAPPDATA%\<App>\<hash>\` y lanza el exe real con cwd ahí,
