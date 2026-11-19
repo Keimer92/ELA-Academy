@@ -15,7 +15,7 @@
 - `lib/database/sync_schemas.dart` — Postgres-compatible DDL for all 12 sync tables (legacy, unused by D1)
 - `lib/services/` — Auth, Activation, D1 client/engine, WhatsApp service, Sync provider
 - `lib/services/sync_provider.dart` — `SyncStateNotifier` (StateNotifier), debounced auto-sync, full sync logic
-- `lib/ui/pages/` — 11 screens (home, students, teachers, levels, payments, attendance, grades, users, settings, info, whatsapp)
+- `lib/ui/pages/` — 10 screens (home, students, teachers, levels, payments, attendance, grades, users, settings, info). WhatsApp ya no tiene página: se gestiona desde `lib/ui/components/whatsapp_topbar_button.dart` (dropdown en el topbar: QR, código de vinculación, iniciar/cerrar, auto-enviar, últimos pagos)
 - `lib/ui/components/` — Shared widgets (ConfirmDialog)
 - `lib/ui/themes/` — 9 acentos macOS + theme provider (modo sistema/claro/oscuro)
 - `lib/router/` — GoRouter config with auth redirect guard
@@ -66,6 +66,7 @@
 - Dart parses stdout lines and emits state via Riverpod
 - Engine session auth is stored in `{app_data_dir}/whatsapp_auth/`
 - Auto-send pending receipts: `WhatsAppStateNotifier._processPendingPayments()` runs on `status == 'connected'`
+- UI: no hay página de WhatsApp; todo se gestiona desde el dropdown del botón del topbar (`whatsapp_topbar_button.dart`). El QR del motor es texto plano (`QR:2@...`), así que se renderiza con `QrImageView` (fallback) y solo usa `Image.memory` si viene como `data:image/`. El archivo `whatsapp_page.dart` fue eliminado.
 
 ### WhatsApp — motor canónico y cómo lo integra Compass
 

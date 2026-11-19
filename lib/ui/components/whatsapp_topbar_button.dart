@@ -192,16 +192,30 @@ class _WADropdown extends ConsumerStatefulWidget {
 }
 
 class _WADropdownState extends ConsumerState<_WADropdown> {
+  final _pairingCtrl = TextEditingController();
   List<PaymentWithStudent> _recentPayments = [];
   bool _loadingPayments = true;
   bool _autoSend = true;
   bool _autoSendLoading = true;
   bool _waProcessing = false;
+  bool _usePairingCode = false;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _pairingCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submitPairingCode() {
+    final code = _pairingCtrl.text.trim();
+    if (code.length != 9) return;
+    ref.read(whatsAppStateProvider.notifier).sendPairingCode(code);
   }
 
   Future<void> _loadData() async {
@@ -388,6 +402,19 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
 
     if (waState.status == 'qr' && waState.qr != null) {
       list.add(_buildQrSection(theme, waState.qr!));
+      if (_usePairingCode) {
+        list.add(_buildPairingInput(theme));
+      }
+      list.add(Center(
+        child: TextButton.icon(
+          onPressed: () => setState(() => _usePairingCode = !_usePairingCode),
+          icon: Icon(_usePairingCode ? Icons.qr_code : Icons.keyboard, size: 16),
+          label: Text(
+            _usePairingCode ? 'Usar código QR' : 'Usar código de vinculación',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      ));
     }
 
     if (waState.clientInfo != null) {
@@ -489,6 +516,46 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPairingInput(ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Escribe el código de 8 dígitos que aparece en WhatsApp.',
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(153)),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _pairingCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Código de 8 dígitos',
+                prefixIcon: Icon(Icons.pin),
+                hintText: 'XXXX-XXXX',
+                isDense: true,
+              ),
+              keyboardType: TextInputType.number,
+              maxLength: 9,
+              onSubmitted: (_) => _submitPairingCode(),
+            ),
+            const SizedBox(height: 6),
+            FilledButton(
+              onPressed: _submitPairingCode,
+              child: const Text('Vincular con código', style: TextStyle(fontSize: 13)),
+            ),
+          ],
+        ),
       ),
     );
   }
