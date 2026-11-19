@@ -1,0 +1,307 @@
+# ELA Academy — Project Context
+
+## Stack
+- **Framework:** Flutter 3.38+ (Dart 3.10+)
+- **State management:** Riverpod (flutter_riverpod 2.6, riverpod 2.6)
+- **Routing:** go_router 14.8 (ShellRoute + NavigationRail)
+- **Local DB:** raw sqlite3 (`sqlite3` + `sqlite3_flutter_libs`, no codegen)
+- **Remote DB:** Cloudflare D1 via shared kit (`D:\Mis Proyectos\Core Station\Cloudflare D1`), instance `ela-academy-flutter`
+- **Auth:** Local SHA-256 (offline only)
+- **WhatsApp:** Node.js sidecar (`@whiskeysockets/baileys`) via `dart:io` Process
+- **Platforms:** Android + Windows (WhatsApp: Windows only)
+
+## Architecture
+- `lib/database/database.dart` — All CRUD (~55 functions, ~1964 lines) + `dataChangeCallbacks` list for triggering sync
+- `lib/database/sync_schemas.dart` — Postgres-compatible DDL for all 12 sync tables (legacy, unused by D1)
+- `lib/services/` — Auth, Activation, D1 client/engine, WhatsApp service, Sync provider
+- `lib/services/sync_provider.dart` — `SyncStateNotifier` (StateNotifier), debounced auto-sync, full sync logic
+- `lib/ui/pages/` — 11 screens (home, students, teachers, levels, payments, attendance, grades, users, settings, info, whatsapp)
+- `lib/ui/components/` — Shared widgets (ConfirmDialog)
+- `lib/ui/themes/` — 9 acentos macOS + theme provider (modo sistema/claro/oscuro)
+- `lib/router/` — GoRouter config with auth redirect guard
+- `whatsapp_engine/` — carpeta **generada** por Compass Go (no versionada): `index.js` (bundle single-file) + `node.exe`. No editar a mano.
+
+## Conventions
+- No comments in code unless necessary
+- Spanish UI labels
+- CRUD pages: ConsumerStatefulWidget, DataTable inside Card (full width, no horizontal scroll), AlertDialog forms
+- Auth: `authStateProvider` (StateProvider<AuthUser?>) via Riverpod
+- Router: `appRouterProvider` (Provider<GoRouter>) with `_RouterNotifier` + `refreshListenable`
+- DB: synchronous-style `getDb()` (returns a wrapper around sqlite3.Database), no async ORM
+- Passwords: SHA-256 via `sha256Hex()` from database.dart
+- Look macOS centralizado en `app_theme.dart`: fondos neutros (el acento tiñe controles, no el background), tipografía del sistema (Segoe UI), todos los component themes definidos ahí — no estilos inline por página
+- Temas: modo `system|light|dark` (setting `theme_mode`, default `system`) + acento (setting `theme`, 9 ids sin sufijo). `AppTheme.fromId()` y `parseThemeMode()` normalizan valores legacy sin escribir en DB. Selector en `_showThemePicker()` de `app_router.dart`
+- Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: archivo DB `school_tracker.db`, los settings `d1_worker_url`/`d1_school_key`/`d1_device_id`, las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
+
+## Key Files
+| File | Purpose |
+|------|---------|
+| `lib/app.dart` | Entry point, loads DB + auth init |
+| `lib/database/database.dart` | All SQL CRUD operations (~55 functions, ~1964 lines) |
+| `lib/database/sync_schemas.dart` | Postgres-compatible DDL for all 12 sync tables |
+| `lib/services/auth_service.dart` | login, checkAuth, logout, initAuth |
+| `lib/services/auth_provider.dart` | authStateProvider, authInitProvider |
+| `lib/services/whatsapp_service.dart` | Node.js process manager for WhatsApp |
+| `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |
+| `lib/services/sync_provider.dart` | SyncStateNotifier (StateNotifier), debounced auto-sync, full sync logic |
+| `lib/services/d1_sync.dart` | D1 client + `D1SyncEngine` (push/pull, cursores, tombstones, FKs por `sync_id`) |
+| `lib/ui/pages/cloud_setup_page.dart` | Conexión al worker (URL + clave), prueba y primera sincronización |
+| `lib/services/certificate_service.dart` | PPTX template → PDF/PNG via PowerPoint COM (PowerShell); per-student slide cloning + placeholder replacement |
+| `lib/services/backup_service.dart` | Respaldo manual (`VACUUM INTO`) a `Documents/ELA Academy/Backups` + importación selectiva de tablas desde un `.db` externo |
+| `lib/router/app_router.dart` | GoRouter routes, _RouterNotifier, AppShell |
+| `lib/ui/themes/app_theme.dart` | 9 acentos macOS (`blue`…`slate`), fondos neutros, textTheme + todos los component themes |
+| `lib/ui/themes/theme_provider.dart` | `themeModeProvider` (default `system`), `activeThemeProvider` (default `blue`), `parseThemeMode`, aliases legacy |
+| `lib/ui/pages/payments_page.dart` | Full Tauri parity — SplitLayout, ~2100 lines |
+| `whatsapp_engine/index.js` | **Generado por Compass** — bundle single-file del motor canónico (gitignored) |
+| `whatsapp_engine/node.exe` | **Generado por Compass** — sidecar Node del motor (gitignored) |
+| `use-whatsapp-engine` | Marcador (vacío) que le dice a Compass que el proyecto usa el motor |
+| `windows/CMakeLists.txt` | Instala `whatsapp_engine/` junto al exe; `project(ela_academy)` / `BINARY_NAME "ela_academy"` (nombre técnico del exe) |
+
+## WhatsApp Architecture
+- `whatsapp_service.dart` spawns `node whatsapp_engine/index.js` as a child process (Windows only; Android returns `supported=false`)
+- Engine reads JSON commands from stdin (`send`, `send_image`)
+- Engine writes status lines to stdout (`STATUS:`, `QR:`, `PAIR_CODE:`, `SENDING:`, etc.) — el QR se emite como `QR:<dataUrl>`, **no** `QR_DATA_URL:`
+- `_findEngine()` (`whatsapp_service.dart:63`) busca el motor en `cwd/whatsapp_engine` → `exeDir/whatsapp_engine` → app docs; `exeDir` se resuelve con `Platform.resolvedExecutable` (no con `Directory.current`)
+
+- Dart parses stdout lines and emits state via Riverpod
+- Engine session auth is stored in `{app_data_dir}/whatsapp_auth/`
+- Auto-send pending receipts: `WhatsAppStateNotifier._processPendingPayments()` runs on `status == 'connected'`
+
+### WhatsApp — motor canónico y cómo lo integra Compass
+
+> El motor de WhatsApp es **centralizado** y vive en el **corekit de Compass Go**
+> (`corekit/whatsapp`). Este proyecto **no contiene ni edita** el motor: Compass
+> copia (etaja) una copia compilada en `whatsapp_engine/` cada vez que compila o
+> ejecuta el proyecto.
+
+**Dónde vive el motor canónico** (resuelto por Compass, en este orden):
+1. Variable de entorno `COMPASS_WHATSAPP_ENGINE` (la fija `install.bat` de Compass apuntando a `%LOCALAPPDATA%\Programs\Keimer\corekit\whatsapp`)
+2. `<carpeta del exe de Compass>/corekit/whatsapp`
+3. `<cwd de Compass>/corekit/whatsapp` (modo desarrollo desde el repo)
+
+**Qué etaja Compass en este proyecto** (`internal/tasks/whatsapp_engine.go` de Compass):
+
+| Archivo | Origen | Formato |
+|---|---|---|
+| `whatsapp_engine/index.js` | `corekit/whatsapp/single/index.js` | bundle **single-file** (`node bundle.mjs --single`), ~4.4 MB |
+| `whatsapp_engine/node.exe` | `corekit/whatsapp/node.exe` | sidecar Node, ~70 MB |
+
+**Cuándo se etaja:** al ejecutar la tarea `whatsapp` de Compass, al compilar
+(`flutter build windows --release`) y al lanzar (`flutter run -d windows`), vía
+`prepareWhatsappEngine()` en `internal/tasks/flutter.go`.
+
+**Cuándo se borra:** tras un release correcto desde Compass, el motor se
+elimina de `whatsapp_engine/` del proyecto porque CMake ya copió su propia
+versión dentro de `build\windows\x64\runner\Release\whatsapp_engine\`. La
+carpeta **solo existe mientras dura el build**; no se mantiene duplicada.
+
+**Motor en uso al recompilar:** si abres la app (o el portable) y luego
+recompilas, queda un `node.exe` vivo dentro del Release; Windows no deja
+sobrescribirlo y CMake falla con `Permission denied` (MSB3073). Compass cierra
+automáticamente esos motores del proyecto antes de compilar — solo los que
+están bajo esta carpeta, nunca los `node.exe` del sistema. No necesitas otro
+compilador (Flutter Windows usa MSVC). Si compilas con `flutter build` **fuera**
+de Compass y te sale el error, cierra la app antes o mata los `node.exe` de este
+proyecto.
+
+> Si compilas con `flutter build` **fuera** de Compass (o tras un release de
+> Compass), ejecuta antes `compass-go.exe -p "<ruta de este proyecto>" -t whatsapp`
+> para volver a etajarla; si no, el release saldría sin motor.
+
+**Cómo lo detecta Compass** (`projectUsesWhatsappEngine`), en este orden:
+1. **marcador `use-whatsapp-engine`** en la raíz del proyecto — **canónico**,
+   el mismo mecanismo que usa GymPro y válido para cualquier plataforma
+   (Flutter, Kotlin, Python, Go, Go+Wails);
+2. carpeta `whatsapp_engine/` que traiga la fuente `engine.js` (motor propio);
+3. en Flutter, que `windows/CMakeLists.txt` o el código Dart de `lib/`
+   mencionen `whatsapp_engine` (detección heredada);
+4. en Go, que las fuentes importen un paquete cuya ruta contenga `whatsapp`.
+
+Este proyecto tiene el marcador, así que Compass lo detecta aunque renombres
+archivos o refactorices el CMake/Dart.
+
+**¿Hace falta tener `whatsapp_engine/` en el repo?** **No.** Es una carpeta
+generada: Compass la crea antes de compilar o ejecutar. Lo que sí hace falta es:
+
+| Pieza | Para qué | ¿Versionada? |
+|---|---|---|
+| `use-whatsapp-engine` | que Compass sepa que el proyecto usa el motor | **Sí** |
+| `whatsapp_engine/` (`index.js` + `node.exe`) | payload que consume el runtime | No (existe solo durante el build) |
+| regla `install()` en `windows/CMakeLists.txt` | que el motor viaje con el release | **Sí** (Compass la añade sola si falta) |
+| resolución de rutas en `whatsapp_service.dart` | encontrarlo en runtime | **Sí** |
+
+**Rutas buscadas en runtime** (`lib/services/whatsapp_service.dart:63-83`):
+1. `{cwd}/whatsapp_engine` (dev)
+2. `{exe}/../whatsapp_engine` (release: lo instala CMake junto al ejecutable)
+3. `{app_data_dir}/whatsapp_engine` (fallback: se crea vacía → el motor no arranca)
+
+`_findNode()` (`whatsapp_service.dart:382`) prefiere el `node.exe` que viaja
+dentro de `whatsapp_engine/` y solo cae al Node del sistema si no está.
+
+**Sesión:** `{app_data_dir}/whatsapp_auth`.
+
+### ⚠️ NO es el mismo mecanismo que GymPro (Go + Wails)
+
+GymPro y este proyecto consumen **el mismo motor canónico**, pero Compass los
+enlaza de forma distinta porque el runtime de cada framework busca en sitios
+diferentes. No copies el patrón de GymPro aquí:
+
+| | GymPro (Go + Wails v3) | Este proyecto (Flutter) |
+|---|---|---|
+| Formato del bundle | `whatsapp-engine-bundle/` (assets, varios archivos) | `index.js` único (`--single`) |
+| Destino del staging | `bin/resources/` (salida de build, se borra al terminar) | `whatsapp_engine/` (raíz del proyecto, **se conserva**) |
+| Resolución runtime | Go: `resources/` relativo a cwd/exe + env `COMPASS_WHATSAPP_ENGINE` | Dart: cwd → `exe/../whatsapp_engine` → app docs |
+| Empaquetado | NSIS de Wails embebe `node.exe` + bundle en `%LOCALAPPDATA%\Programs\GymPro\resources` | `windows/CMakeLists.txt` instala `whatsapp_engine/` junto al exe |
+| Portable de un solo exe | Stub Go que extrae el payload a `%LOCALAPPDATA%\<App>\<hash>` | Stub Go similar: extrae la carpeta Release completa (tar.gz) a `%LOCALAPPDATA%\<App>\<hash>` |
+| Instalador | NSIS de Wails | NSIS de carpeta (`File /r` de todo el Release) |
+| Arquitecturas del release | x86 / x64 / ARM64 (Go cruza) | Solo la del equipo (Flutter no tiene `--target-platform`) |
+| Ubicación de `node.exe` | `bin/resources/node.exe` | `whatsapp_engine/node.exe` |
+
+## Releases de Windows (tarjetas de Compass)
+
+La tarjeta **Windows Build** ofrece tres subcards:
+
+| Subcard | Tarea | Artefacto en `bin/` |
+|---|---|---|
+| Windows `<arch>` | `windows-build` | carpeta Release (solo build) |
+| Portable (un exe) | `flutter-portable` | `<name> v<ver> <arch> portable.exe` (~48 MB, extrae al arrancar) |
+| Instalador | `flutter-installer` | `<name> v<ver> <arch> Setup.exe` (~32 MB, NSIS LZMA) |
+
+- El portable comprime la carpeta Release completa con gzip (`BestCompression`),
+  la extrae a `%LOCALAPPDATA%\<App>\<hash>\` y lanza el exe real con cwd ahí,
+  heredando argumentos y propagando el código de salida. Incluye `data/`,
+  `flutter_windows.dll` y `whatsapp_engine/`, así que es autocontenido.
+- El instalador usa `File /r` de todo el Release y ofrece acceso directo en
+  escritorio + menú Inicio y desinstalador.
+- El exe real se renombra a `app.exe` **dentro del portable** para que el stub
+  pueda lanzarlo con nombre fijo (los nombres con espacios rompen los ldflags).
+- Tras generar cualquiera de los dos, Compass limpia el `whatsapp_engine/`
+  etajado (CMake ya lo copió al Release) si la regla `install()` existe.
+
+> Para compilar con `flutter build` **fuera** de Compass y luego generar el
+> portable/instalador a mano, antes ejecuta `compass-go -t whatsapp` para etajar
+> el motor; si no, el Release saldría sin `whatsapp_engine/`.
+
+### Reglas para agentes de IA (mantener la compilación con Compass)
+
+1. **Mantén el marcador `use-whatsapp-engine`** en la raíz (archivo vacío,
+   versionado). Es la señal canónica: sin él, Compass solo detecta el proyecto
+   por la mención a `whatsapp_engine` en el CMake/Dart, que es más frágil.
+2. **No crees** `whatsapp_engine/engine.js`, `whatsapp_engine/package.json` ni
+   `whatsapp_engine/bundle.mjs`. El motor ya no vive en el proyecto; si los
+   creas, vuelves al esquema viejo y queda código muerto duplicado.
+3. **No escribas rutas absolutas** del motor (p. ej. `D:\Mis Proyectos\WhatsApp Engine`).
+   Compass resuelve la ruta solo.
+4. **Mantén** la regla `install(DIRECTORY "${CMAKE_SOURCE_DIR}/../whatsapp_engine" ...)`
+   en `windows/CMakeLists.txt` y la resolución de rutas del servicio Dart: sin
+   ellas el motor se etaja pero no llega al release. Si borras la regla del
+   CMake, Compass la vuelve a añadir sola al siguiente build (con el comentario
+   `# Compass Go: bundle del motor de WhatsApp ...`).
+5. **No versiones** `whatsapp_engine/` (está en `.gitignore`, son ~74 MB
+   regenerables en cada build).
+6. **No borres** `whatsapp_engine/index.js` ni `node.exe` a mano para "limpiar";
+   Compass los regenera, pero un `flutter build` externo sin ellos produce un
+   release sin motor.
+7. Para actualizar el motor se edita **solo** en `corekit/whatsapp/` de Compass
+   y se re-etaja con la tarea de Compass (ver abajo).
+
+## Sync Architecture
+- `sync_provider.dart` exposes `SyncStateNotifier` via `StateNotifierProvider<SyncStateNotifier, SyncState>`
+- Every data mutation in `database.dart` appends to `dataChangeCallbacks` list; a 3-second debounce triggers `syncNow()`. NO hay polling periódico: el sync es 100% event-driven (cambio local, aviso WS, reconexión o botón manual). `applyingRemoteChanges` en `d1_sync.dart` se activa mientras se aplica el pull para que el callback de `markDirty` no reprograme un sync en bucle; los callbacks de la UI sí se disparan para refrescar pantallas.
+- `D1SyncEngine` itera las 12 tablas del manifiesto `sync.schema.json` de la instancia y hace `POST /push` + `POST /pull`
+- Columnas calculadas (`student_sync_id`, `teacher_sync_id`, `curso_sync_id`) se resuelven por `LEFT JOIN` local al enviar y se traducen a id local al recibir
+- Cursores: `d1_push_cursor` (reloj local, ventana de 5 min) y `d1_pull_cursor` (`serverTime` del worker); el primero solo avanza tras push exitoso
+- Conflictos: al aplicar filas remotas solo se sobrescribe si el `updated_at` remoto es más reciente que el local
+- Tombstones: `sync_deletions` local se envía como `deletions[{tabla, pk:[sync_id]}]` y se limpia tras push exitoso
+- `syncStateProvider` is watched by `_buildSyncIndicator()` in `app_router.dart` (spinner, orange dot, red icon)
+- Tiempo real: `D1Socket` conecta a `wss://<worker>/ws?key=<clave>` (Durable Object `SYNC_HUB`); al recibir `{type:'changes', from}` de otro dispositivo dispara un sync con debounce de 300 ms; al reconectar (`onStatus(true)`) también dispara un sync de puesta al día (no hay polling que cubra cambios perdidos durante la desconexión); reconexión con backoff 2→30 s y ping cada 30 s. El worker solo hace `broadcast` si hubo `realChanges > 0` en el push (`engine.ts`), así que no hay ecos.
+- No hay página de sincronización: el topbar tiene un botón de historial que abre `lib/ui/components/sync_history_dialog.dart` (últimos 50 syncs guardados en el setting local `sync_history`) y desde ahí se puede forzar "Sincronizar ahora"
+
+## Historial de cursos (`student_curso_history`)
+
+- Tabla local + sincronizada (12ª tabla del manifiesto): `student_id`, `curso_id`, `curso_name` (desnormalizado), `started_at`, `ended_at`.
+- `_recordCursoChange()` en `database.dart` cierra la fila abierta (`ended_at = now`) e inserta la nueva; se llama desde `createStudent`, `updateStudent` y `setStudentCurso` solo si el `curso_id` cambió.
+- `deleteCurso()` cierra las filas abiertas de ese curso; `closeCurso()` no toca el historial (los alumnos siguen en el curso cerrado).
+- Migración de arranque: rellena una fila abierta para cada estudiante con `curso_id` que aún no tenga historial (`NOT EXISTS`), así los alumnos previos aparecen con su curso actual.
+- UI: el modal de edición de estudiante muestra "Historial de cursos" (curso, desde/hasta, punto verde en el actual).
+
+## Backups manuales (Configuración → Respaldos)
+
+- `lib/services/backup_service.dart`: exporta con `VACUUM INTO` a `Documents/ELA Academy/Backups/ela_backup_YYYYMMDD_HHMMSS.db`, lista respaldos e importa tablas de un `.db` externo.
+- `inspect()` mapea `estudiante` (esquema School Tracker legacy) → `student`; las demás tablas nativas (`student`, `teacher`, `level`, `modality`, `curso`, `payment`, `grade`, `attendance`, `payment_exemption`, `users`) se importan tal cual; el resto queda como "Sin equivalente".
+- Import legacy: `estudiante LEFT JOIN grado` → `student` (nombre → `name` capitalizado, `grado` → nivel local por número, `sexo` M/F → `Masculino`/`Femenino`, `estudiante_retirado` → `status='inactive'`, `codigo` → `notes`). Los estudiantes quedan sin profesor asignado.
+- Import nativo: intersección de columnas (sin `id`), dedupe por `sync_id` y por `name`/`username`, traduce `teacher_sync_id`/`curso_sync_id`/`student_sync_id` a ids locales y sella `updated_at`; al final dispara `dataChangeCallbacks` para que el sync suba lo importado.
+- UI: pestaña "Respaldos" en `general_page.dart` (visible para todos los roles), con modal de selección de tablas y resumen de la importación.
+
+## WhatsApp Setup
+
+El motor **no se instala ni se compila dentro de este proyecto**. Compass Go lo
+etaja solo. Para forzarlo manualmente:
+
+```bat
+compass-go.exe -p "<ruta de este proyecto>" -t whatsapp
+```
+
+Eso deja `whatsapp_engine/index.js` + `whatsapp_engine/node.exe`. Después:
+
+```bat
+flutter build windows --release
+```
+
+Si necesitas hacerlo sin Compass (raro), usa el `node.exe` del propio corekit:
+
+```bat
+cd "%LOCALAPPDATA%\Programs\Keimer\corekit\whatsapp"
+.\node.exe bundle.mjs --single
+copy /y single\index.js "<ruta del proyecto>\whatsapp_engine\index.js"
+copy /y node.exe "<ruta del proyecto>\whatsapp_engine\node.exe"
+```
+
+> Nunca hagas `npm install` ni edites nada dentro de `whatsapp_engine/`: esa
+> carpeta es de Compass y se sobrescribe en cada build.
+
+## Build
+- Windows (dev): `flutter run -d windows`
+- Android (dev): `flutter run`
+- Windows (release): `flutter build windows --release`
+- Android (release): `flutter build apk --release`
+- Static analysis: `flutter analyze` (must pass with 0 issues)
+- Build scripts: `build.bat` / `build.ps1` (menu-driven; each option opens a new console window)
+- Environment: pass `--dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...` o configurar desde la pantalla "Conexión a la nube" (se guarda en `settings`)
+
+## Key Patterns
+```dart
+// Page template
+class XxxPage extends ConsumerStatefulWidget {
+  const XxxPage({super.key});
+  @override
+  ConsumerState<XxxPage> createState() => _XxxPageState();
+}
+class _XxxPageState extends ConsumerState<XxxPage> {
+  @override void initState() { super.initState(); _load(); }
+  Future<void> _load() async { /* setState */ }
+  @override Widget build(BuildContext context) { /* Scaffold → Column → Card → DataTable */ }
+}
+```
+
+## Status
+- All 11 core pages implemented
+- Activation bypassed (no license key required)
+- WhatsApp engine integrated (Node.js sidecar, Windows only)
+- Cloudflare D1 conectado (instancia `ela-academy-flutter` del kit compartido); Supabase eliminado
+- Certificate generation via PowerPoint COM (PowerShell); no longer uses LibreOffice
+- Certificate button hidden on Android (Windows-only feature)
+- WhatsApp pending auto-send: `_processPendingPayments()` en cola al conectarse
+- WhatsApp engine etajado por Compass Go en `whatsapp_engine/` (`index.js` single-file + `node.exe`), instalado junto al exe por CMake
+- D1 config se lee de `--dart-define` (`D1_WORKER_URL`/`D1_SCHOOL_KEY`) o de `settings` (`d1_worker_url`/`d1_school_key`)
+- DataTable horizontal scroll removed from all pages (tables fill full card width)
+- Cursos dialog auto-populates form on first open (matches edit mode)
+- Cursos: el nombre se autogenera como `Curso <inicio> - <fin>` y se sincroniza al cambiar los años (deja de autogenerarse si el usuario lo edita); la matrícula es explícita vía `_showEnrollPicker` / `setStudentCurso` (crear curso o botón "Matricular" por curso), ya no se asigna en bloque al activar
+- Al crear un profesor se pide también su "Curso inicial" (nombre + años, nombre autogenerado) y se crea como curso activo
+- PaymentsPage full Tauri parity: SplitLayout, fine calc, expense CRUD, multi-month payments, bulk exemption
+- Build scripts spawn each option in a new console window
+- **Certificate generation:** Per-student PPTX built with `archive` 3.6.1 (ZipDecoder/ZipEncoder); placeholders `[[KEY]]` or `((KEY))` (`nombre|nota|nivel|profesor|fecha`) replaced per-page at the XML level, preserving layout
+- **archive gotchas:** `ArchiveFile.isFile == true` means a regular file (directories are `false`); `Archive.files` is an unmodifiable `UnmodifiableListView` — use `Archive.addFile()`/`removeFile()`, never `files.add()`/`remove()`
+- **Placeholder replacement:** PowerPoint often splits a placeholder across several `<a:t>` runs (e.g. `[[`+`Profesor`+`]]`). `_replacePlaceholders` iterates each `<a:p>`, joins run text to detect placeholders, then writes values back in-place per `<a:t>` (empty extra runs) so line breaks/`<a:br/>`/run formatting are preserved
+- **Sync implementation:** `SyncStateNotifier` via Riverpod, debounced auto-sync on every data mutation, D1 push/pull con cursores y tombstones, conflict resolution por `updated_at`, sync indicator in topbar
+- **Backups manuales:** pestaña "Respaldos" en Configuración; exporta con `VACUUM INTO` a `Documents/ELA Academy/Backups` e importa tablas seleccionables desde cualquier `.db` (incluye mapeo legacy `estudiante` → `student`)

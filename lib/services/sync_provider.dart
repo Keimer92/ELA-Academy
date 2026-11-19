@@ -1,0 +1,262 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../database/database.dart';
+import 'd1_sync.dart';
+
+class SyncHistoryEntry {
+  final DateTime time;
+  final int pushed;
+  final int pulled;
+  final String? error;
+
+  const SyncHistoryEntry({
+    required this.time,
+    this.pushed = 0,
+    this.pulled = 0,
+    this.error,
+  });
+
+  Map<String, dynamic> toJson() => {
+        't': time.toIso8601String(),
+        'p': pushed,
+        'u': pulled,
+        if (error != null) 'e': error,
+      };
+
+  factory SyncHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return SyncHistoryEntry(
+      time: DateTime.tryParse(json['t'] as String? ?? '') ?? DateTime.now(),
+      pushed: (json['p'] as num?)?.toInt() ?? 0,
+      pulled: (json['u'] as num?)?.toInt() ?? 0,
+      error: json['e'] as String?,
+    );
+  }
+}
+
+class SyncState {
+  final bool syncing;
+  final bool pending;
+  final bool realtime;
+  final DateTime? lastSyncTime;
+  final String? lastResult;
+  final String? lastError;
+  final int lastPushed;
+  final int lastPulled;
+  final bool autoSyncEnabled;
+  final List<SyncHistoryEntry> history;
+
+  const SyncState({
+    this.syncing = false,
+    this.pending = false,
+    this.realtime = false,
+    this.lastSyncTime,
+    this.lastResult,
+    this.lastError,
+    this.lastPushed = 0,
+    this.lastPulled = 0,
+    this.autoSyncEnabled = false,
+    this.history = const [],
+  });
+
+  SyncState copyWith({
+    bool? syncing,
+    bool? pending,
+    bool? realtime,
+    DateTime? lastSyncTime,
+    String? lastResult,
+    String? lastError,
+    int? lastPushed,
+    int? lastPulled,
+    bool? autoSyncEnabled,
+    List<SyncHistoryEntry>? history,
+  }) {
+    return SyncState(
+      syncing: syncing ?? this.syncing,
+      pending: pending ?? this.pending,
+      realtime: realtime ?? this.realtime,
+      lastSyncTime: lastSyncTime ?? this.lastSyncTime,
+      lastResult: lastResult ?? this.lastResult,
+      lastError: lastError ?? this.lastError,
+      lastPushed: lastPushed ?? this.lastPushed,
+      lastPulled: lastPulled ?? this.lastPulled,
+      autoSyncEnabled: autoSyncEnabled ?? this.autoSyncEnabled,
+      history: history ?? this.history,
+    );
+  }
+}
+
+class SyncStateNotifier extends StateNotifier<SyncState> {
+  Timer? _debounce;
+  Timer? _remoteDebounce;
+  D1Socket? _socket;
+  String? _socketSignature;
+  static const _debounceDuration = Duration(seconds: 3);
+
+  SyncStateNotifier() : super(const SyncState()) {
+    dataChangeCallbacks.add(markDirty);
+    _loadLastSync();
+    _loadHistory();
+    _initAutoSync();
+    _ensureSocket();
+  }
+
+  static const _historyKey = 'sync_history';
+  static const _historyLimit = 50;
+  List<SyncHistoryEntry> _history = [];
+
+  Future<void> _loadHistory() async {
+    try {
+      final raw = await getSetting(_historyKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      _history = decoded
+          .whereType<Map>()
+          .map((e) => SyncHistoryEntry.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      state = state.copyWith(history: List.unmodifiable(_history));
+    } catch (_) {}
+  }
+
+  Future<void> _recordHistory(SyncHistoryEntry entry) async {
+    _history.insert(0, entry);
+    if (_history.length > _historyLimit) {
+      _history = _history.sublist(0, _historyLimit);
+    }
+    state = state.copyWith(history: List.unmodifiable(_history));
+    try {
+      final d = await getDb();
+      d.execute(
+        'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        [_historyKey, jsonEncode(_history.map((e) => e.toJson()).toList()), now()],
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _loadLastSync() async {
+    try {
+      final v = await getSetting('last_sync');
+      if (v != null) {
+        state = state.copyWith(lastSyncTime: DateTime.tryParse(v));
+      }
+    } catch (_) {}
+  }
+
+  void markDirty() {
+    if (applyingRemoteChanges) return;
+    _debounce?.cancel();
+    _debounce = Timer(_debounceDuration, _runSync);
+    if (!state.pending && !state.syncing) {
+      state = state.copyWith(pending: true);
+    }
+  }
+
+  Future<void> syncNow() async {
+    _debounce?.cancel();
+    await _runSync();
+  }
+
+  Future<void> _runSync() async {
+    if (state.syncing) return;
+    state = state.copyWith(syncing: true, pending: false, lastError: null);
+    if (!await D1Config.isConfigured()) {
+      state = state.copyWith(
+        syncing: false,
+        pending: false,
+        lastError: 'Sincronización no configurada: falta la URL del worker o la clave.',
+      );
+      return;
+    }
+    try {
+      final result = await D1SyncEngine().syncNow();
+      state = state.copyWith(
+        syncing: false,
+        pending: false,
+        lastSyncTime: DateTime.now(),
+        lastResult: '${result.pushed} enviados, ${result.pulled} recibidos',
+        lastPushed: result.pushed,
+        lastPulled: result.pulled,
+      );
+      _ensureSocket();
+      await _recordHistory(SyncHistoryEntry(
+        time: DateTime.now(),
+        pushed: result.pushed,
+        pulled: result.pulled,
+      ));
+    } catch (e) {
+      debugPrint('[SYNC] ERROR: $e');
+      state = state.copyWith(syncing: false, pending: false, lastError: e.toString());
+      await _recordHistory(SyncHistoryEntry(
+        time: DateTime.now(),
+        error: e.toString(),
+      ));
+    }
+  }
+
+  Future<void> _ensureSocket() async {
+    try {
+      if (!await D1Config.isConfigured()) return;
+      final url = await D1Config.workerUrl;
+      final key = await D1Config.schoolKey;
+      final signature = '$url|$key';
+      if (_socket != null && _socketSignature == signature) return;
+      await _socket?.dispose();
+      final socket = D1Socket(
+        onRemoteChange: _onRemoteChange,
+        onStatus: (connected) {
+          if (!mounted) return;
+          state = state.copyWith(realtime: connected);
+          if (connected) _onRemoteChange();
+        },
+      );
+      _socket = socket;
+      _socketSignature = signature;
+      await socket.start();
+    } catch (_) {}
+  }
+
+  void _onRemoteChange() {
+    _remoteDebounce?.cancel();
+    _remoteDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      if (!state.syncing) _runSync();
+    });
+    if (!state.pending && !state.syncing) {
+      state = state.copyWith(pending: true);
+    }
+  }
+
+  Future<void> _initAutoSync() async {
+    try {
+      final v = await getSetting('auto_sync_enabled');
+      if (v != 'false') {
+        state = state.copyWith(autoSyncEnabled: true);
+        _runSync();
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _remoteDebounce?.cancel();
+    _socket?.dispose();
+    dataChangeCallbacks.remove(markDirty);
+    super.dispose();
+  }
+}
+
+final syncStateProvider = StateNotifierProvider<SyncStateNotifier, SyncState>((ref) {
+  return SyncStateNotifier();
+});
+
+final hideSyncIconProvider = StateProvider<bool>((ref) => true);
+
+final hideSyncIconInitProvider = FutureProvider<void>((ref) async {
+  final v = await getSetting('hide_sync_icon');
+  ref.read(hideSyncIconProvider.notifier).state = v != 'false';
+});

@@ -1,0 +1,2058 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:excel/excel.dart' hide Border;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
+
+import '../../database/database.dart';
+import '../../services/auth_provider.dart';
+
+class _NameCapitalizer extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final text = newValue.text;
+    final trailing = text.length - text.trimRight().length;
+    final core = text.substring(0, text.length - trailing);
+    final formatted = capitalizeName(core) + text.substring(text.length - trailing);
+    if (formatted == newValue.text) return newValue;
+    final offset =
+        (formatted.length - text.length + newValue.selection.end).clamp(0, formatted.length).toInt();
+    return newValue.copyWith(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: offset),
+      composing: TextRange.empty,
+    );
+  }
+}
+
+class ExcelImportRow {
+  final int row;
+  final Map<String, String> data;
+  final List<String> studentErrors;
+  final bool hasPayment;
+  final List<String> paymentErrors;
+
+  ExcelImportRow({
+    required this.row,
+    required this.data,
+    this.studentErrors = const [],
+    this.hasPayment = false,
+    this.paymentErrors = const [],
+  });
+
+  bool get isValid => studentErrors.isEmpty;
+}
+
+class StudentsPage extends ConsumerStatefulWidget {
+  const StudentsPage({super.key});
+
+  @override
+  ConsumerState<StudentsPage> createState() => _StudentsPageState();
+}
+
+class _StudentsPageState extends ConsumerState<StudentsPage> {
+  List<StudentRecord> _allStudents = [];
+  List<TeacherWithCount> _teachers = [];
+  List<LevelRecord> _levels = [];
+  List<ModalityRecord> _modalities = [];
+  List<CursoRecord> _cursos = [];
+  bool _loading = true;
+  String _query = '';
+  String _statusFilter = 'active';
+  String? _filterTeacher;
+  String? _filterLevel;
+  String? _filterModality;
+  String? _filterCurso;
+  final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
+  final _selectedIds = <int>{};
+  bool _filterTeacherLocked = false;
+  bool _hasTeacherMatch = true;
+
+  @override
+  void initState() {
+    super.initState();
+    dataChangeCallbacks.add(_onDataChange);
+    _load();
+  }
+
+  void _onSearchChanged(String v) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && _query != v) {
+        setState(() => _query = v);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchCtrl.dispose();
+    dataChangeCallbacks.remove(_onDataChange);
+    super.dispose();
+  }
+
+  void _onDataChange() {
+    if (mounted) _load();
+  }
+
+  Map<int, String> get _teacherMap =>
+      {for (final t in _teachers) t.id: t.name};
+
+  Map<int, String> get _cursoMap =>
+      {for (final c in _cursos) c.id: c.name};
+
+  List<StudentRecord> get _filtered {
+    if (_filterTeacherLocked && !_hasTeacherMatch) return [];
+    var items = _allStudents;
+    if (_query.isNotEmpty) {
+      final q = _query.toLowerCase();
+      items = items.where((s) => s.name.toLowerCase().contains(q)).toList();
+    }
+    if (_statusFilter != 'all') {
+      items = items.where((s) => s.status == _statusFilter).toList();
+    }
+    if (_filterTeacher != null) {
+      final tId = int.tryParse(_filterTeacher!);
+      if (tId != null) items = items.where((s) => s.teacherId == tId).toList();
+    }
+    if (_filterLevel != null) {
+      items = items.where((s) => s.level == _filterLevel).toList();
+    }
+    if (_filterModality != null) {
+      items = items.where((s) => s.modality == _filterModality).toList();
+    }
+    if (_filterCurso != null) {
+      final cursoId = int.tryParse(_filterCurso!);
+      if (cursoId != null) items = items.where((s) => s.cursoId == cursoId).toList();
+    }
+    return items;
+  }
+
+  bool get _hasSelection => _selectedIds.isNotEmpty;
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final results = await Future.wait([
+        getAllStudents(),
+        getTeachers(),
+        getLevels(),
+        getModalities(),
+        getAllCursos(),
+      ]);
+      if (mounted) {
+        final teachers = results[1] as List<TeacherWithCount>;
+        final currentUser = ref.read(authStateProvider);
+        final isStaff = currentUser != null && !currentUser.isAdmin;
+        int? lockedTeacher;
+        bool hasMatch = true;
+        if (isStaff) {
+          hasMatch = false;
+          int idx = -1;
+          if (currentUser.teacherId != null) {
+            idx = teachers.indexWhere((t) => t.id == currentUser.teacherId);
+          }
+          if (idx == -1) {
+            idx = teachers.indexWhere((t) => t.name == currentUser.username);
+          }
+          if (idx != -1) {
+            lockedTeacher = teachers[idx].id;
+            hasMatch = true;
+          }
+        }
+        setState(() {
+          _allStudents = results[0] as List<StudentRecord>;
+          _teachers = teachers;
+          _levels = results[2] as List<LevelRecord>;
+          _modalities = results[3] as List<ModalityRecord>;
+          _cursos = results[4] as List<CursoRecord>;
+          if (isStaff) {
+            _filterTeacher = lockedTeacher?.toString();
+            _filterTeacherLocked = true;
+            _hasTeacherMatch = hasMatch;
+          }
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toggleSelectAll() {
+    final filtered = _filtered;
+    setState(() {
+      if (_selectedIds.length == filtered.length) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(filtered.map((s) => s.id));
+      }
+    });
+  }
+
+  void _toggleSelect(int id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  // ── Create / Edit ──
+
+  Future<void> _create() async {
+    final result = await _showForm(null);
+    if (result == null) return;
+    final activeCurso = await getActiveCurso(result['teacherId'] as int);
+    await createStudent(
+      name: result['name']!,
+      email: result['email'],
+      phone: result['phone'],
+      birthDate: result['birthDate'],
+      teacherId: result['teacherId'],
+      level: result['level'],
+      modality: result['modality'],
+      gender: result['gender'],
+      cursoId: activeCurso?.id,
+      status: 'active',
+    );
+    if (mounted) _showSnack('Estudiante creado');
+    await _load();
+  }
+
+  Future<void> _edit(StudentRecord s) async {
+    final result = await _showForm(s);
+    if (result != null) {
+      await updateStudent(
+        s.id,
+        name: result['name']!,
+        email: result['email'],
+        phone: result['phone'],
+        birthDate: result['birthDate'],
+        teacherId: result['teacherId'],
+        level: result['level'],
+        modality: result['modality'],
+        gender: result['gender'],
+        cursoId: result['cursoId'],
+        status: s.status,
+      );
+      if (mounted) _showSnack('Estudiante actualizado');
+      await _load();
+    }
+  }
+
+  Future<Map<String, dynamic>?> _showForm(StudentRecord? initial) async {
+    final nameCtrl = TextEditingController(text: capitalizeName(initial?.name ?? ''));
+    final emailCtrl = TextEditingController(text: initial?.email ?? '');
+    final phoneCtrl = TextEditingController(text: initial?.phone ?? '');
+    final birthCtrl = TextEditingController(text: initial?.birthDate ?? '');
+    int? teacherId = initial?.teacherId;
+    int? cursoId = initial?.cursoId;
+    String? level = initial?.level;
+    String? modality = initial?.modality;
+    String gender = initial?.gender ?? 'Masculino';
+    final formKey = GlobalKey<FormState>();
+    final isEdit = initial != null;
+    final currentUser = ref.read(authStateProvider);
+    final isStaff = currentUser != null && !currentUser.isAdmin;
+    if (isStaff && !isEdit) {
+      int idx = -1;
+      if (currentUser.teacherId != null) {
+        idx = _teachers.indexWhere((t) => t.id == currentUser.teacherId);
+      }
+      if (idx == -1) {
+        idx = _teachers.indexWhere((t) => t.name == currentUser.username);
+      }
+      if (idx != -1) {
+        teacherId = _teachers[idx].id;
+        level = _teachers[idx].level;
+        modality = _teachers[idx].modality;
+        final active = await getActiveCurso(teacherId);
+        if (active != null) cursoId = active.id;
+      }
+    }
+    if (!mounted) return null;
+
+    final history = isEdit ? await getStudentCursoHistory(initial.id) : <StudentCursoHistoryRecord>[];
+    if (!mounted) return null;
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDState) => AlertDialog(
+          title: Text(isEdit ? 'Editar Estudiante' : 'Nuevo Estudiante'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: SizedBox(
+                width: 460,
+                child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    inputFormatters: [_NameCapitalizer()],
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre completo',
+                      prefixIcon: Icon(Icons.person_outline, size: 20),
+                    ),
+                    validator: (v) => v == null || v.trim().isEmpty ? 'Requerido' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: emailCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Correo electrónico',
+                      prefixIcon: Icon(Icons.email_outlined, size: 20),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: phoneCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Teléfono',
+                      prefixIcon: Icon(Icons.phone_outlined, size: 20),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: birthCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Fecha de nacimiento',
+                      hintText: 'YYYY-MM-DD',
+                      prefixIcon: Icon(Icons.cake_outlined, size: 20),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<int>(
+                    initialValue: _teachers.any((t) => t.id == teacherId) ? teacherId : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Profesor',
+                      prefixIcon: Icon(Icons.school_outlined, size: 20),
+                    ),
+                    items: (isStaff && teacherId != null
+                            ? _teachers.where((t) => t.id == teacherId)
+                            : _teachers)
+                        .map((t) => DropdownMenuItem(
+                      value: t.id,
+                      child: Text(t.name, overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: isStaff
+                        ? null
+                        : (v) {
+                            setDState(() {
+                              teacherId = v;
+                              if (v != null) {
+                                final t = _teachers.cast<TeacherWithCount?>().firstWhere(
+                                  (t) => t?.id == v, orElse: () => null,
+                                );
+                                level = t?.level;
+                                modality = t?.modality;
+                              } else {
+                                level = initial?.level;
+                                modality = initial?.modality;
+                              }
+                            });
+                            if (v != null) {
+                              getActiveCurso(v).then((c) {
+                                if (c != null && mounted) {
+                                  setDState(() => cursoId = c.id);
+                                }
+                              });
+                            }
+                          },
+                  ),
+                  if (!isEdit) const SizedBox(height: 16),
+                  if (!isEdit)
+                    DropdownButtonFormField<int>(
+                      key: ValueKey('curso_$teacherId'),
+                      initialValue: cursoId != null && _cursos.any((c) => c.id == cursoId) ? cursoId : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Curso',
+                        prefixIcon: Icon(Icons.class_outlined, size: 20),
+                      ),
+                      items: _cursos.where((c) => teacherId == null || c.teacherId == teacherId).map((c) => DropdownMenuItem(
+                        value: c.id,
+                        child: Text(c.name, overflow: TextOverflow.ellipsis),
+                      )).toList(),
+                      onChanged: (v) => setDState(() => cursoId = v),
+                    ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('level_${teacherId}_$level'),
+                    initialValue: _levels.any((l) => l.name == level) ? level : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Nivel',
+                      prefixIcon: Icon(Icons.bar_chart_outlined, size: 20),
+                    ),
+                    items: _levels.map((l) => DropdownMenuItem(
+                      value: l.name,
+                      child: Text(l.name),
+                    )).toList(),
+                    onChanged: teacherId != null ? null : (v) => setDState(() => level = v),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('modality_${teacherId}_$modality'),
+                    initialValue: _modalities.any((m) => m.name == modality) ? modality : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Modalidad',
+                      prefixIcon: Icon(Icons.schedule_outlined, size: 20),
+                    ),
+                    items: _modalities.map((m) => DropdownMenuItem(
+                      value: m.name,
+                      child: Text(m.name),
+                    )).toList(),
+                    onChanged: teacherId != null ? null : (v) => setDState(() => modality = v),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: ['Masculino', 'Femenino'].contains(gender) ? gender : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Género',
+                      prefixIcon: Icon(Icons.people_outline, size: 20),
+                    ),
+                    items: ['Masculino', 'Femenino'].map((g) => DropdownMenuItem(
+                      value: g,
+                      child: Text(g),
+                    )).toList(),
+                    onChanged: (v) => setDState(() => gender = v!),
+                  ),
+                  if (isEdit && history.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.history, size: 16, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        const Text('Historial de cursos',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...history.map((h) {
+                      final start = h.startedAt != null && h.startedAt!.length >= 10
+                          ? h.startedAt!.substring(0, 10)
+                          : '—';
+                      final end = h.endedAt != null && h.endedAt!.length >= 10
+                          ? h.endedAt!.substring(0, 10)
+                          : null;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              h.isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                              size: 14,
+                              color: h.isCurrent ? Colors.green.shade600 : Colors.grey.shade400,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                h.cursoName ?? 'Curso eliminado',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: h.isCurrent ? FontWeight.w600 : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              end == null ? 'Desde $start' : '$start → $end',
+                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.of(ctx).pop({
+                    'name': capitalizeName(nameCtrl.text.trim()),
+                    'email': emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
+                    'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                    'birthDate': birthCtrl.text.trim().isEmpty ? null : birthCtrl.text.trim(),
+                    'teacherId': teacherId,
+                    'level': level,
+                    'modality': modality,
+                    'gender': gender,
+                    'cursoId': cursoId,
+                  });
+                }
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result;
+  }
+
+  // ── Status Change ──
+
+  Future<void> _changeStatus(StudentRecord s, String newStatus) async {
+    await updateStudentStatus(s.id, newStatus);
+    if (mounted) _showSnack('Estado actualizado a ${newStatus == 'active' ? 'Activo' : newStatus == 'graduated' ? 'Graduado' : 'Retirado'}');
+    await _load();
+  }
+
+  // ── Delete ──
+
+  Future<void> _delete(StudentRecord s) async {
+    final hasPayments = await countPaymentsByStudent(s.id);
+    if (hasPayments > 0) {
+      if (!mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Estudiante con pagos'),
+          content: Text('$hasPayments pago(s) asociado(s). ¿Eliminar de todas formas?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Eliminar')),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    await deleteStudent(s.id);
+    if (mounted) _showSnack('Estudiante eliminado');
+    await _load();
+  }
+
+  Future<void> _batchDelete() async {
+    final ids = _selectedIds.toList();
+    int paymentsCount = 0;
+    for (final id in ids) {
+      paymentsCount += await countPaymentsByStudent(id);
+    }
+    if (paymentsCount > 0 && mounted) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Estudiantes con pagos'),
+          content: Text('$paymentsCount pago(s) asociado(s). ¿Eliminar de todas formas?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Eliminar')),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    for (final id in ids) {
+      await deleteStudent(id);
+    }
+    if (mounted) _showSnack('${ids.length} estudiante(s) eliminado(s)');
+    setState(() => _selectedIds.clear());
+    await _load();
+  }
+
+  Future<void> _batchStatus(String status) async {
+    for (final id in _selectedIds) {
+      await updateStudentStatus(id, status);
+    }
+    if (mounted) _showSnack('${_selectedIds.length} estudiante(s) actualizado(s)');
+    setState(() => _selectedIds.clear());
+    await _load();
+  }
+
+  // ── Excel Export ──
+
+  Future<void> _downloadTemplate() async {
+    try {
+      final excel = Excel.createExcel();
+      excel.rename('Sheet1', 'Estudiantes');
+      for (final name in excel.tables.keys.toList()) {
+        if (name != 'Estudiantes' && excel.tables.length > 1) {
+          excel.delete(name);
+        }
+      }
+      final sheet = excel['Estudiantes'];
+      final headers = ['name', 'teacher', 'email', 'phone', 'birth_date', 'gender', 'amount', 'month', 'year'];
+      sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
+      sheet.appendRow(['Ej: Juan Pérez', 'Ej: Maria García', 'ejemplo@correo.com', '8888-0000', '2010-05-15', 'Masculino', '100', 'Enero', '2025']
+          .map((h) => TextCellValue(h)).toList());
+      final colWidths = [20, 22, 22, 14, 16, 14, 10, 14, 10];
+      for (var i = 0; i < headers.length; i++) {
+        sheet.setColumnWidth(i, colWidths[i].toDouble());
+      }
+      final fileBytes = excel.encode();
+      if (fileBytes == null) {
+        _showImportError('No se pudo generar el archivo de la plantilla.');
+        return;
+      }
+
+      final picked = await FilePicker.saveFile(
+        dialogTitle: 'Guardar plantilla de estudiantes',
+        fileName: 'Plantilla de Estudiantes',
+        type: FileType.custom,
+        allowedExtensions: ['xlsx'],
+      );
+      if (picked == null || picked.isEmpty) return;
+      final path = picked.toLowerCase().endsWith('.xlsx') ? picked : '$picked.xlsx';
+      await File(path).writeAsBytes(fileBytes, flush: true);
+      if (mounted) _showSnack('Plantilla guardada en $path');
+    } catch (e) {
+      _showImportError('No se pudo generar la plantilla.\n\n$e');
+    }
+  }
+
+  // ── Excel Import ──
+
+  bool _importProcessing = false;
+  List<ExcelImportRow> _importRows = [];
+  List<String> _unresolvedTeachers = [];
+  Map<String, int> _teacherResolutionMap = {};
+  Map<String, int?> _tentativeTeacherMap = {};
+  bool _hasPaymentColumns = false;
+  Map<String, dynamic>? _importResult;
+  Map<String, dynamic>? _paymentImportResult;
+  String? _importFileName;
+  List<String> _importErrorMessages = [];
+
+  Future<void> _triggerFileImport() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx'],
+      );
+      if (result == null || result.files.isEmpty) return;
+      final path = result.files.first.path;
+      if (path == null || path.isEmpty) {
+        _showImportError('No se pudo obtener la ruta del archivo seleccionado.');
+        return;
+      }
+      _importFileName = result.files.first.name;
+      await _processExcel(path);
+    } catch (e) {
+      _showImportError('No se pudo leer el archivo.\n\n$e');
+    }
+  }
+
+  void _showImportError(String message) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('No se pudo importar'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(child: Text(message)),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Entendido'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _normKey(String raw) {
+    var s = raw.trim().toLowerCase();
+    const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
+    accents.forEach((k, v) => s = s.replaceAll(k, v));
+    return s.replaceAll(RegExp(r'\s+'), '_');
+  }
+
+  String? _normGender(String raw) {
+    final v = raw.trim().toLowerCase();
+    if (v.isEmpty) return null;
+    if (v.startsWith('f') || v.contains('mujer') || v.contains('female')) return 'Femenino';
+    if (v.startsWith('m') || v.contains('hombre') || v.contains('male')) return 'Masculino';
+    if (v.startsWith('o') || v.contains('otro')) return 'Otro';
+    return null;
+  }
+
+  Future<void> _processExcel(String filePath) async {
+    _importRows = [];
+    _importResult = null;
+    _paymentImportResult = null;
+    _importErrorMessages = [];
+    final bytes = await File(filePath).readAsBytes();
+    final excel = Excel.decodeBytes(bytes);
+
+    Sheet? sheet;
+    for (final entry in excel.tables.entries) {
+      if (entry.key.toLowerCase() == 'estudiantes' && entry.value.rows.isNotEmpty) {
+        sheet = entry.value;
+        break;
+      }
+    }
+    if (sheet == null) {
+      for (final candidate in excel.tables.values) {
+        if (candidate.rows.isNotEmpty) {
+          sheet = candidate;
+          break;
+        }
+      }
+    }
+    if (sheet == null) {
+      _showImportError('El archivo no contiene datos.');
+      return;
+    }
+
+    final headers = sheet.rows.first
+        .map((c) => _normKey(c?.value?.toString() ?? ''))
+        .toList();
+    const requiredHeaders = ['name', 'teacher', 'gender', 'year'];
+    final missing = requiredHeaders.where((h) => !headers.contains(h)).toList();
+    if (missing.isNotEmpty) {
+      final found = headers.where((h) => h.isNotEmpty).toSet().join(', ');
+      _showImportError(
+        'Faltan columnas obligatorias: ${missing.join(', ')}.\n\n'
+        'Columnas encontradas: ${found.isEmpty ? '(ninguna)' : found}\n\n'
+        'Los encabezados obligatorios son: name, teacher, gender, year (en inglés).',
+      );
+      return;
+    }
+
+    final monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    final rows = <ExcelImportRow>[];
+    final uniqueTeachers = <String>{};
+    final dataRows = <(int, List<Data?>)>[];
+
+    for (var i = 1; i < sheet.rows.length; i++) {
+      final raw = sheet.rows[i];
+      if (raw.every((c) => (c?.value?.toString() ?? '').trim().isEmpty)) continue;
+      dataRows.add((i + 1, raw));
+    }
+
+    if (dataRows.isEmpty) {
+      _showImportError('El archivo solo tiene encabezados, no hay filas para importar.');
+      return;
+    }
+
+    for (final entry in dataRows) {
+      final rowNumber = entry.$1;
+      final raw = entry.$2;
+      final data = <String, String>{};
+      for (var j = 0; j < headers.length; j++) {
+        if (headers[j].isEmpty) continue;
+        data[headers[j]] = j < raw.length ? (raw[j]?.value?.toString() ?? '').trim() : '';
+      }
+
+      final studentErrors = <String>[];
+      final paymentErrors = <String>[];
+
+      final name = data['name'] ?? '';
+      final teacherName = data['teacher'] ?? '';
+      final genderRaw = data['gender'] ?? '';
+      final gender = _normGender(genderRaw);
+
+      if (name.isEmpty) studentErrors.add('Nombre requerido');
+      if (teacherName.isEmpty) studentErrors.add('Profesor requerido');
+      if (genderRaw.isEmpty) {
+        studentErrors.add('Género requerido');
+      } else if (gender == null) {
+        studentErrors.add('Género no válido: "$genderRaw"');
+      } else {
+        data['gender'] = gender;
+      }
+
+      if (teacherName.isNotEmpty) uniqueTeachers.add(teacherName);
+
+      final amountRaw = data['amount'] ?? '';
+      final hasPayment = amountRaw.isNotEmpty;
+      final yearRaw = data['year'] ?? '';
+
+      if (hasPayment) {
+        final amount = double.tryParse(amountRaw.replaceAll(',', '.'));
+        if (amount == null || amount <= 0) {
+          paymentErrors.add('amount debe ser un número positivo');
+        }
+        final monthRaw = data['month'] ?? '';
+        final monthKey = monthRaw.toLowerCase();
+        const englishMonths = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+        final month = monthNames.firstWhere(
+          (m) => m.toLowerCase() == monthKey,
+          orElse: () {
+            final idx = englishMonths.indexOf(monthKey);
+            return idx >= 0 ? monthNames[idx] : '';
+          },
+        );
+        if (monthRaw.isEmpty) {
+          paymentErrors.add('month requerido');
+        } else if (month.isEmpty) {
+          paymentErrors.add('month "$monthRaw" no válido');
+        } else {
+          data['month'] = month;
+        }
+        if (yearRaw.isEmpty) {
+          paymentErrors.add('year requerido');
+        } else if (int.tryParse(yearRaw) == null) {
+          paymentErrors.add('year debe ser un número');
+        }
+      } else if (yearRaw.isNotEmpty && int.tryParse(yearRaw) == null) {
+        paymentErrors.add('year debe ser un número');
+      }
+
+      rows.add(ExcelImportRow(
+        row: rowNumber, data: data, studentErrors: studentErrors,
+        hasPayment: hasPayment, paymentErrors: paymentErrors,
+      ));
+    }
+
+    _importRows = rows;
+    _hasPaymentColumns = rows.any((r) => r.hasPayment);
+
+    final resolved = <String, int>{};
+    final unresolved = <String>[];
+    for (final tName in uniqueTeachers) {
+      final match = _teachers.cast<TeacherWithCount?>().firstWhere(
+        (t) => t?.name.toLowerCase() == tName.toLowerCase(), orElse: () => null,
+      );
+      if (match != null) { resolved[tName] = match.id; }
+      else { unresolved.add(tName); }
+    }
+
+    if (unresolved.isNotEmpty) {
+      setState(() {
+        _unresolvedTeachers = unresolved;
+        _tentativeTeacherMap = {};
+        _teacherResolutionMap = resolved;
+      });
+      if (mounted) _showTeacherResolutionDialog();
+      return;
+    }
+
+    _teacherResolutionMap = resolved;
+    _importResult = null;
+    _paymentImportResult = null;
+    if (mounted) await _showImportDialog();
+  }
+
+  void _showTeacherResolutionDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDState) => AlertDialog(
+          title: const Text('Profesores no encontrados'),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Asigna un profesor para cada nombre no reconocido:'),
+                const SizedBox(height: 16),
+                ..._unresolvedTeachers.map((name) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      const SizedBox(height: 4),
+                      DropdownButtonFormField<int>(
+                        initialValue: _tentativeTeacherMap[name],
+                        decoration: const InputDecoration(
+                          hintText: 'Seleccionar profesor',
+                          isDense: true,
+                        ),
+                        items: [
+                          const DropdownMenuItem(value: 0, child: Text('— Seleccionar —', style: TextStyle(color: Colors.grey))),
+                          ..._teachers.map((t) => DropdownMenuItem(
+                            value: t.id,
+                            child: Text(t.name),
+                          )),
+                        ],
+                        onChanged: (v) => setDState(() => _tentativeTeacherMap[name] = v),
+                      ),
+                    ],
+                  ),
+                )),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                setState(() {
+                  _unresolvedTeachers = [];
+                  _tentativeTeacherMap = {};
+                });
+                _resetImportState();
+              },
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                for (final name in _unresolvedTeachers) {
+                  if (!_tentativeTeacherMap.containsKey(name) || _tentativeTeacherMap[name] == 0) {
+                    _showSnack('Debe asignar un profesor para "$name"');
+                    return;
+                  }
+                }
+                for (final name in _unresolvedTeachers) {
+                  _teacherResolutionMap[name] = _tentativeTeacherMap[name]!;
+                }
+                Navigator.of(ctx).pop();
+                _importResult = null;
+                _paymentImportResult = null;
+                _showImportDialog();
+              },
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showImportDialog() async {
+    final valid = _importRows.where((r) => r.isValid).toList();
+    final invalid = _importRows.where((r) => !r.isValid).toList();
+
+    final existing = await getAllStudents();
+    if (!mounted) return;
+    final existingKeys = existing.map((s) => '${s.name.toLowerCase()}|${s.teacherId}').toSet();
+    bool isDuplicate(ExcelImportRow r) {
+      final teacherId = _teacherResolutionMap[r.data['teacher'] ?? ''];
+      if (teacherId == null) return false;
+      return existingKeys.contains('${(r.data['name'] ?? '').toLowerCase()}|$teacherId');
+    }
+
+    final toCreate = valid.where((r) => !isDuplicate(r)).toList();
+    final duplicates = valid.where(isDuplicate).length;
+    final validWithPayment = toCreate.where((r) => r.hasPayment && r.paymentErrors.isEmpty).length;
+    final paymentErrors = toCreate.where((r) => r.hasPayment && r.paymentErrors.isNotEmpty).length;
+
+    final byTeacher = <String, int>{};
+    for (final r in toCreate) {
+      final name = r.data['teacher'] ?? '';
+      byTeacher[name] = (byTeacher[name] ?? 0) + 1;
+    }
+    String teacherDisplay(String name) {
+      final id = _teacherResolutionMap[name];
+      if (id == null) return name;
+      for (final t in _teachers) {
+        if (t.id == id) return t.name;
+      }
+      return name;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDState) => AlertDialog(
+          title: Text(_importResult != null ? 'Resultado de la importación' : 'Resumen de importación'),
+          content: SizedBox(
+            width: 600,
+            child: _importResult != null
+                ? _buildImportResult(setDState)
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_importFileName != null)
+                          Text('Archivo: $_importFileName',
+                              style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                        const SizedBox(height: 12),
+                        _summaryRow('Filas leídas', '${_importRows.length}'),
+                        _summaryRow('Se crearán', '${toCreate.length} estudiante(s)',
+                            color: toCreate.isEmpty ? Colors.red : Colors.green),
+                        if (duplicates > 0)
+                          _summaryRow('Ya existen (se omiten)', '$duplicates'),
+                        if (invalid.isNotEmpty)
+                          _summaryRow('Con errores', '${invalid.length}', color: Colors.red),
+                        if (_hasPaymentColumns)
+                          _summaryRow('Incluye pagos', 'Sí'),
+                        if (validWithPayment > 0)
+                          _summaryRow('Pagos a crear', '$validWithPayment'),
+                        if (paymentErrors > 0)
+                          _summaryRow('Pagos con errores', '$paymentErrors', color: Colors.red),
+                        if (byTeacher.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          const Text('Delegación por profesor:',
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          const SizedBox(height: 6),
+                          ...byTeacher.entries.map((e) => Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.school_outlined, size: 15),
+                                    const SizedBox(width: 6),
+                                    Expanded(child: Text(teacherDisplay(e.key), style: const TextStyle(fontSize: 13))),
+                                    Text('${e.value}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                  ],
+                                ),
+                              )),
+                        ],
+                        if (invalid.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          const Text('Filas con errores:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          const SizedBox(height: 4),
+                          Container(
+                            constraints: const BoxConstraints(maxHeight: 180),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: invalid.map((r) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Text(
+                                    'Fila ${r.row}: ${r.data['name']?.isNotEmpty == true ? r.data['name'] : '(sin nombre)'} — ${r.studentErrors.join(', ')}${r.paymentErrors.isNotEmpty ? ' | Pago: ${r.paymentErrors.join(', ')}' : ''}',
+                                    style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+                                  ),
+                                )).toList(),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (toCreate.isEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            invalid.isNotEmpty
+                                ? 'No hay filas válidas para importar. Corrige el archivo y vuelve a intentarlo.'
+                                : 'Todas las filas ya existen en el sistema; no hay nada nuevo que importar.',
+                            style: TextStyle(fontSize: 13, color: Colors.red.shade700),
+                          ),
+                        ],
+                        if (_importProcessing) ...[
+                          const SizedBox(height: 16),
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 8),
+                          const Text('Procesando...'),
+                        ],
+                      ],
+                    ),
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: _importProcessing ? null : () {
+                Navigator.of(ctx).pop();
+                _resetImportState();
+              },
+              child: Text(_importResult != null ? 'Cerrar' : 'Cancelar'),
+            ),
+            if (_importResult == null)
+              FilledButton(
+                onPressed: (toCreate.isEmpty || _importProcessing)
+                    ? null
+                    : () {
+                        _importProcessing = true;
+                        setDState(() {});
+                        _handleImport().then((_) {
+                          if (mounted) setDState(() {});
+                        });
+                      },
+                child: Text(_importProcessing ? 'Importando...' : 'Importar ${toCreate.length}'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryRow(String label, String value, {Color? color}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 13)),
+          Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+        ],
+      ),
+    );
+  }
+
+  void _resetImportState() {
+    setState(() {
+      _importRows = [];
+      _importResult = null;
+      _paymentImportResult = null;
+      _teacherResolutionMap = {};
+      _hasPaymentColumns = false;
+      _importErrorMessages = [];
+      _importFileName = null;
+    });
+  }
+
+  Widget _buildImportResult(StateSetter setDState) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_importResult != null) ...[
+          Text('✅ ${_importResult!['success']} estudiante(s) creado(s)', style: const TextStyle(color: Colors.green)),
+          if ((_importResult!['errors'] as int) > 0)
+            Text('❌ ${_importResult!['errors']} error(es)', style: const TextStyle(color: Colors.red)),
+          if ((_importResult!['skipped'] as int) > 0)
+            Text('⏭️ ${_importResult!['skipped']} fila(s) omitida(s) por duplicado'),
+        ],
+        if (_paymentImportResult != null) ...[
+          const SizedBox(height: 12),
+          Text('💵 ${_paymentImportResult!['success']} pago(s) creado(s)', style: const TextStyle(color: Colors.green)),
+          if ((_paymentImportResult!['errors'] as int) > 0)
+            Text('❌ ${_paymentImportResult!['errors']} error(es) de pago', style: const TextStyle(color: Colors.red)),
+        ],
+        if (_importErrorMessages.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text('Detalle de errores:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const SizedBox(height: 4),
+          Container(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: _importErrorMessages
+                    .map((m) => Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(m, style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                        ))
+                    .toList(),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String? _emptyToNull(String? value) {
+    final v = value?.trim() ?? '';
+    return v.isEmpty ? null : v;
+  }
+
+  Future<void> _handleImport() async {
+    _importProcessing = true;
+    var studentSuccess = 0, skipped = 0, studentErrors = 0;
+    var paymentSuccess = 0, paymentErrorsCount = 0;
+    _importErrorMessages = [];
+
+    final existing = await getAllStudents();
+    final existingSet = <String, int>{
+      for (final s in existing) '${s.name.toLowerCase()}|${s.teacherId}': s.id,
+    };
+    final studentMap = <String, int>{};
+    final seenStudent = <String>{};
+
+    for (final item in _importRows) {
+      if (item.studentErrors.isNotEmpty) continue;
+      final d = item.data;
+      final teacherId = _teacherResolutionMap[d['teacher'] ?? ''];
+      if (teacherId == null) {
+        studentErrors++;
+        _importErrorMessages.add('Fila ${item.row}: profesor "${d['teacher']}" no resuelto');
+        continue;
+      }
+      final key = '${d['name']!.toLowerCase()}|$teacherId';
+      if (seenStudent.contains(key)) {
+        skipped++;
+        continue;
+      }
+      seenStudent.add(key);
+
+      if (existingSet.containsKey(key)) {
+        studentMap[key] = existingSet[key]!;
+        skipped++;
+        continue;
+      }
+
+      final t = _teachers.cast<TeacherWithCount?>().firstWhere((t) => t?.id == teacherId, orElse: () => null);
+      final importCurso = await getActiveCurso(teacherId);
+      try {
+        final studentId = await createStudent(
+          name: d['name']!,
+          email: _emptyToNull(d['email']),
+          phone: _emptyToNull(d['phone']),
+          birthDate: _emptyToNull(d['birth_date']),
+          teacherId: teacherId,
+          level: t?.level,
+          modality: t?.modality,
+          gender: d['gender'],
+          cursoId: importCurso?.id,
+          status: 'active',
+        );
+        studentMap[key] = studentId;
+        studentSuccess++;
+      } catch (e) {
+        studentErrors++;
+        _importErrorMessages.add('Fila ${item.row} (${d['name']}): no se pudo crear el estudiante ($e)');
+      }
+    }
+
+    final existingPayments = await getPayments();
+    final paymentSeen = existingPayments.map((p) => '${p.studentId}|${p.month}|${p.year}').toSet();
+
+    for (final item in _importRows) {
+      if (item.studentErrors.isNotEmpty) continue;
+      if (!item.hasPayment) continue;
+      if (item.paymentErrors.isNotEmpty) { paymentErrorsCount++; continue; }
+      final d = item.data;
+      final teacherId = _teacherResolutionMap[d['teacher'] ?? ''];
+      if (teacherId == null) { paymentErrorsCount++; continue; }
+      final key = '${d['name']!.toLowerCase()}|$teacherId';
+      final studentId = studentMap[key];
+      if (studentId == null) {
+        paymentErrorsCount++;
+        _importErrorMessages.add('Fila ${item.row} (${d['name']}): el pago no se registró porque el estudiante no se creó');
+        continue;
+      }
+
+      final payKey = '$studentId|${d['month']}|${d['year']}';
+      if (paymentSeen.contains(payKey)) { skipped++; continue; }
+      paymentSeen.add(payKey);
+
+      try {
+        await createPayment(
+          studentId: studentId,
+          amount: double.parse((d['amount'] ?? '').replaceAll(',', '.')),
+          date: DateTime.now().toIso8601String().split('T')[0],
+          method: 'Efectivo',
+          month: d['month'],
+          year: int.parse(d['year'] ?? ''),
+          whatsappPending: true,
+        );
+        paymentSuccess++;
+      } catch (e) {
+        paymentErrorsCount++;
+        _importErrorMessages.add('Fila ${item.row} (${d['name']}): no se pudo crear el pago ($e)');
+      }
+    }
+
+    _importProcessing = false;
+    _importResult = {'success': studentSuccess, 'errors': studentErrors, 'skipped': skipped};
+    _paymentImportResult = {'success': paymentSuccess, 'errors': paymentErrorsCount};
+  }
+
+  // ── Help Modal ──
+
+  void _showHelpModal() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ayuda · Importar estudiantes'),
+        content: const SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Plantilla', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                Text('  • Botón "Plantilla" genera "Plantilla de Estudiantes.xlsx"'),
+                Text('  • El sistema te pregunta dónde guardarla'),
+                Text('  • El archivo tiene una sola hoja: "Estudiantes"'),
+                SizedBox(height: 12),
+                Text('Columnas obligatorias (en inglés):', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                Text('  • name — Nombre completo del estudiante'),
+                Text('  • teacher — Nombre del profesor (debe coincidir exactamente)'),
+                Text('  • gender — Masculino / Femenino / Otro (también M o F)'),
+                Text('  • year — Año (obligatorio en el encabezado; se usa en los pagos)'),
+                SizedBox(height: 12),
+                Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                Text('  • email — Correo electrónico'),
+                Text('  • phone — Teléfono'),
+                Text('  • birth_date — Fecha de nacimiento (YYYY-MM-DD)'),
+                SizedBox(height: 12),
+                Text('Columnas de pago (opcional):', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                Text('  • amount — Monto del pago (si se deja vacía, no se crea pago)'),
+                Text('  • month — Mes del pago (Enero...Diciembre o January...December)'),
+                SizedBox(height: 12),
+                Text('Estados del estudiante:', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                Text('  • Activo — estudiante en curso'),
+                Text('  • Retirado — estudiante que dejó la academia'),
+                Text('  • Graduado — estudiante que completó el nivel'),
+                SizedBox(height: 12),
+                Text('Notas:', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                Text('  • La primera fila debe contener los nombres de columna'),
+                Text('  • Los encabezados deben estar en inglés, tal como se muestra'),
+                Text('  • Los estudiantes duplicados se omiten automáticamente'),
+                Text('  • El nivel y modalidad se heredan del profesor'),
+                Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
+                Text('  • Antes de importar verás un resumen con cuántos se crearán y a qué profesor'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Entendido'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Detail ──
+
+  void _showDetail(StudentRecord s) {
+    final teacherName = _teacherMap[s.teacherId] ?? '-';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _detailRow('Estado', s.status ?? '-'),
+            _detailRow('Email', s.email ?? '-'),
+            _detailRow('Teléfono', s.phone ?? '-'),
+            _detailRow('Fecha de nacimiento', s.birthDate ?? '-'),
+            _detailRow('Profesor', teacherName),
+            _detailRow('Nivel', s.level ?? '-'),
+            _detailRow('Modalidad', s.modality ?? '-'),
+            _detailRow('Género', s.gender ?? '-'),
+            _detailRow('Fecha de inscripción', s.enrollmentDate ?? '-'),
+            if (s.notes != null && s.notes!.isNotEmpty)
+              _detailRow('Notas', s.notes!),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+          ),
+          Expanded(
+            child: Text(value, style: const TextStyle(fontSize: 13)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  // ── Build ──
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final filtered = _filtered;
+    final allSelected = filtered.isNotEmpty && _selectedIds.length == filtered.length;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
+        final hp = isMobile ? 12.0 : 24.0;
+
+        return Scaffold(
+          appBar: isMobile ? null : AppBar(title: const Text('Estudiantes')),
+          body: Column(
+            children: [
+              // Filters bar
+              Padding(
+                padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 24, hp, 0),
+                child: isMobile
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(child: _statusToggle(theme)),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'Buscar estudiante...',
+                            prefixIcon: const Icon(Icons.search, size: 20),
+                            suffixIcon: _query.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _query = '');
+                                    },
+                                  )
+                                : null,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                            isDense: true,
+                          ),
+                          onChanged: _onSearchChanged,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _downloadTemplate,
+                              icon: const Icon(Icons.description_outlined, size: 16),
+                              label: const Text('Plantilla', style: TextStyle(fontSize: 11)),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _triggerFileImport,
+                              icon: const Icon(Icons.file_upload_outlined, size: 16),
+                              label: const Text('Importar', style: TextStyle(fontSize: 11)),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: _showHelpModal,
+                              icon: const Icon(Icons.help_outline, size: 18),
+                              tooltip: 'Ayuda formato Excel',
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            FilledButton.icon(
+                              onPressed: _create,
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text('Nuevo', style: TextStyle(fontSize: 11)),
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                            ..._buildFilterDropdowns(theme, true),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Row(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        _statusToggle(theme),
+                        Expanded(
+                          child: TextField(
+                            controller: _searchCtrl,
+                            decoration: InputDecoration(
+                              hintText: 'Buscar estudiante...',
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              suffixIcon: _query.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear, size: 18),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() => _query = '');
+                                      },
+                                    )
+                                  : null,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                              isDense: true,
+                            ),
+                            onChanged: _onSearchChanged,
+                          ),
+                        ),
+                        ..._buildFilterDropdowns(theme, false),
+                        OutlinedButton.icon(
+                          onPressed: _downloadTemplate,
+                          icon: const Icon(Icons.description_outlined, size: 18),
+                          label: const Text('Plantilla', style: TextStyle(fontSize: 12)),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: _triggerFileImport,
+                          icon: const Icon(Icons.file_upload_outlined, size: 18),
+                          label: const Text('Importar', style: TextStyle(fontSize: 12)),
+                        ),
+                        IconButton(
+                          onPressed: _showHelpModal,
+                          icon: const Icon(Icons.help_outline, size: 20),
+                          tooltip: 'Ayuda formato Excel',
+                        ),
+                        FilledButton.icon(
+                          onPressed: _create,
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Nuevo'),
+                        ),
+                      ],
+                    ),
+              ),
+              const SizedBox(height: 12),
+              // Table
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : hp),
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : filtered.isEmpty
+                            ? _buildEmpty(theme)
+                            : _buildTable(theme, filtered, allSelected, isMobile: isMobile),
+                  ),
+                ),
+              ),
+              // Batch action bar
+              if (_hasSelection) _buildBatchBar(theme),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _statusToggle(ThemeData theme) {
+    final statuses = [
+      {'key': 'active', 'label': 'Activos', 'color': Colors.green},
+      {'key': 'inactive', 'label': 'Retirados', 'color': Colors.orange},
+      {'key': 'graduated', 'label': 'Graduados', 'color': Colors.blue},
+      {'key': 'all', 'label': 'Todos', 'color': Colors.grey},
+    ];
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: statuses.map((s) {
+          final active = _statusFilter == s['key'];
+          return InkWell(
+            onTap: () => setState(() => _statusFilter = s['key'] as String),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: active ? (s['color'] as MaterialColor).shade50 : null,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                s['label'] as String,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? (s['color'] as MaterialColor).shade700 : null,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  List<Widget> _buildFilterDropdowns(ThemeData theme, bool isMobile) {
+    return [
+      _filterDropdown<String>(
+        value: _filterTeacher,
+        label: 'Profesor',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _teachers.map((t) => DropdownMenuItem(
+          value: t.id.toString(),
+          child: Text(t.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        )).toList(),
+        onChanged: (v) => setState(() {
+          _filterTeacher = v;
+          _filterCurso = null;
+        }),
+      ),
+      _filterDropdown<String>(
+        value: _filterCurso,
+        label: 'Curso',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _cursos
+            .where((c) => _filterTeacher == null || c.teacherId.toString() == _filterTeacher)
+            .map((c) => DropdownMenuItem(
+              value: c.id.toString(),
+              child: Text(c.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+            ))
+            .toList(),
+        onChanged: (v) => setState(() => _filterCurso = v),
+      ),
+      _filterDropdown<String>(
+        value: _filterLevel,
+        label: 'Nivel',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _levels.map((l) => DropdownMenuItem(
+          value: l.name,
+          child: Text(l.name, style: const TextStyle(fontSize: 13)),
+        )).toList(),
+        onChanged: (v) => setState(() => _filterLevel = v),
+      ),
+      _filterDropdown<String>(
+        value: _filterModality,
+        label: 'Modalidad',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _modalities.map((m) => DropdownMenuItem(
+          value: m.name,
+          child: Text(m.name, style: const TextStyle(fontSize: 13)),
+        )).toList(),
+        onChanged: (v) => setState(() => _filterModality = v),
+      ),
+    ];
+  }
+
+  Widget _filterDropdown<T>({
+    required T? value,
+    required String label,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+    bool disabled = false,
+    bool expanded = false,
+  }) {
+    final width = expanded ? 165.0 : 140.0;
+    return SizedBox(
+      width: width,
+      child: DropdownButtonFormField<T>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          isDense: true,
+        ),
+        items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+        onChanged: disabled ? null : onChanged,
+      ),
+    );
+  }
+
+  Widget _buildEmpty(ThemeData theme) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('👤', style: TextStyle(fontSize: 40)),
+          const SizedBox(height: 12),
+          Text('No hay estudiantes', style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurface.withAlpha(120))),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _create,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Nuevo Estudiante'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String calcAge(String? birthDate) {
+    if (birthDate == null || birthDate.isEmpty) return '—';
+    final birth = DateTime.tryParse(birthDate);
+    if (birth == null) return '—';
+    final today = DateTime.now();
+    var age = today.year - birth.year;
+    if (today.month < birth.month || (today.month == birth.month && today.day < birth.day)) age--;
+    return '$age';
+  }
+
+  Widget _buildTable(ThemeData theme, List<StudentRecord> items, bool allSelected, {bool isMobile = false}) {
+    if (isMobile) return _buildStudentCardList(theme, items, allSelected);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _studentHeader(theme, allSelected),
+        Divider(height: 1, color: theme.dividerColor),
+        Expanded(
+          child: ListView.builder(
+            itemCount: items.length,
+            itemExtent: 56,
+            itemBuilder: (context, i) => _studentRow(theme, items[i]),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: theme.dividerColor)),
+          ),
+          child: Text(
+            '${items.length} estudiante${items.length != 1 ? 's' : ''}',
+            style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150), fontSize: 13),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStudentCardList(ThemeData theme, List<StudentRecord> items, bool allSelected) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final s = items[i];
+        final teacherName = _teacherMap[s.teacherId] ?? '-';
+        final cursoName = s.cursoId != null ? (_cursoMap[s.cursoId] ?? '-') : '-';
+        final statusColor = s.status == 'active'
+            ? Colors.green
+            : s.status == 'graduated'
+                ? Colors.blue
+                : Colors.orange;
+        final statusLabel = s.status == 'active' ? 'Activo' : s.status == 'graduated' ? 'Graduado' : 'Retirado';
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: theme.colorScheme.primaryContainer,
+                      child: Text(
+                        s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.primary),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                          if (s.email != null && s.email!.isNotEmpty)
+                            Text(s.email!, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(120))),
+                        ],
+                      ),
+                    ),
+                    Checkbox(
+                      value: _selectedIds.contains(s.id),
+                      onChanged: (_) => _toggleSelect(s.id),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  _infoChip(theme, Icons.school, teacherName),
+                  if (cursoName != '-') _infoChip(theme, Icons.book, cursoName),
+                  _infoChip(theme, Icons.layers, s.level ?? '-'),
+                  _infoChip(theme, Icons.category, s.modality ?? '-'),
+                ]),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: statusColor.shade50,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(statusLabel,
+                          style: TextStyle(color: statusColor.shade700, fontSize: 11, fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Edad: ${calcAge(s.birthDate)}', style: const TextStyle(fontSize: 12)),
+                    if (s.enrollmentDate != null) ...[
+                      const SizedBox(width: 8),
+                      Flexible(child: Text('Reg: ${s.enrollmentDate}', style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    _statusDropdown(s, statusColor),
+                    IconButton(
+                      icon: const Icon(Icons.visibility_outlined, size: 18),
+                      tooltip: 'Ver detalle',
+                      onPressed: () => _showDetail(s),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      tooltip: 'Editar',
+                      onPressed: () => _edit(s),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      tooltip: 'Eliminar',
+                      onPressed: () => _delete(s),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _infoChip(ThemeData theme, IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withAlpha(80),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  Widget _studentRowLayout({
+    required Widget cCheck,
+    required Widget cName,
+    required Widget cAge,
+    required Widget cProf,
+    required Widget cCurso,
+    required Widget cNivel,
+    required Widget cModalidad,
+    required Widget cRegistro,
+    required Widget cEstado,
+    required Widget cAcciones,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          SizedBox(width: 48, child: cCheck),
+          Expanded(flex: 3, child: cName),
+          SizedBox(width: 48, child: cAge),
+          Expanded(flex: 2, child: cProf),
+          Expanded(flex: 2, child: cCurso),
+          Expanded(flex: 2, child: cNivel),
+          Expanded(flex: 2, child: cModalidad),
+          SizedBox(width: 96, child: cRegistro),
+          SizedBox(width: 90, child: cEstado),
+          SizedBox(width: 176, child: cAcciones),
+        ],
+      ),
+    );
+  }
+
+  Widget _studentHeader(ThemeData theme, bool allSelected) {
+    const style = TextStyle(fontWeight: FontWeight.w600, fontSize: 12);
+    return SizedBox(
+      height: 48,
+      child: _studentRowLayout(
+        cCheck: Checkbox(value: allSelected, onChanged: (_) => _toggleSelectAll()),
+        cName: const Text('Nombre', style: style),
+        cAge: const Text('Edad', style: style),
+        cProf: const Text('Profesor', style: style),
+        cCurso: const Text('Curso', style: style),
+        cNivel: const Text('Nivel', style: style),
+        cModalidad: const Text('Modalidad', style: style),
+        cRegistro: const Text('Registro', style: style),
+        cEstado: const Text('Estado', style: style),
+        cAcciones: const Text('Acciones', style: style),
+      ),
+    );
+  }
+
+  Widget _studentRow(ThemeData theme, StudentRecord s) {
+    final teacherName = _teacherMap[s.teacherId] ?? '-';
+    final cursoName = s.cursoId != null ? (_cursoMap[s.cursoId] ?? '-') : '-';
+    final statusColor = s.status == 'active'
+        ? Colors.green
+        : s.status == 'graduated'
+            ? Colors.blue
+            : Colors.orange;
+    final selected = _selectedIds.contains(s.id);
+    return Container(
+      decoration: BoxDecoration(
+        color: selected ? theme.colorScheme.primaryContainer.withAlpha(60) : null,
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: _studentRowLayout(
+        cCheck: Checkbox(value: selected, onChanged: (_) => _toggleSelect(s.id)),
+        cName: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 30, height: 30,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Center(
+                child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: theme.colorScheme.primary)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
+                  if (s.email != null && s.email!.isNotEmpty)
+                    Text(s.email!, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120))),
+                ],
+              ),
+            ),
+          ],
+        ),
+        cAge: Text(calcAge(s.birthDate), style: const TextStyle(fontSize: 13)),
+        cProf: Text(teacherName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cCurso: Text(cursoName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cNivel: Text(s.level ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cModalidad: Text(s.modality ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cRegistro: Text(s.enrollmentDate ?? '-', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(160))),
+        cEstado: Align(alignment: Alignment.centerLeft, child: _statusChip(s.status ?? 'active', statusColor)),
+        cAcciones: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _statusDropdown(s, statusColor),
+            IconButton(
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              tooltip: 'Ver detalle',
+              onPressed: () => _showDetail(s),
+              visualDensity: VisualDensity.compact,
+            ),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              tooltip: 'Editar',
+              onPressed: () => _edit(s),
+              visualDensity: VisualDensity.compact,
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, size: 18),
+              tooltip: 'Eliminar',
+              onPressed: () => _delete(s),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusChip(String status, MaterialColor color) {
+    final label = status == 'active' ? 'Activo' : status == 'graduated' ? 'Graduado' : 'Retirado';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.shade50,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(label,
+          style: TextStyle(color: color.shade700, fontSize: 11, fontWeight: FontWeight.w600)),
+    );
+  }
+
+  Widget _statusDropdown(StudentRecord s, MaterialColor color) {
+    final statuses = [
+      {'key': 'active', 'label': 'Activo'},
+      {'key': 'inactive', 'label': 'Retirado'},
+      {'key': 'graduated', 'label': 'Graduado'},
+    ];
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.arrow_drop_down, size: 18),
+      tooltip: 'Cambiar estado',
+      onSelected: (v) {
+        if (v != s.status) _changeStatus(s, v);
+      },
+      itemBuilder: (_) => statuses
+          .where((st) => st['key'] != s.status)
+          .map((st) => PopupMenuItem(
+                value: st['key'],
+                child: Text(st['label'] as String, style: const TextStyle(fontSize: 13)),
+              ))
+          .toList(),
+    );
+  }
+
+  Widget _buildBatchBar(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        border: Border(top: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Wrap(
+        spacing: 8, runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text('${_selectedIds.length} seleccionado${_selectedIds.length != 1 ? 's' : ''}',
+                style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: () => _batchStatus('graduated'),
+            icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+            label: const Text('Graduar'),
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.blue.shade700),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => _batchStatus('inactive'),
+            icon: const Icon(Icons.exit_to_app_outlined, size: 16),
+            label: const Text('Retirar'),
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.orange.shade700),
+          ),
+          OutlinedButton.icon(
+            onPressed: _batchDelete,
+            icon: const Icon(Icons.delete_outline, size: 16),
+            label: const Text('Eliminar'),
+            style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _selectedIds.clear()),
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
+    );
+  }
+}

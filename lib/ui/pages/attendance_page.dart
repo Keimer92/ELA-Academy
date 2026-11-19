@@ -1,0 +1,1111 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../database/database.dart';
+import '../../services/auth_provider.dart';
+
+const _monthNames = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
+class AttendancePage extends ConsumerStatefulWidget {
+  const AttendancePage({super.key});
+
+  @override
+  ConsumerState<AttendancePage> createState() => _AttendancePageState();
+}
+
+class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBindingObserver {
+  bool _reportMode = false;
+  bool _loading = true;
+  GoRouter? _router;
+
+  List<StudentRecord> _students = [];
+  List<TeacherWithCount> _teachers = [];
+  List<CursoRecord> _cursos = [];
+
+  final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
+  Timer? _searchDebounce;
+  bool _searchExpanded = false;
+  String _selectedDate = _today();
+  String _query = '';
+  int? _filterTeacher;
+  bool _filterTeacherLocked = false;
+  bool _hasTeacherMatch = true;
+  String _filterLevel = '';
+  String _filterModality = '';
+  int? _filterCurso;
+
+  // Attendance state
+  final Map<int, String> _attendanceMap = {};
+  Map<int, String> _originalMap = {};
+  final Set<int> _dirtyIds = {};
+
+  // Report state
+  String _reportYear = DateTime.now().year.toString();
+  String _reportMonth = (DateTime.now().month).toString().padLeft(2, '0');
+  List<AttendanceRecord> _reportData = [];
+  bool _reportLoading = false;
+
+  static String _today() {
+    final d = DateTime.now();
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  int get _reportMonthInt => int.parse(_reportMonth);
+  int get _reportYearInt => int.parse(_reportYear);
+
+  List<StudentRecord> get _activeStudents =>
+      _students.where((s) => s.status == 'active').toList();
+
+  List<StudentRecord> get _filteredStudents {
+    var items = _activeStudents;
+    if (_filterTeacherLocked && !_hasTeacherMatch) return [];
+    if (_query.isNotEmpty) {
+      final q = _query.toLowerCase();
+      items = items.where((s) => s.name.toLowerCase().contains(q)).toList();
+    }
+    if (_filterTeacher != null) {
+      items = items.where((s) => s.teacherId == _filterTeacher).toList();
+    }
+    if (_filterLevel.isNotEmpty) {
+      items = items.where((s) => s.level == _filterLevel).toList();
+    }
+    if (_filterModality.isNotEmpty) {
+      items = items.where((s) => s.modality == _filterModality).toList();
+    }
+    if (_filterCurso != null) {
+      items = items.where((s) => s.cursoId == _filterCurso).toList();
+    }
+    return items;
+  }
+
+  List<TeacherWithCount> get _availableTeachers =>
+      _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+  List<StudentRecord> get _teacherStudents =>
+      _filterTeacher != null && _filterTeacher! > 0 && _hasTeacherMatch
+          ? _activeStudents.where((s) => s.teacherId == _filterTeacher).toList()
+          : _activeStudents;
+  List<String> get _availableLevels =>
+      _teacherStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
+  List<String> get _availableModalities =>
+      _teacherStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
+  List<CursoRecord> get _availableCursos =>
+      _filterTeacher != null
+          ? _cursos.where((c) => c.teacherId == _filterTeacher).toList()
+          : _cursos;
+
+  // Report derived
+  List<String> get _reportSaturdays {
+    final days = <String>[];
+    var d = DateTime(_reportYearInt, _reportMonthInt, 1);
+    final end = DateTime(_reportYearInt, _reportMonthInt + 1, 0);
+    while (d.isBefore(end) || d.isAtSameMomentAs(end)) {
+      if (d.weekday == DateTime.saturday) {
+        days.add('${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+      }
+      d = d.add(const Duration(days: 1));
+    }
+    return days;
+  }
+
+  String _teacherName(int? id) {
+    if (id == null) return '—';
+    return _teachers.firstWhere((t) => t.id == id, orElse: () => _teachers.isNotEmpty ? _teachers.first : _teachers.first).name;
+  }
+
+  String _cursoName(int? id) {
+    if (id == null) return '—';
+    for (final c in _cursos) {
+      if (c.id == id) return c.name;
+    }
+    return '—';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _searchCtrl.addListener(_onSearchChanged);
+    dataChangeCallbacks.add(_onDataChange);
+    _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (router != _router) {
+      _router?.routeInformationProvider.removeListener(_onRouteChanged);
+      _router = router;
+      _router!.routeInformationProvider.addListener(_onRouteChanged);
+    }
+  }
+
+  void _onRouteChanged() {
+    final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
+    if (loc.startsWith('/attendance') && !_loading && mounted) {
+      _load();
+    }
+  }
+
+  void _onSearchChanged() {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && _query != _searchCtrl.text) {
+        setState(() => _query = _searchCtrl.text);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _router?.routeInformationProvider.removeListener(_onRouteChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    dataChangeCallbacks.remove(_onDataChange);
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _onDataChange() {
+    if (mounted && _dirtyIds.isEmpty) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final results = await Future.wait([
+        getAllStudents(),
+        getTeachers(),
+        getAllCursos(),
+      ]);
+      if (mounted) {
+        final students = results[0] as List<StudentRecord>;
+        final teachers = results[1] as List<TeacherWithCount>;
+        final cursos = results[2] as List<CursoRecord>;
+        final currentUser = ref.read(authStateProvider);
+        final isStaff = currentUser != null && !currentUser.isAdmin;
+        int? lockedTeacher;
+        bool hasMatch = true;
+        if (isStaff) {
+          hasMatch = false;
+          int idx = -1;
+          if (currentUser.teacherId != null) {
+            idx = teachers.indexWhere((t) => t.id == currentUser.teacherId);
+          }
+          if (idx == -1) {
+            idx = teachers.indexWhere((t) => t.name == currentUser.username);
+          }
+          if (idx != -1) {
+            lockedTeacher = teachers[idx].id;
+            hasMatch = true;
+          }
+        }
+        setState(() {
+          _students = students;
+          _teachers = teachers;
+          _cursos = cursos;
+          if (isStaff) {
+            _filterTeacher = lockedTeacher;
+            _filterTeacherLocked = true;
+            _hasTeacherMatch = hasMatch;
+          }
+        });
+      }
+      await _loadAttendance();
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadAttendance() async {
+    try {
+      final records = await getAttendanceByDate(_selectedDate);
+      final map = <int, String>{};
+      for (final r in records) {
+        map[r.studentId] = r.status;
+      }
+      if (mounted) {
+        setState(() {
+          _attendanceMap
+            ..clear()
+            ..addAll(map);
+          _originalMap = Map.from(_attendanceMap);
+          _dirtyIds.clear();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _setStatus(int studentId, String status) {
+    setState(() {
+      final current = _attendanceMap[studentId] ?? '';
+      if (current == status) {
+        _attendanceMap.remove(studentId);
+      } else {
+        _attendanceMap[studentId] = status;
+      }
+      final newStatus = _attendanceMap[studentId] ?? '';
+      final orig = _originalMap[studentId] ?? '';
+      if (newStatus == orig) {
+        _dirtyIds.remove(studentId);
+      } else {
+        _dirtyIds.add(studentId);
+      }
+    });
+  }
+
+  Future<void> _saveAll() async {
+    for (final s in _filteredStudents) {
+      if (!_dirtyIds.contains(s.id)) continue;
+      final status = _attendanceMap[s.id] ?? '';
+      if (status.isNotEmpty) {
+        await upsertAttendance(s.id, _selectedDate, status);
+      } else {
+        await deleteAttendance(s.id, _selectedDate);
+      }
+    }
+    await _loadAttendance();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Asistencia guardada'), behavior: SnackBarBehavior.floating),
+      );
+    }
+  }
+
+  Future<void> _loadReport() async {
+    final from = '$_reportYear-$_reportMonth-01';
+    final lastDay = DateTime(_reportYearInt, _reportMonthInt + 1, 0).day;
+    final to = '$_reportYear-$_reportMonth-${lastDay.toString().padLeft(2, '0')}';
+    setState(() => _reportLoading = true);
+    try {
+      _reportData = await getAttendanceByDateRange(from, to);
+    } catch (_) {}
+    if (mounted) setState(() => _reportLoading = false);
+  }
+
+  void _toggleReport(bool v) {
+    setState(() => _reportMode = v);
+    if (v) _loadReport();
+  }
+
+  // ── Build ──
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final filtered = _filteredStudents;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
+        final hp = isMobile ? 12.0 : 24.0;
+        return Scaffold(
+          appBar: isMobile
+              ? null
+              : AppBar(
+                  title: const Text('Asistencia'),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Recargar',
+                      onPressed: _loading ? null : () => _load(),
+                    ),
+                  ],
+                ),
+          body: Stack(
+            children: [
+              SafeArea(
+                child: Column(
+                  children: [
+                    _buildToolbar(theme, filtered, isMobile, hp),
+                    Expanded(
+                      child: _loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : _reportMode ? _buildReport(theme, filtered, hp) : _buildMark(theme, filtered, isMobile, hp),
+                    ),
+                  ],
+                ),
+              ),
+              if (isMobile && _searchExpanded)
+                Positioned(
+                  top: 0, left: 0, right: 0,
+                  child: Material(
+                    elevation: 4,
+                    child: SafeArea(
+                      bottom: false,
+                      child: SizedBox(
+                        height: 52,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back),
+                              onPressed: () {
+                                setState(() => _searchExpanded = false);
+                                _searchCtrl.clear();
+                                _query = '';
+                              },
+                            ),
+                            Expanded(
+                              child: TextField(
+                                controller: _searchCtrl,
+                                focusNode: _searchFocus,
+                                autofocus: true,
+                                decoration: const InputDecoration(
+                                  hintText: 'Buscar estudiante...',
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                ),
+                                style: const TextStyle(fontSize: 15),
+                              ),
+                            ),
+                            if (_query.isNotEmpty)
+                              IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _query = '');
+                                },
+                              ),
+                      ],
+                    ),
+                    ),
+                  ),
+                  ),
+                  ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildToolbar(ThemeData theme, List<StudentRecord> filtered, bool isMobile, double hp) {
+    final dirtyCount = filtered.where((s) => _dirtyIds.contains(s.id)).length;
+    final present = filtered.where((s) => (_attendanceMap[s.id] ?? '') == 'present').length;
+    final absent = filtered.where((s) => (_attendanceMap[s.id] ?? '') == 'absent').length;
+    final excused = filtered.where((s) => (_attendanceMap[s.id] ?? '') == 'excused').length;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 20, hp, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isMobile)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Fila 1: modo + fecha + lupa
+                if (!_reportMode)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _modeToggle(theme),
+                      _datePicker(theme),
+                      InkWell(
+                        onTap: () {
+                          setState(() => _searchExpanded = true);
+                          _searchFocus.requestFocus();
+                        },
+                        child: Container(
+                          width: 40, height: 40,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: theme.dividerColor),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.search, size: 20),
+                        ),
+                      ),
+                    ],
+                  )
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            _modeToggle(theme),
+                            _reportYearSelector(theme),
+                            _reportMonthSelector(theme),
+                          if (defaultTargetPlatform != TargetPlatform.android)
+                              OutlinedButton.icon(
+                                onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
+                                    ? () => _printReport()
+                                    : null,
+                                icon: const Icon(Icons.print, size: 16),
+                                label: const Text('Imprimir', style: TextStyle(fontSize: 13)),
+                              ),
+                        ],
+                      ),
+                    ),
+                // Fila 2: chips + guardar
+                if (!_reportMode)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _studentCountChip(theme, filtered),
+                        _statChip(const Color(0xFF22c55e), 'P', present),
+                        _statChip(const Color(0xFFef4444), 'A', absent),
+                        _statChip(const Color(0xFF3b82f6), 'J', excused),
+                        if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
+                        FilledButton(
+                          onPressed: dirtyCount > 0 ? _saveAll : null,
+                          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+                          child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+                        ),
+                      ],
+                    ),
+                  ),
+                // Fila 3: filtros
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: _buildFilterDropdowns(theme, isMobile),
+                  ),
+                ),
+              ],
+            )
+          else
+            Row(
+              spacing: 10,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _modeToggle(theme),
+                if (!_reportMode) ...[
+                  _datePicker(theme),
+                  Expanded(child: _searchField(theme, filtered)),
+                  _studentCountChip(theme, filtered),
+                  if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
+                  FilledButton(
+                    onPressed: dirtyCount > 0 ? _saveAll : null,
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+                    child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+                  ),
+                ] else ...[
+                  _reportYearSelector(theme),
+                  _reportMonthSelector(theme),
+                  OutlinedButton.icon(
+                    onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
+                        ? () => _printReport()
+                        : null,
+                    icon: const Icon(Icons.print, size: 16),
+                    label: const Text('Imprimir', style: TextStyle(fontSize: 13)),
+                  ),
+                ],
+                ..._buildFilterDropdowns(theme, false),
+              ],
+            ),
+          // Desktop legend
+          if (!_reportMode && !isMobile)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(spacing: 16, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                _legendDot(const Color(0xFF22c55e), 'Presente ($present)'),
+                _legendDot(const Color(0xFFef4444), 'Ausente ($absent)'),
+                _legendDot(const Color(0xFF3b82f6), 'Justificado ($excused)'),
+                Text('Click para marcar / desmarcar',
+                    style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: theme.colorScheme.onSurface.withAlpha(120))),
+              ]),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeToggle(ThemeData theme) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _modeBtn('Marcar', !_reportMode, theme),
+          _modeBtn('Reporte', _reportMode, theme),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeBtn(String label, bool active, ThemeData theme) {
+    return InkWell(
+      onTap: () => _toggleReport(label == 'Reporte'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? theme.colorScheme.primary : null,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: active ? theme.colorScheme.onPrimary : null,
+            )),
+      ),
+    );
+  }
+
+  Widget _datePicker(ThemeData theme) {
+    return InkWell(
+      onTap: () async {
+        final date = await showDatePicker(
+          context: context,
+          initialDate: DateTime.parse(_selectedDate),
+          firstDate: DateTime(2020),
+          lastDate: DateTime(2030),
+        );
+        if (date != null) {
+          setState(() {
+            _selectedDate = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+          });
+          _loadAttendance();
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.dividerColor),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.calendar_today, size: 16),
+            const SizedBox(width: 8),
+            Text(_selectedDate, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _reportYearSelector(ThemeData theme) {
+    final years = List.generate(10, (i) => (DateTime.now().year - 5 + i).toString());
+    return SizedBox(
+      width: 90,
+      child: DropdownButtonFormField<String>(
+        initialValue: _reportYear,
+        menuMaxHeight: 220,
+        decoration: InputDecoration(
+          labelText: 'Año',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
+        ),
+        items: years.map((y) => DropdownMenuItem(value: y, child: Text(y, style: const TextStyle(fontSize: 13)))).toList(),
+        onChanged: (v) {
+          setState(() => _reportYear = v!);
+          _loadReport();
+        },
+      ),
+    );
+  }
+
+  Widget _reportMonthSelector(ThemeData theme) {
+    return SizedBox(
+      width: 130,
+      child: DropdownButtonFormField<String>(
+        initialValue: _reportMonth,
+        menuMaxHeight: 260,
+        decoration: InputDecoration(
+          labelText: 'Mes',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          isDense: true,
+        ),
+        items: _monthNames.asMap().entries.map((e) => DropdownMenuItem(
+          value: (e.key + 1).toString().padLeft(2, '0'),
+          child: Text(e.value, style: const TextStyle(fontSize: 13)),
+        )).toList(),
+        onChanged: (v) {
+          setState(() => _reportMonth = v!);
+          _loadReport();
+        },
+      ),
+    );
+  }
+
+  List<Widget> _buildFilterDropdowns(ThemeData theme, bool isMobile) {
+    return [
+      _filterDropdown<int>(
+        value: _filterTeacher,
+        label: 'Profesor',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: (_availableTeachers.isNotEmpty ? _availableTeachers : _teachers).map((t) => DropdownMenuItem(
+          value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        )).toList(),
+        onChanged: (v) {
+          late List<CursoRecord> cursos;
+          late List<String> levels;
+          late List<String> modalities;
+          if (v != null) {
+            final tStudents = _activeStudents.where((s) => s.teacherId == v).toList();
+            cursos = _cursos.where((c) => c.teacherId == v).toList();
+            levels = tStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
+            modalities = tStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
+          } else {
+            cursos = _cursos;
+            levels = _activeStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
+            modalities = _activeStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
+          }
+          setState(() {
+            _filterTeacher = v;
+            _filterCurso = cursos.length == 1 ? cursos.first.id : null;
+            _filterLevel = levels.length == 1 ? levels.first : '';
+            _filterModality = modalities.length == 1 ? modalities.first : '';
+          });
+        },
+      ),
+      _filterDropdown<int>(
+        value: _filterCurso,
+        label: 'Curso',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _availableCursos.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name, style: const TextStyle(fontSize: 13)))).toList(),
+        onChanged: (v) => setState(() => _filterCurso = v),
+      ),
+      _filterDropdown<String>(
+        value: _filterLevel.isEmpty ? null : _filterLevel,
+        label: 'Nivel',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _availableLevels.map((l) => DropdownMenuItem(value: l, child: Text(l, style: const TextStyle(fontSize: 13)))).toList(),
+        onChanged: (v) => setState(() => _filterLevel = v ?? ''),
+      ),
+      _filterDropdown<String>(
+        value: _filterModality.isEmpty ? null : _filterModality,
+        label: 'Modalidad',
+        disabled: _filterTeacherLocked,
+        expanded: isMobile,
+        items: _availableModalities.map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13)))).toList(),
+        onChanged: (v) => setState(() => _filterModality = v ?? ''),
+      ),
+    ];
+  }
+
+  Widget _filterDropdown<T>({
+    required T? value,
+    required String label,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T?> onChanged,
+    bool disabled = false,
+    bool expanded = false,
+  }) {
+    final width = expanded ? 165.0 : 140.0;
+    return SizedBox(
+      width: width,
+      child: DropdownButtonFormField<T>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          isDense: true,
+        ),
+        items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+        onChanged: disabled ? null : onChanged,
+      ),
+    );
+  }
+
+  Widget _statChip(Color color, String label, int count) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: color.withAlpha(80)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text('$label $count',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+    );
+  }
+
+  Widget _legendDot(Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(fontSize: 13)),
+      ],
+    );
+  }
+
+  Widget _searchField(ThemeData theme, List<StudentRecord> filtered) {
+    return TextField(
+      controller: _searchCtrl,
+      decoration: InputDecoration(
+        hintText: 'Buscar estudiante...',
+        prefixIcon: const Icon(Icons.search, size: 18),
+        suffixIcon: _query.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => _searchCtrl.clear(),
+              )
+            : null,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        isDense: true,
+      ),
+      style: const TextStyle(fontSize: 13),
+    );
+  }
+
+  Widget _studentCountChip(ThemeData theme, List<StudentRecord> filtered) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text('👥 ${filtered.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+    );
+  }
+
+  Widget _dirtyChip(ThemeData theme, int dirtyCount) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text('✏️ $dirtyCount', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
+    );
+  }
+
+  // ── Mark View ──
+
+  Widget _buildMark(ThemeData theme, List<StudentRecord> filtered, bool isMobile, double hp) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: hp),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: filtered.isEmpty
+            ? const Center(child: Text('No hay estudiantes activos'))
+            : Column(
+                    children: [
+                      _markHeader(theme, isMobile: isMobile),
+                      Divider(height: 1, color: theme.dividerColor),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: filtered.length,
+                          itemExtent: 56,
+                          itemBuilder: (context, i) => _markRow(theme, filtered[i], i, isMobile: isMobile),
+                        ),
+                      ),
+                    ],
+                  ),
+      ),
+    );
+  }
+
+  Widget _markRowLayout({
+    required Widget cNum,
+    required Widget cStudent,
+    required Widget cProf,
+    required Widget cCurso,
+    required Widget cNivel,
+    required Widget cModalidad,
+    required Widget cAsist,
+    bool isMobile = false,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 16),
+      child: Row(
+        children: [
+          SizedBox(width: isMobile ? 24 : 40, child: cNum),
+          Expanded(flex: 3, child: cStudent),
+          if (!isMobile) Expanded(flex: 2, child: cProf),
+          if (!isMobile) Expanded(flex: 2, child: cCurso),
+          if (!isMobile) Expanded(flex: 2, child: cNivel),
+          if (!isMobile) Expanded(flex: 2, child: cModalidad),
+          SizedBox(width: isMobile ? 130 : 250, child: cAsist),
+        ],
+      ),
+    );
+  }
+
+  Widget _markHeader(ThemeData theme, {bool isMobile = false}) {
+    const style = TextStyle(fontWeight: FontWeight.w600, fontSize: 12);
+    return SizedBox(
+      height: 48,
+      child: _markRowLayout(
+        cNum: const Text('#', style: style),
+        cStudent: const Text('Estudiante', style: style),
+        cProf: const Text('Profesor', style: style),
+        cCurso: const Text('Curso', style: style),
+        cNivel: const Text('Nivel', style: style),
+        cModalidad: const Text('Modalidad', style: style),
+        cAsist: const Text('Asistencia', style: style),
+        isMobile: isMobile,
+      ),
+    );
+  }
+
+  Widget _markRow(ThemeData theme, StudentRecord s, int i, {bool isMobile = false}) {
+    final status = _attendanceMap[s.id] ?? '';
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: _markRowLayout(
+        cNum: Text('${i + 1}', style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(80), fontSize: 13)),
+        cStudent: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: isMobile ? 24 : 32, height: isMobile ? 24 : 32,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(isMobile ? 12 : 16),
+              ),
+              child: Center(
+                child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: isMobile ? 11 : 12,
+                      color: theme.colorScheme.primary,
+                    )),
+              ),
+            ),
+            SizedBox(width: isMobile ? 4 : 10),
+            Expanded(
+              child: Text(s.name, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: isMobile ? 12 : 13)),
+            ),
+          ],
+        ),
+        cProf: Text(_teacherName(s.teacherId), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cCurso: Text(_cursoName(s.cursoId), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cNivel: Text(s.level ?? '—', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cModalidad: Text(s.modality ?? '—', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        cAsist: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final def in _attendanceDefs) ...[
+              if (def != _attendanceDefs.first) SizedBox(width: isMobile ? 8 : 4),
+              _attnBtn(s.id, def.$1, status, isMobile: isMobile),
+            ],
+          ],
+        ),
+        isMobile: isMobile,
+      ),
+    );
+  }
+
+  final _attendanceDefs = [
+    ('present', 'Presente', 'P', const Color(0xFF22c55e)),
+    ('absent', 'Ausente', 'A', const Color(0xFFef4444)),
+    ('excused', 'Justificado', 'J', const Color(0xFF3b82f6)),
+  ];
+
+  Widget _attnBtn(int studentId, String status, String current, {bool isMobile = false}) {
+    final active = current == status;
+    final entry = _attendanceDefs.firstWhere((e) => e.$1 == status);
+    final label = isMobile ? entry.$3 : entry.$2;
+    final color = entry.$4;
+    return InkWell(
+      onTap: () => _setStatus(studentId, status),
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 12, vertical: isMobile ? 5 : 6),
+        decoration: BoxDecoration(
+          color: active ? color.withAlpha(30) : null,
+          border: Border.all(color: active ? color : Colors.grey.shade300),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(label,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: isMobile ? 13 : 12,
+              color: active ? color : Colors.grey.shade500,
+            )),
+      ),
+    );
+  }
+Future<void> _printReport() async {
+    // For now just show a snackbar - printing via webview can be added later
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reporte listo para imprimir'), behavior: SnackBarBehavior.floating),
+      );
+    }
+  }
+
+  // ── Report View ──
+
+  Widget _buildReport(ThemeData theme, List<StudentRecord> filtered, double hp) {
+    final saturdays = _reportSaturdays;
+
+    // Build per-student per-day map
+    final satMap = <String, Map<int, String>>{};
+    for (final d in saturdays) {
+      satMap[d] = {};
+    }
+    for (final r in _reportData) {
+      if (satMap.containsKey(r.date)) {
+        satMap[r.date]![r.studentId] = r.status;
+      }
+    }
+
+    // Day totals
+    final dayTotals = saturdays.map((d) {
+      int pres = 0, abs = 0, exc = 0;
+      for (final s in filtered) {
+        final st = satMap[d]?[s.id] ?? '';
+        if (st == 'present') { pres++; }
+        else if (st == 'absent') { abs++; }
+        else if (st == 'excused') { exc++; }
+      }
+      return (present: pres, absent: abs, excused: exc);
+    }).toList();
+
+    return _reportLoading
+        ? const Center(child: CircularProgressIndicator())
+        : saturdays.isEmpty || filtered.isEmpty
+            ? const Center(child: Text('No hay datos para el reporte'))
+            : Padding(
+                padding: EdgeInsets.symmetric(horizontal: hp),
+                child: Card(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = <DataColumn>[
+                        DataColumn(
+                          label: SizedBox(
+                            width: 180,
+                            child: Text('Estudiante', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11)),
+                          ),
+                        ),
+                        ...saturdays.map((d) {
+                          final parts = d.split('-');
+                          final label = '${int.parse(parts[2])} ${_monthNames[int.parse(parts[1]) - 1].substring(0, 3)}';
+                          return DataColumn(
+                            label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10)),
+                          );
+                        }),
+                      ];
+                      final summaryRow = DataRow(
+                        cells: [
+                          const DataCell(SizedBox(width: 180, child: Text(''))),
+                          ...dayTotals.map((t) => DataCell(Text(
+                            '${t.present}/${t.absent}/${t.excused}',
+                            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
+                          ))),
+                        ],
+                      );
+                      final studentRows = filtered.map((s) {
+                        return DataRow(
+                          cells: [
+                            DataCell(SizedBox(
+                              width: 180,
+                              child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                            )),
+                            ...saturdays.map((d) {
+                              final st = satMap[d]?[s.id] ?? '';
+                              Color? bg;
+                              String display = '';
+                              if (st == 'present') { bg = Colors.green.shade100; display = 'P'; }
+                              else if (st == 'absent') { bg = Colors.red.shade100; display = 'A'; }
+                              else if (st == 'excused') { bg = Colors.blue.shade100; display = 'J'; }
+                              return DataCell(
+                                Container(
+                                  width: 32, height: 28,
+                                  decoration: BoxDecoration(
+                                    color: bg,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Center(
+                                    child: Text(display,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: st == 'present'
+                                              ? Colors.green.shade700
+                                              : st == 'absent'
+                                                  ? Colors.red.shade700
+                                                  : st == 'excused'
+                                                      ? Colors.blue.shade700
+                                                      : null,
+                                        )),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        );
+                      }).toList();
+
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DataTable(
+                              showCheckboxColumn: false,
+                              columnSpacing: 4,
+                              headingRowHeight: 48,
+                              dataRowMinHeight: 0,
+                              dataRowMaxHeight: 0,
+                              columns: columns,
+                              rows: const [],
+                            ),
+                            DataTable(
+                              showCheckboxColumn: false,
+                              columnSpacing: 4,
+                              headingRowHeight: 0,
+                              dataRowMinHeight: 40,
+                              dataRowMaxHeight: 40,
+                              columns: columns,
+                              rows: [summaryRow],
+                            ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                child: DataTable(
+                                  showCheckboxColumn: false,
+                                  columnSpacing: 4,
+                                  headingRowHeight: 0,
+                                  dataRowMinHeight: 40,
+                                  dataRowMaxHeight: 40,
+                                  columns: columns,
+                                  rows: studentRows,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+  }
+}

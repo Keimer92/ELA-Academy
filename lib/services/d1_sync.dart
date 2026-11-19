@@ -1,0 +1,580 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart';
+
+import '../database/database.dart';
+
+/// Se activa mientras se aplican filas remotas del pull para que markDirty
+/// (registrado en dataChangeCallbacks) no reprograme otro sync en bucle.
+bool applyingRemoteChanges = false;
+
+class D1Computed {
+  final String column;
+  final String parent;
+  final String parentKey;
+  final String fk;
+  final String target;
+
+  const D1Computed({
+    required this.column,
+    required this.parent,
+    required this.parentKey,
+    required this.fk,
+    required this.target,
+  });
+}
+
+class D1TableSpec {
+  final String name;
+  final List<String> cols;
+  final List<String> pk;
+  final List<D1Computed> computed;
+
+  const D1TableSpec({
+    required this.name,
+    required this.cols,
+    required this.pk,
+    this.computed = const [],
+  });
+}
+
+const _computedStudent = D1Computed(
+  column: 'student_sync_id',
+  parent: 'student',
+  parentKey: 'id',
+  fk: 'student_id',
+  target: 'sync_id',
+);
+const _computedTeacher = D1Computed(
+  column: 'teacher_sync_id',
+  parent: 'teacher',
+  parentKey: 'id',
+  fk: 'teacher_id',
+  target: 'sync_id',
+);
+const _computedCurso = D1Computed(
+  column: 'curso_sync_id',
+  parent: 'curso',
+  parentKey: 'id',
+  fk: 'curso_id',
+  target: 'sync_id',
+);
+
+const d1Tables = <D1TableSpec>[
+  D1TableSpec(name: 'teacher', pk: ['sync_id'], cols: [
+    'id', 'sync_id', 'name', 'email', 'phone', 'address', 'level',
+    'modality', 'permissions', 'created_at', 'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'curso', pk: ['sync_id'], computed: [_computedTeacher], cols: [
+    'id', 'sync_id', 'teacher_id', 'name', 'level', 'modality',
+    'start_year', 'end_year', 'status', 'created_at', 'updated_at',
+  ]),
+  D1TableSpec(name: 'student', pk: ['sync_id'], computed: [_computedTeacher, _computedCurso], cols: [
+    'id', 'sync_id', 'name', 'email', 'phone', 'birth_date',
+    'enrollment_date', 'teacher_id', 'level', 'modality', 'gender',
+    'status', 'notes', 'curso_id', 'final_grade', 'created_at',
+    'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'student_curso_history', pk: ['sync_id'], computed: [_computedStudent, _computedCurso], cols: [
+    'id', 'sync_id', 'student_id', 'curso_id', 'curso_name',
+    'started_at', 'ended_at', 'created_at', 'updated_at',
+  ]),
+  D1TableSpec(name: 'attendance', pk: ['sync_id'], computed: [_computedStudent], cols: [
+    'id', 'sync_id', 'student_id', 'date', 'status', 'notes',
+    'created_at', 'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'payment', pk: ['sync_id'], computed: [_computedStudent], cols: [
+    'id', 'sync_id', 'student_id', 'amount', 'payment_date',
+    'payment_method', 'concept', 'status', 'month', 'year', 'discount',
+    'fine', 'created_at', 'updated_at', 'deleted_at', 'whatsapp_pending',
+  ]),
+  D1TableSpec(name: 'level', pk: ['sync_id'], cols: [
+    'id', 'sync_id', 'name', 'display_order', 'created_at',
+    'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'modality', pk: ['sync_id'], cols: [
+    'id', 'sync_id', 'name', 'created_at', 'updated_at',
+  ]),
+  D1TableSpec(name: 'grade', pk: ['sync_id'], computed: [_computedStudent], cols: [
+    'id', 'sync_id', 'student_id', 'level', 'score', 'max_score',
+    'grading_period', 'comment', 'created_at', 'updated_at',
+  ]),
+  D1TableSpec(name: 'payment_exemption', pk: ['sync_id'], computed: [_computedStudent], cols: [
+    'id', 'sync_id', 'student_id', 'month', 'year', 'created_at',
+    'updated_at',
+  ]),
+  D1TableSpec(name: 'users', pk: ['sync_id'], computed: [_computedTeacher], cols: [
+    'id', 'sync_id', 'name', 'username', 'role', 'password_hash',
+    'permissions', 'teacher_id', 'created_at', 'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'settings', pk: ['key'], cols: ['key', 'value', 'updated_at']),
+];
+
+const _settingsUrlKey = 'd1_worker_url';
+const _settingsKeyKey = 'd1_school_key';
+const _settingsDeviceKey = 'd1_device_id';
+const _settingsPullCursor = 'd1_pull_cursor';
+const _settingsPushCursor = 'd1_push_cursor';
+
+const _localOnlySettings = {
+  'last_sync',
+  'fk_repaired',
+  'default_admin_synced',
+  'auto_sync_enabled',
+  'hide_sync_icon',
+  'app_activated',
+  'activation_key',
+  'supabase_skipped',
+  'cloud_skipped',
+  'theme',
+  'theme_mode',
+  'staff_permissions',
+  'sync_history',
+};
+
+class D1Config {
+  static Future<bool> isConfigured() async {
+    final url = await getSetting(_settingsUrlKey);
+    final key = await getSetting(_settingsKeyKey);
+    if (url != null && url.isNotEmpty && key != null && key.isNotEmpty) return true;
+    const fromDefineUrl = String.fromEnvironment('D1_WORKER_URL', defaultValue: '');
+    const fromDefineKey = String.fromEnvironment('D1_SCHOOL_KEY', defaultValue: '');
+    return fromDefineUrl.isNotEmpty && fromDefineKey.isNotEmpty;
+  }
+
+  static Future<void> configure(String url, String key) async {
+    await setSetting(_settingsUrlKey, url.trim().replaceAll(RegExp(r'/+$'), ''));
+    await setSetting(_settingsKeyKey, key.trim());
+  }
+
+  static Future<String> get workerUrl async {
+    const fromDefine = String.fromEnvironment('D1_WORKER_URL', defaultValue: '');
+    if (fromDefine.isNotEmpty) return fromDefine;
+    final v = await getSetting(_settingsUrlKey);
+    if (v != null && v.isNotEmpty) return v;
+    throw StateError('URL del worker no configurada.');
+  }
+
+  static Future<String> get schoolKey async {
+    const fromDefine = String.fromEnvironment('D1_SCHOOL_KEY', defaultValue: '');
+    if (fromDefine.isNotEmpty) return fromDefine;
+    final v = await getSetting(_settingsKeyKey);
+    if (v != null && v.isNotEmpty) return v;
+    throw StateError('Clave de sincronización no configurada.');
+  }
+
+  static Future<String> get deviceId async {
+    final v = await getSetting(_settingsDeviceKey);
+    if (v != null && v.isNotEmpty) return v;
+    final id = newSyncId();
+    await setSetting(_settingsDeviceKey, id);
+    return id;
+  }
+
+  static Future<String?> get pullCursor => getSetting(_settingsPullCursor);
+  static Future<String?> get pushCursor => getSetting(_settingsPushCursor);
+
+  static Future<void> setPullCursor(String value) => setSetting(_settingsPullCursor, value);
+  static Future<void> setPushCursor(String value) => setSetting(_settingsPushCursor, value);
+
+  static Future<void> clearCursors() async {
+    await setSetting(_settingsPullCursor, '');
+    await setSetting(_settingsPushCursor, '');
+  }
+}
+
+class D1SyncResult {
+  final int pushed;
+  final int pulled;
+  final int deleted;
+
+  const D1SyncResult({this.pushed = 0, this.pulled = 0, this.deleted = 0});
+}
+
+class D1Socket {
+  final void Function() onRemoteChange;
+  final void Function(bool connected)? onStatus;
+
+  D1Socket({required this.onRemoteChange, this.onStatus});
+
+  static const _backoff = [2, 5, 10, 20, 30];
+
+  WebSocket? _socket;
+  Timer? _reconnectTimer;
+  Timer? _pingTimer;
+  bool _disposed = false;
+  bool _connecting = false;
+  int _attempt = 0;
+
+  bool get isConnected => _socket != null;
+
+  Future<void> start() => _connect();
+
+  Future<void> _connect() async {
+    if (_disposed || _connecting || _socket != null) return;
+    _connecting = true;
+    try {
+      final base = await D1Config.workerUrl;
+      final key = await D1Config.schoolKey;
+      final deviceId = await D1Config.deviceId;
+      final wsBase = base.replaceFirst(RegExp(r'^http'), 'ws');
+      final socket = await WebSocket.connect(
+        '$wsBase/ws?key=${Uri.encodeQueryComponent(key)}',
+      ).timeout(const Duration(seconds: 15));
+
+      if (_disposed) {
+        await socket.close();
+        return;
+      }
+
+      _socket = socket;
+      _attempt = 0;
+      onStatus?.call(true);
+
+      _pingTimer?.cancel();
+      _pingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        try {
+          socket.add('ping');
+        } catch (_) {
+          _handleDrop();
+        }
+      });
+
+      socket.listen(
+        (data) {
+          if (data is! String) return;
+          try {
+            final msg = jsonDecode(data);
+            if (msg is Map && msg['type'] == 'changes' && msg['from'] != deviceId) {
+              onRemoteChange();
+            }
+          } catch (_) {}
+        },
+        onDone: _handleDrop,
+        onError: (_) => _handleDrop(),
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _scheduleReconnect();
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  void _handleDrop() {
+    _pingTimer?.cancel();
+    _pingTimer = null;
+    if (_socket != null) {
+      _socket = null;
+      onStatus?.call(false);
+    }
+    _scheduleReconnect();
+  }
+
+  void _scheduleReconnect() {
+    if (_disposed) return;
+    _reconnectTimer?.cancel();
+    final seconds = _backoff[_attempt.clamp(0, _backoff.length - 1)];
+    _attempt++;
+    _reconnectTimer = Timer(Duration(seconds: seconds), _connect);
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    _reconnectTimer?.cancel();
+    _pingTimer?.cancel();
+    final socket = _socket;
+    _socket = null;
+    if (socket != null) {
+      try {
+        await socket.close();
+      } catch (_) {}
+    }
+  }
+}
+
+class D1Client {
+  final String baseUrl;
+  final String schoolKey;
+
+  D1Client(this.baseUrl, this.schoolKey);
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.postUrl(Uri.parse('$baseUrl$path'));
+      req.headers.contentType = ContentType.json;
+      req.headers.set('X-School-Key', schoolKey);
+      req.write(jsonEncode(body));
+      final res = await req.close().timeout(const Duration(seconds: 30));
+      final text = await res.transform(utf8.decoder).join();
+      Map<String, dynamic> decoded;
+      try {
+        decoded = jsonDecode(text) as Map<String, dynamic>;
+      } catch (_) {
+        throw Exception('Respuesta inválida del servidor (HTTP ${res.statusCode})');
+      }
+      if (res.statusCode >= 400 || decoded['ok'] == false) {
+        throw Exception(decoded['error'] ?? 'HTTP ${res.statusCode}');
+      }
+      return decoded;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<Map<String, dynamic>> hello() => _post('/hello', {});
+
+  Future<Map<String, dynamic>> stats() => _post('/stats', {});
+
+  Future<Map<String, dynamic>> push(Map<String, dynamic> body) => _post('/push', body);
+
+  Future<Map<String, dynamic>> pull(Map<String, dynamic> body) => _post('/pull', body);
+
+  Future<Map<String, dynamic>> reset() => _post('/reset', {});
+}
+
+DateTime? _parseTs(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  var s = raw.trim().replaceFirst(' ', 'T');
+  if (!s.endsWith('Z') && !s.contains('+')) s = '${s}Z';
+  return DateTime.tryParse(s);
+}
+
+String _nowUtc() => DateTime.now().toUtc().toIso8601String();
+
+class D1SyncEngine {
+  Future<D1SyncResult> syncNow() async {
+    final url = await D1Config.workerUrl;
+    final key = await D1Config.schoolKey;
+    final deviceId = await D1Config.deviceId;
+    final client = D1Client(url, key);
+    final d = await getDb();
+
+    final pushCursorRaw = await D1Config.pushCursor;
+    final pullCursorRaw = await D1Config.pullCursor;
+    final firstSync = pushCursorRaw == null || pushCursorRaw.isEmpty;
+    final pushFrom = _parseTs(pushCursorRaw)?.subtract(const Duration(minutes: 5));
+    final pullFrom = (pullCursorRaw == null || pullCursorRaw.isEmpty)
+        ? '1970-01-01 00:00:00'
+        : pullCursorRaw;
+
+    final data = <String, List<Map<String, dynamic>>>{};
+    var pushed = 0;
+    String? newestPushed;
+
+    for (final spec in d1Tables) {
+      final rows = _selectForPush(d, spec, firstSync ? null : pushFrom);
+      if (rows.isEmpty) continue;
+      final payload = <Map<String, dynamic>>[];
+      for (final row in rows) {
+        final out = <String, dynamic>{};
+        for (final c in spec.cols) {
+          out[c] = row[c];
+        }
+        for (final comp in spec.computed) {
+          out[comp.column] = row[comp.column];
+        }
+        payload.add(out);
+        final ts = row['updated_at'] as String?;
+        if (ts != null && (newestPushed == null || ts.compareTo(newestPushed) > 0)) {
+          newestPushed = ts;
+        }
+      }
+      data[spec.name] = payload;
+      pushed += payload.length;
+    }
+
+    final deletionRows = d.select('SELECT table_name, sync_id FROM sync_deletions');
+    final deletions = <Map<String, dynamic>>[];
+    for (final row in deletionRows) {
+      final table = row['table_name'] as String?;
+      final sid = row['sync_id'] as String?;
+      if (table == null || sid == null || sid.isEmpty) continue;
+      if (!d1Tables.any((t) => t.name == table)) continue;
+      deletions.add({'tabla': table, 'pk': [sid]});
+    }
+
+    if (data.isNotEmpty || deletions.isNotEmpty) {
+      await client.push({
+        'since': pushCursorRaw ?? '1970-01-01 00:00:00',
+        'deviceId': deviceId,
+        'data': data,
+        'deletions': deletions,
+      });
+      if (deletions.isNotEmpty) {
+        d.execute('DELETE FROM sync_deletions');
+      }
+      await D1Config.setPushCursor(newestPushed ?? _nowUtc());
+    } else if (firstSync) {
+      await D1Config.setPushCursor(_nowUtc());
+    }
+
+    final pull = await client.pull({'deviceId': deviceId, 'since': pullFrom});
+    var pulled = 0;
+    var deleted = 0;
+
+    final rowsByTable = (pull['rows'] as Map<String, dynamic>?) ?? const {};
+    for (final spec in d1Tables) {
+      final rawRows = rowsByTable[spec.name];
+      if (rawRows is! List || rawRows.isEmpty) continue;
+      for (final raw in rawRows) {
+        if (raw is! Map) continue;
+        if (_applyPulledRow(d, spec, Map<String, dynamic>.from(raw))) pulled++;
+      }
+    }
+
+    final deletedRows = pull['deleted'];
+    if (deletedRows is List) {
+      for (final raw in deletedRows) {
+        if (raw is! Map) continue;
+        final table = raw['tabla'] as String?;
+        final pk = raw['pk'];
+        if (table == null || pk is! List || pk.isEmpty) continue;
+        if (_applyTombstone(d, table, pk)) deleted++;
+      }
+    }
+
+    final serverTime = pull['serverTime'] as String?;
+    if (serverTime != null && serverTime.isNotEmpty) {
+      await D1Config.setPullCursor(serverTime);
+    }
+
+    final ts = now();
+    d.execute(
+      'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+      ['last_sync', ts, ts],
+    );
+
+    applyingRemoteChanges = true;
+    try {
+      for (final cb in dataChangeCallbacks) {
+        cb();
+      }
+    } finally {
+      applyingRemoteChanges = false;
+    }
+
+    return D1SyncResult(pushed: pushed, pulled: pulled, deleted: deleted);
+  }
+
+  List<Map<String, dynamic>> _selectForPush(
+    Database d,
+    D1TableSpec spec,
+    DateTime? from,
+  ) {
+    String sql;
+    if (spec.name == 'settings') {
+      sql = 'SELECT * FROM settings';
+    } else {
+      final joins = <String>[];
+      final extras = <String>[];
+      for (final c in spec.computed) {
+        final alias = 'p_${c.column}';
+        joins.add('LEFT JOIN ${c.parent} $alias ON $alias.${c.parentKey} = ${spec.name}.${c.fk}');
+        extras.add('$alias.${c.target} AS ${c.column}');
+      }
+      final select = ['${spec.name}.*', ...extras].join(', ');
+      sql = 'SELECT $select FROM ${spec.name} ${joins.join(' ')} '
+          'WHERE ${spec.name}.sync_id IS NOT NULL';
+    }
+
+    final rows = d.select(sql);
+    final out = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      if (spec.name == 'settings') {
+        final k = row['key'] as String?;
+        if (k == null || k.isEmpty) continue;
+        if (k.startsWith('d1_') || _localOnlySettings.contains(k)) continue;
+      }
+      if (from != null) {
+        final ts = _parseTs(row['updated_at'] as String?);
+        if (ts == null || ts.isBefore(from)) continue;
+      }
+      out.add(row);
+    }
+    return out;
+  }
+
+  bool _applyPulledRow(Database d, D1TableSpec spec, Map<String, dynamic> row) {
+    row.remove('sk');
+    row.remove('device_id');
+
+    for (final c in spec.computed) {
+      final code = row.remove(c.column);
+      if (code == null) continue;
+      final local = d.select(
+        'SELECT ${c.parentKey} AS id FROM ${c.parent} WHERE ${c.target} = ?',
+        [code],
+      );
+      if (local.isNotEmpty) {
+        row[c.fk] = local.first['id'];
+      }
+    }
+
+    if (spec.name == 'settings') {
+      final k = row['key'] as String?;
+      if (k == null || k.isEmpty) return false;
+      if (k.startsWith('d1_') || _localOnlySettings.contains(k)) return false;
+      final exists = d.select('SELECT updated_at FROM settings WHERE key = ?', [k]);
+      if (exists.isEmpty) {
+        _insert(d, spec.name, row);
+      } else if (_remoteIsNewer(row['updated_at'], exists.first['updated_at'])) {
+        _update(d, spec.name, 'key', k, row);
+      }
+      return true;
+    }
+
+    final sid = row['sync_id'] as String?;
+    if (sid == null || sid.isEmpty) return false;
+    row.remove('id');
+    final exists = d.select('SELECT id, updated_at FROM ${spec.name} WHERE sync_id = ?', [sid]);
+    if (exists.isEmpty) {
+      _insert(d, spec.name, row);
+    } else if (_remoteIsNewer(row['updated_at'], exists.first['updated_at'])) {
+      _update(d, spec.name, 'sync_id', sid, row);
+    }
+    return true;
+  }
+
+  bool _remoteIsNewer(Object? remote, Object? local) {
+    final r = _parseTs(remote as String?);
+    final l = _parseTs(local as String?);
+    if (r == null) return false;
+    if (l == null) return true;
+    return r.isAfter(l);
+  }
+
+  bool _applyTombstone(Database d, String table, List<dynamic> pk) {
+    final spec = d1Tables.where((t) => t.name == table).firstOrNull;
+    if (spec == null) return false;
+    final key = pk.first;
+    if (key == null) return false;
+    if (table == 'settings') {
+      d.execute('DELETE FROM settings WHERE key = ?', [key]);
+    } else {
+      d.execute('DELETE FROM $table WHERE sync_id = ?', [key]);
+    }
+    d.execute('DELETE FROM sync_deletions WHERE table_name = ? AND sync_id = ?', [table, key]);
+    return true;
+  }
+
+  void _insert(Database d, String table, Map<String, dynamic> row) {
+    final clean = Map<String, dynamic>.from(row);
+    if (clean.isEmpty) return;
+    final cols = clean.keys.join(', ');
+    final marks = clean.keys.map((_) => '?').join(', ');
+    d.execute('INSERT INTO $table ($cols) VALUES ($marks)', clean.values.toList());
+  }
+
+  void _update(Database d, String table, String pkCol, Object pkValue, Map<String, dynamic> row) {
+    final keys = row.keys.where((k) => k != pkCol).toList();
+    if (keys.isEmpty) return;
+    final set = keys.map((k) => '$k = ?').join(', ');
+    final vals = keys.map((k) => row[k]).toList();
+    d.execute('UPDATE $table SET $set WHERE $pkCol = ?', [...vals, pkValue]);
+  }
+}

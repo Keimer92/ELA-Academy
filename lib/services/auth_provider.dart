@@ -1,0 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'auth_service.dart';
+
+final authStateProvider = StateProvider<AuthUser?>((ref) => null);
+
+final authInitProvider = FutureProvider<bool>((ref) async {
+  await initAuth();
+  return true;
+});

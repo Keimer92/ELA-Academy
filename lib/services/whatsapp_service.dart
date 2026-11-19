@@ -1,0 +1,438 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+class WhatsappStatus {
+  final String status; // disconnected, connecting, qr, connected, error
+  final String? qr;
+  final String? message;
+  final String? clientInfo;
+
+  const WhatsappStatus({
+    this.status = 'disconnected',
+    this.qr,
+    this.message,
+    this.clientInfo,
+  });
+
+  WhatsappStatus copyWith({
+    String? status,
+    String? qr,
+    String? message,
+    String? clientInfo,
+  }) {
+    return WhatsappStatus(
+      status: status ?? this.status,
+      qr: qr ?? this.qr,
+      message: message ?? this.message,
+      clientInfo: clientInfo ?? this.clientInfo,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'status': status,
+    'qr': qr,
+    'message': message,
+    'clientInfo': clientInfo,
+  };
+
+  factory WhatsappStatus.fromJson(Map<String, dynamic> json) => WhatsappStatus(
+    status: json['status'] as String? ?? 'disconnected',
+    qr: json['qr'] as String?,
+    message: json['message'] as String?,
+    clientInfo: json['clientInfo'] as String?,
+  );
+}
+
+class WhatsappService {
+  Process? _process;
+  bool _starting = false;
+  bool _loggingOut = false;
+  WhatsappStatus _lastStatus = const WhatsappStatus();
+  final _statusController = StreamController<WhatsappStatus>.broadcast();
+  String? _enginePath;
+
+  Stream<WhatsappStatus> get statusStream => _statusController.stream;
+  WhatsappStatus get lastStatus => _lastStatus;
+
+  bool get isRunning => _process != null;
+
+  Future<void> init() async {
+    if (_enginePath != null) return;
+    // Search order: 1) cwd/whatsapp_engine (dev), 2) executable dir, 3) app docs
+    final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
+    final candidates = [
+      '${Directory.current.path}/whatsapp_engine',
+      '$exeDir/whatsapp_engine',
+      '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine',
+    ];
+    for (final p in candidates) {
+      final normalPath = p.replaceAll('\\', '/');
+      if (await File('$normalPath/engine.js').exists() ||
+          await File('$normalPath/index.js').exists()) {
+        _enginePath = normalPath;
+        return;
+      }
+    }
+    // Create fallback dir in app documents
+    final dir = await getApplicationDocumentsDirectory();
+    _enginePath = '${dir.path}/whatsapp_engine'.replaceAll('\\', '/');
+    await Directory('$_enginePath').create(recursive: true);
+  }
+
+  bool get supported =>
+      defaultTargetPlatform != TargetPlatform.android &&
+      defaultTargetPlatform != TargetPlatform.iOS;
+
+  Future<bool> hasAuth() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final authDir = Directory('${dir.path}/whatsapp_auth');
+    if (!await authDir.exists()) return false;
+    try {
+      final files = await authDir.list().toList();
+      return files.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String> _resolveEngineJs() async {
+    // Try the app bundle first (compiled engine)
+    final bundlePath = '$_enginePath/index.js';
+    if (await File(bundlePath).exists()) return bundlePath;
+    final sourcePath = '$_enginePath/engine.js';
+    if (await File(sourcePath).exists()) return sourcePath;
+
+    // Last resort: copy from app resources
+    throw Exception('WhatsApp engine not found at $_enginePath');
+  }
+
+  void _setStatus(WhatsappStatus s) {
+    _lastStatus = s;
+    _statusController.add(s);
+  }
+
+  Future<void> start() async {
+    if (_starting || _process != null) {
+      _setStatus(_lastStatus);
+      return;
+    }
+
+    if (_enginePath == null) await init();
+
+    _starting = true;
+    _loggingOut = false;
+
+    await _runEngine();
+  }
+
+  Future<void> _runEngine() async {
+    if (_loggingOut) return;
+
+    _setStatus(
+      WhatsappStatus(status: 'connecting', message: 'Iniciando motor...'),
+    );
+
+    String engineJs;
+    try {
+      engineJs = await _resolveEngineJs();
+    } catch (e) {
+      _setStatus(
+        WhatsappStatus(status: 'error', message: 'Motor no encontrado: $e'),
+      );
+      _starting = false;
+      await Future.delayed(const Duration(seconds: 3), () {});
+      if (!_loggingOut) _runEngine();
+      return;
+    }
+
+    String nodeBin;
+    try {
+      nodeBin = await _findNode();
+    } catch (e) {
+      _setStatus(
+        WhatsappStatus(status: 'error', message: 'Node.js no encontrado: $e'),
+      );
+      _starting = false;
+      await Future.delayed(const Duration(seconds: 3), () {});
+      if (!_loggingOut) _runEngine();
+      return;
+    }
+
+    final dir = await getApplicationDocumentsDirectory();
+    final authDir = '${dir.path}/whatsapp_auth';
+    await Directory(authDir).create(recursive: true);
+
+    try {
+      _process = await Process.start(
+        nodeBin,
+        [engineJs],
+        environment: {
+          'WHATSAPP_AUTH_DIR': authDir,
+          if (Platform.isWindows) 'NODE_OPTIONS': '--no-deprecation',
+        },
+        workingDirectory: dir.path,
+      );
+    } catch (e) {
+      _setStatus(
+        WhatsappStatus(status: 'error', message: 'Error al iniciar motor: $e'),
+      );
+      _starting = false;
+      await Future.delayed(const Duration(seconds: 3), () {});
+      if (!_loggingOut) _runEngine();
+      return;
+    }
+
+    _starting = false;
+
+    _process!.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(
+          (line) => _handleStdout(line),
+          onError: (e) => _setStatus(
+            WhatsappStatus(status: 'error', message: 'Error en motor: $e'),
+          ),
+        );
+
+    _process!.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) => debugPrint('WA_ENGINE_ERR: $line'));
+
+    _process!.exitCode.then((_) {
+      _process = null;
+      if (!_loggingOut) {
+        _setStatus(
+          WhatsappStatus(status: 'connecting', message: 'Reiniciando motor...'),
+        );
+        _runEngine();
+      }
+    });
+  }
+
+  void _handleStdout(String line) {
+    line = line.trim();
+    if (line.isEmpty) return;
+
+    if (line.startsWith('QR_DATA_URL:')) {
+      final qr = line.replaceFirst('QR_DATA_URL:', '').trim();
+      _setStatus(
+        WhatsappStatus(
+          status: 'qr',
+          qr: qr,
+          message: 'Escanea el código QR con WhatsApp',
+        ),
+      );
+    } else if (line.startsWith('QR:')) {
+      final qr = line.substring(3).trim();
+      if (qr.isNotEmpty) {
+        _setStatus(
+          WhatsappStatus(
+            status: 'qr',
+            qr: qr,
+            message: 'Escanea el código QR con WhatsApp',
+          ),
+        );
+      }
+    } else if (line.startsWith('ENGINE_ERROR:') ||
+        line.startsWith('QR_ERROR:') ||
+        line.startsWith('PAIR_ERROR:')) {
+      final msg = line
+          .replaceFirst(RegExp('ENGINE_ERROR:|QR_ERROR:|PAIR_ERROR:'), '')
+          .trim();
+      _setStatus(WhatsappStatus(status: 'error', message: msg));
+    } else if (line.startsWith('PAIR_CODE:')) {
+      final code = line.replaceFirst('PAIR_CODE:', '').trim();
+      _setStatus(
+        WhatsappStatus(
+          status: 'qr',
+          qr: _lastStatus.qr,
+          message:
+              'Código de vinculación: $code. Ingresa este código en tu teléfono.',
+        ),
+      );
+    } else if (line.startsWith('STATUS:')) {
+      final content = line.replaceFirst('STATUS:', '').trim();
+      final parts = content.split(':');
+      final code = parts.first;
+      final extra = parts.length > 1 ? parts.sublist(1).join(':') : null;
+
+      final preservedQr = _lastStatus.qr;
+
+      String uiStatus;
+      String uiMsg;
+      String? clientInfo;
+
+      switch (code) {
+        case 'init':
+          uiStatus = 'connecting';
+          uiMsg = 'Iniciando servicios...';
+        case 'starting':
+          uiStatus = 'connecting';
+          uiMsg = 'Cargando módulos...';
+        case 'auth_ready':
+          uiStatus = 'connecting';
+          uiMsg = 'Preparando sesión...';
+        case 'socket_creating':
+          uiStatus = 'connecting';
+          uiMsg = 'Creando túnel seguro...';
+        case 'connecting_socket':
+          uiStatus = 'connecting';
+          uiMsg = 'Conectando con servidores...';
+        case 'restarting':
+          uiStatus = 'connecting';
+          uiMsg = 'Reintentando en 5s...';
+        case 'session_invalid':
+          uiStatus = 'disconnected';
+          uiMsg = 'Sesión expirada. Limpiando...';
+        case 'session_cleared':
+          uiStatus = 'disconnected';
+          uiMsg = 'Sesión limpiada. Escanea el QR de nuevo.';
+        case 'connected':
+          uiStatus = 'connected';
+          uiMsg = 'WhatsApp Conectado';
+          if (extra != null) clientInfo = extra;
+        case 'disconnected':
+          uiStatus = 'disconnected';
+          uiMsg = extra ?? 'Sesión interrumpida';
+        case 'account_conflict':
+          uiStatus = 'disconnected';
+          uiMsg = 'Ese número ya está vinculado en otro dispositivo. Cierra la sesión allí o usa otro número.';
+        case 'error':
+          uiStatus = 'disconnected';
+          uiMsg = extra ?? 'Error crítico';
+        default:
+          uiStatus = 'connecting';
+          uiMsg = 'Cargando...';
+      }
+
+      final clearQr = [
+        'connected',
+        'disconnected',
+        'session_invalid',
+        'session_cleared',
+        'error',
+      ].contains(code);
+      final finalStatus =
+          preservedQr != null && !clearQr && uiStatus == 'connecting'
+          ? 'qr'
+          : uiStatus;
+      final finalMsg =
+          preservedQr != null && !clearQr && uiStatus == 'connecting'
+          ? 'Escanea el código QR con WhatsApp'
+          : uiMsg;
+
+      _setStatus(
+        WhatsappStatus(
+          status: finalStatus,
+          qr: clearQr ? null : preservedQr,
+          message: finalMsg,
+          clientInfo: clientInfo,
+        ),
+      );
+    } else if (line.startsWith('SENDING:') ||
+        line.startsWith('SENT_CONFIRM:') ||
+        line.startsWith('SENT_RETRY_OK:') ||
+        line.startsWith('IMAGE_SENT_CONFIRM:')) {
+      // Log for now, will be used for message status
+      debugPrint('WA_MSG: $line');
+    }
+  }
+
+  Future<void> sendMessage(String number, String text) async {
+    if (_process == null) throw Exception('WhatsApp no está conectado');
+    final clean = number.replaceAll(RegExp(r'[+\-\s]'), '');
+    _process!.stdin.writeln(
+      jsonEncode({'type': 'send', 'number': clean, 'text': text}),
+    );
+  }
+
+  Future<void> sendImage(
+    String number,
+    String imagePath,
+    String caption,
+  ) async {
+    if (_process == null) throw Exception('WhatsApp no está conectado');
+    final clean = number.replaceAll(RegExp(r'[+\-\s]'), '');
+    _process!.stdin.writeln(
+      jsonEncode({
+        'type': 'send_image',
+        'number': clean,
+        'imagePath': imagePath,
+        'caption': caption,
+      }),
+    );
+  }
+
+  Future<void> sendPairingCode(String phoneNumber) async {
+    if (_process == null) throw Exception('WhatsApp no está iniciado');
+    final clean = phoneNumber.replaceAll(RegExp(r'[+\-\s]'), '');
+    _process!.stdin.writeln(jsonEncode({'type': 'pair', 'phoneNumber': clean}));
+  }
+
+  Future<void> logout() async {
+    _loggingOut = true;
+    _process?.kill();
+    _process = null;
+    final dir = await getApplicationDocumentsDirectory();
+    final authDir = Directory('${dir.path}/whatsapp_auth');
+    if (await authDir.exists()) {
+      await authDir.delete(recursive: true);
+    }
+    _setStatus(
+      WhatsappStatus(status: 'disconnected', message: 'Sesión cerrada'),
+    );
+  }
+
+  void dispose() {
+    _process?.kill();
+    _process = null;
+    _statusController.close();
+  }
+
+  Future<String> _findNode() async {
+    if (Platform.isWindows) {
+      // El motor viaja con su propio node.exe (sidecar) junto a index.js.
+      final engine = _enginePath;
+      if (engine != null) {
+        final bundled = '$engine/node.exe';
+        if (await File(bundled).exists()) return bundled;
+      }
+      try {
+        final result = await Process.run('where', ['node']);
+        if (result.exitCode == 0) {
+          final lines = (result.stdout as String).trim().split('\n');
+          if (lines.isNotEmpty && lines.first.trim().isNotEmpty) {
+            return lines.first.trim();
+          }
+        }
+      } catch (_) {}
+      // Try common paths
+      const commonPaths = [
+        r'C:\Program Files\nodejs\node.exe',
+        r'C:\Program Files (x86)\nodejs\node.exe',
+        r'C:\nvm\node.exe',
+      ];
+      for (final p in commonPaths) {
+        if (await File(p).exists()) return p;
+      }
+    } else {
+      try {
+        final result = await Process.run('which', ['node']);
+        if (result.exitCode == 0) return (result.stdout as String).trim();
+      } catch (_) {}
+    }
+    // Check PATH
+    try {
+      final result = await Process.run('node', ['--version']);
+      if (result.exitCode == 0) return 'node';
+    } catch (_) {}
+    throw Exception(
+      'Node.js no está instalado. Instálalo desde https://nodejs.org',
+    );
+  }
+}

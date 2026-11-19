@@ -1,0 +1,83 @@
+# ============================================
+# .gitignore para Flutter/Dart
+# ============================================
+
+# --- Flutter/Dart ---
+build/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+coverage/
+*.iml
+
+# --- Salidas generadas por plataforma ---
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+macos/Flutter/ephemeral/
+ios/Flutter/ephemeral/
+
+# --- Android (Gradle) ---
+android/build/
+android/.gradle/
+android/.cxx/
+android/app/build/
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# --- Node.js ---
+node_modules/
+
+# --- ios ---
+ios/.symlinks/
+ios/Pods/
+ios/Runner.xcworkspace/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+
+# --- Sistema operativo ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# --- IDE ---
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# --- Variables de entorno ---
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# --- Logs ---
+*.log
+
+# --- Task (go-task): cache de checksums ---
+.task/
+
+# --- Dependencias Node y salidas de empaquetado ---
+dist/
+
+# --- Motor WhatsApp etajado por Compass (se regenera en cada build) ---
+whatsapp_engine/
+resources/whatsapp-engine-bundle/
+composeApp/resources/whatsapp-engine-bundle/
+
+# --- Windows ---
+$RECYCLE.BIN/
+ehthumbs.db
+*.lnk
+
+# Compass project ignore rules
+bin/

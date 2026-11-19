@@ -1,0 +1,2301 @@
+import 'dart:convert';
+import 'dart:math' as dart_math;
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
+import 'package:uuid/uuid.dart';
+
+// ────────────────────────── HELPERS ──────────────────────────
+
+String now() => DateTime.now().toIso8601String();
+
+String newSyncId() => const Uuid().v4();
+
+/// Identificador fijo del usuario Admin por defecto (para local y Supabase).
+const String kDefaultAdminSyncId = '00000000-0000-4000-8000-000000000001';
+
+String sha256Hex(String input) => sha256.convert(utf8.encode(input)).toString();
+
+String generateRandomPassword({int length = 8}) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  final random = dart_math.Random.secure();
+  return List.generate(
+    length,
+    (_) => chars[random.nextInt(chars.length)],
+  ).join();
+}
+
+const _nameConnectors = {
+  'de', 'del', 'la', 'las', 'el', 'los', 'y', 'o', 'u', 'e', 'a', 'al',
+  'un', 'una', 'unos', 'unas', 'en', 'por', 'para', 'con', 'sin', 'sobre',
+  'entre', 'hacia', 'desde', 'hasta',
+};
+
+String capitalizeName(String input) {
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) return input;
+  final words = trimmed.split(RegExp(r'\s+'));
+  final out = <String>[];
+  for (var i = 0; i < words.length; i++) {
+    final w = words[i];
+    if (w.isEmpty) continue;
+    final lower = w.toLowerCase();
+    if (i > 0 && _nameConnectors.contains(lower)) {
+      out.add(lower);
+    } else {
+      out.add(w.split('-').map((p) => p.isEmpty ? p : p[0].toUpperCase() + p.substring(1)).join('-'));
+    }
+  }
+  return out.join(' ');
+}
+
+// ────────────────────────── DATA CHANGE HOOK ──────────────────────────
+
+typedef DataChangeCallback = void Function();
+final List<DataChangeCallback> dataChangeCallbacks = [];
+
+// ────────────────────────── DB SINGLETON ──────────────────────────
+
+Database? _db;
+
+Future<Database> getDb() async {
+  if (_db != null) return _db!;
+  await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+  final folder = await getApplicationDocumentsDirectory();
+  final path = p.join(folder.path, 'school_tracker.db');
+  _db = sqlite3.open(path);
+  _db!.execute('PRAGMA journal_mode=WAL');
+  _db!.execute('PRAGMA foreign_keys=ON');
+  await _ensureSchema(_db!);
+  return _db!;
+}
+
+void resetDb() {
+  _db?.close();
+  _db = null;
+}
+
+// ────────────────────────── SCHEMA ──────────────────────────
+
+Future<void> _ensureSchema(Database d) async {
+  for (final sql in _localSchema.values) {
+    try {
+      d.execute(sql);
+    } catch (_) {}
+  }
+  for (final sql in _syncIdIndexes) {
+    try {
+      d.execute(sql);
+    } catch (_) {}
+  }
+  for (final sql in _localMigrations) {
+    try {
+      d.execute(sql);
+    } catch (_) {}
+  }
+  for (final sql in _seedSql) {
+    try {
+      d.execute(sql);
+    } catch (_) {}
+  }
+  await _migrateGradeDropFk(d);
+}
+
+final Map<String, String> _localSchema = {
+  'teacher':
+      'CREATE TABLE IF NOT EXISTS teacher ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'name TEXT NOT NULL, email TEXT UNIQUE, '
+      'phone TEXT, address TEXT, level TEXT, modality TEXT, '
+      'created_at TEXT, updated_at TEXT, deleted_at TEXT'
+      ')',
+  'student':
+      'CREATE TABLE IF NOT EXISTS student ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'name TEXT NOT NULL, email TEXT, phone TEXT, birth_date TEXT, '
+      'enrollment_date TEXT, teacher_id INTEGER, teacher_sync_id TEXT, '
+      'level TEXT, modality TEXT, '
+      'gender TEXT CHECK(gender IN (\'Masculino\',\'Femenino\',\'Otro\')), '
+      'status TEXT DEFAULT \'active\' CHECK(status IN (\'active\',\'inactive\',\'graduated\')), '
+      'notes TEXT, curso_id INTEGER, curso_sync_id TEXT, '
+      'created_at TEXT, updated_at TEXT, deleted_at TEXT'
+      ')',
+  'attendance':
+      'CREATE TABLE IF NOT EXISTS attendance ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'date TEXT NOT NULL, '
+      'status TEXT NOT NULL CHECK(status IN (\'present\',\'absent\',\'late\',\'excused\')), '
+      'notes TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT'
+      ')',
+  'payment':
+      'CREATE TABLE IF NOT EXISTS payment ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'amount REAL NOT NULL CHECK(amount>0), payment_date TEXT NOT NULL, '
+      'payment_method TEXT CHECK(payment_method IN (\'cash\',\'card\',\'transfer\',\'other\')), '
+      'concept TEXT, status TEXT DEFAULT \'completed\' CHECK(status IN (\'pending\',\'completed\',\'cancelled\')), '
+      'month TEXT, year INTEGER, discount REAL DEFAULT 0, fine REAL DEFAULT 0, '
+      'created_at TEXT, updated_at TEXT, deleted_at TEXT, '
+      'whatsapp_pending INTEGER DEFAULT 0'
+      ')',
+  'level':
+      'CREATE TABLE IF NOT EXISTS level ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'name TEXT NOT NULL UNIQUE, display_order INTEGER NOT NULL, '
+      'created_at TEXT, updated_at TEXT, deleted_at TEXT'
+      ')',
+  'modality':
+      'CREATE TABLE IF NOT EXISTS modality ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'name TEXT NOT NULL UNIQUE, '
+      'created_at TEXT, updated_at TEXT'
+      ')',
+  'settings':
+      'CREATE TABLE IF NOT EXISTS settings ('
+      'key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT'
+      ')',
+  'users':
+      'CREATE TABLE IF NOT EXISTS users ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'name TEXT NOT NULL, username TEXT, '
+      'role TEXT NOT NULL CHECK(role IN (\'Administrador\',\'Staff\')), '
+      'password_hash TEXT, permissions TEXT, teacher_id INTEGER, teacher_sync_id TEXT, '
+      'created_at TEXT, updated_at TEXT, deleted_at TEXT'
+      ')',
+  'sync_deletions':
+      'CREATE TABLE IF NOT EXISTS sync_deletions ('
+      'table_name TEXT NOT NULL, sync_id TEXT NOT NULL, deleted_at TEXT NOT NULL, '
+      'PRIMARY KEY (table_name, sync_id)'
+      ')',
+  'sync_batch':
+      'CREATE TABLE IF NOT EXISTS sync_batch ('
+      'table_name TEXT NOT NULL, last_sync TEXT, '
+      'data TEXT, row_count INTEGER, created_at TEXT, '
+      'PRIMARY KEY (table_name, last_sync)'
+      ')',
+  'grade':
+      'CREATE TABLE IF NOT EXISTS grade ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'level TEXT NOT NULL, '
+      'score REAL NOT NULL CHECK(score >= 0 AND score <= 100), '
+      'max_score REAL DEFAULT 100, grading_period TEXT, comment TEXT, '
+      'created_at TEXT, updated_at TEXT'
+      ')',
+  'monthly_expense':
+      'CREATE TABLE IF NOT EXISTS monthly_expense ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'month INTEGER NOT NULL, year INTEGER NOT NULL, '
+      'concept TEXT NOT NULL, amount REAL NOT NULL, '
+      'created_at TEXT'
+      ')',
+  'payment_exemption':
+      'CREATE TABLE IF NOT EXISTS payment_exemption ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'month TEXT NOT NULL, year INTEGER NOT NULL, '
+      'created_at TEXT, updated_at TEXT, '
+      'UNIQUE(student_id, month, year)'
+      ')',
+  'curso':
+      'CREATE TABLE IF NOT EXISTS curso ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'teacher_id INTEGER, teacher_sync_id TEXT, name TEXT NOT NULL, '
+      'level TEXT, modality TEXT, '
+      'start_year INTEGER, end_year INTEGER, '
+      'status TEXT DEFAULT \'active\' CHECK(status IN (\'active\',\'closed\')), '
+      'created_at TEXT, updated_at TEXT'
+      ')',
+  'student_curso_history':
+      'CREATE TABLE IF NOT EXISTS student_curso_history ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'curso_id INTEGER, curso_sync_id TEXT, curso_name TEXT, '
+      'started_at TEXT, ended_at TEXT, '
+      'created_at TEXT, updated_at TEXT'
+      ')',
+};
+
+final List<String> _syncIdIndexes = [
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_level_sync_id ON level(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_modality_sync_id ON modality(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_sync_id ON users(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_teacher_sync_id ON teacher(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_student_sync_id ON student(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_sync_id ON attendance(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_sync_id ON payment(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_exemption_sync_id ON payment_exemption(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_grade_sync_id ON grade(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_curso_sync_id ON curso(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_sch_sync_id ON student_curso_history(sync_id)',
+];
+
+final List<String> _localMigrations = [
+  'ALTER TABLE payment ADD COLUMN fine REAL DEFAULT 0',
+  'ALTER TABLE grade ADD COLUMN sync_id TEXT',
+  'ALTER TABLE grade ADD COLUMN student_sync_id TEXT',
+  'ALTER TABLE grade ADD COLUMN updated_at TEXT',
+  'ALTER TABLE student ADD COLUMN curso_id INTEGER',
+  'ALTER TABLE teacher ADD COLUMN permissions TEXT',
+  'ALTER TABLE student ADD COLUMN final_grade REAL',
+  'ALTER TABLE student ADD COLUMN curso_sync_id TEXT',
+  'ALTER TABLE users ADD COLUMN teacher_sync_id TEXT',
+  'ALTER TABLE curso ADD COLUMN teacher_sync_id TEXT',
+  'INSERT INTO student_curso_history (student_id, student_sync_id, curso_id, curso_sync_id, '
+      'curso_name, started_at, sync_id, created_at, updated_at) '
+      'SELECT s.id, s.sync_id, s.curso_id, c.sync_id, c.name, '
+      "COALESCE(s.updated_at, s.created_at, datetime('now')), "
+      "lower(hex(randomblob(16))), COALESCE(s.updated_at, s.created_at, datetime('now')), "
+      "COALESCE(s.updated_at, s.created_at, datetime('now')) "
+      'FROM student s JOIN curso c ON c.id = s.curso_id '
+      'WHERE s.curso_id IS NOT NULL '
+      'AND NOT EXISTS (SELECT 1 FROM student_curso_history h WHERE h.student_id = s.id)',
+];
+
+final List<String> _seedSql = [
+  "INSERT OR IGNORE INTO level (name, display_order) VALUES "
+      "('1er Nivel',1),('2do Nivel',2),('3er Nivel',3),('4to Nivel',4),"
+      "('5to Nivel',5),('6to Nivel',6),('7mo Nivel',7),('8vo Nivel',8),"
+      "('9no Nivel',9),('10mo Nivel',10)",
+  "INSERT OR IGNORE INTO modality (name) VALUES ('Niños'),('Adolescentes')",
+  "INSERT OR IGNORE INTO settings (key, value) VALUES ('monthly_price','460.00')",
+];
+
+Future<void> _migrateGradeDropFk(Database d) async {
+  try {
+    final rows = d.select(
+      'SELECT COUNT(*) as cnt FROM sqlite_master '
+      "WHERE type='table' AND name='grade_v2'",
+    );
+    if ((rows.first['cnt'] as int) > 0) return;
+    d.execute('PRAGMA foreign_keys = OFF');
+    d.execute(
+      'CREATE TABLE grade_v2 ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'level TEXT NOT NULL, '
+      'score REAL NOT NULL CHECK(score >= 0 AND score <= 100), '
+      'max_score REAL DEFAULT 100, grading_period TEXT, comment TEXT, '
+      'created_at TEXT, updated_at TEXT'
+      ')',
+    );
+    d.execute('INSERT INTO grade_v2 SELECT * FROM grade');
+    d.execute('DROP TABLE grade');
+    d.execute('ALTER TABLE grade_v2 RENAME TO grade');
+    d.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_grade_sync_id ON grade(sync_id)',
+    );
+    d.execute('PRAGMA foreign_keys = ON');
+  } catch (_) {}
+}
+
+// ────────────────────────── MODELS ──────────────────────────
+
+class TeacherWithCount {
+  final int id;
+  final String? syncId;
+  final String name;
+  final String? email;
+  final String? phone;
+  final String? address;
+  final String? level;
+  final String? modality;
+  final String? createdAt;
+  final String? updatedAt;
+  final String? deletedAt;
+  final String? role;
+  final String? permissions;
+  final int studentCount;
+  TeacherWithCount({
+    required this.id,
+    this.syncId,
+    required this.name,
+    this.email,
+    this.phone,
+    this.address,
+    this.level,
+    this.modality,
+    this.createdAt,
+    this.updatedAt,
+    this.deletedAt,
+    this.role,
+    this.permissions,
+    this.studentCount = 0,
+  });
+}
+
+class PaymentWithStudent {
+  final int id;
+  final String? syncId;
+  final int studentId;
+  final String? studentSyncId;
+  final double amount;
+  final String paymentDate;
+  final String? paymentMethod;
+  final String? concept;
+  final String? status;
+  final String? month;
+  final int? year;
+  final double discount;
+  final double fine;
+  final String? createdAt;
+  final String? updatedAt;
+  final String? deletedAt;
+  final int whatsappPending;
+  final String studentName;
+  final String? studentPhone;
+  PaymentWithStudent({
+    required this.id,
+    this.syncId,
+    required this.studentId,
+    this.studentSyncId,
+    required this.amount,
+    required this.paymentDate,
+    this.paymentMethod,
+    this.concept,
+    this.status,
+    this.month,
+    this.year,
+    this.discount = 0,
+    this.fine = 0,
+    this.createdAt,
+    this.updatedAt,
+    this.deletedAt,
+    this.whatsappPending = 0,
+    required this.studentName,
+    this.studentPhone,
+  });
+}
+
+class AppUserRow {
+  final int id;
+  final String name;
+  final String? username;
+  final String role;
+  final String? permissions;
+  final int? teacherId;
+  final String? teacherName;
+  AppUserRow({
+    required this.id,
+    required this.name,
+    this.username,
+    required this.role,
+    this.permissions,
+    this.teacherId,
+    this.teacherName,
+  });
+}
+
+class AttendanceRecord {
+  final int id;
+  final String? syncId;
+  final int studentId;
+  final String? studentSyncId;
+  final String date;
+  final String status;
+  final String? notes;
+  final String? createdAt;
+  final String? updatedAt;
+  final String? deletedAt;
+  AttendanceRecord({
+    required this.id,
+    this.syncId,
+    required this.studentId,
+    this.studentSyncId,
+    required this.date,
+    required this.status,
+    this.notes,
+    this.createdAt,
+    this.updatedAt,
+    this.deletedAt,
+  });
+}
+
+// ────────────────────────── UTILITY ──────────────────────────
+
+void afterMutation() {
+  // TODO: Phase 4 - trigger sync
+}
+
+Future<void> recreateSchema(Database d) async {
+  for (final sql in _localSchema.values) {
+    try { d.execute(sql); } catch (_) {}
+  }
+  for (final sql in _syncIdIndexes) {
+    try { d.execute(sql); } catch (_) {}
+  }
+  for (final sql in _localMigrations) {
+    try { d.execute(sql); } catch (_) {}
+  }
+  for (final sql in _seedSql) {
+    try { d.execute(sql); } catch (_) {}
+  }
+  await _migrateGradeDropFk(d);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: SETTINGS
+// ═══════════════════════════════════════════════════════════════
+
+Future<String?> getSetting(String key) async {
+  final d = await getDb();
+  final rows = d.select('SELECT value FROM settings WHERE key = ?', [key]);
+  return rows.isEmpty ? null : rows.first['value'] as String?;
+}
+
+Future<void> setSetting(String key, String value) async {
+  final d = await getDb();
+  d.execute(
+    'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+    [key, value, now()],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: LEVELS
+// ═══════════════════════════════════════════════════════════════
+
+class LevelRecord {
+  final int id;
+  final String? syncId;
+  final String name;
+  final int displayOrder;
+  final String? createdAt;
+  final String? updatedAt;
+  final String? deletedAt;
+  LevelRecord({
+    required this.id,
+    this.syncId,
+    required this.name,
+    required this.displayOrder,
+    this.createdAt,
+    this.updatedAt,
+    this.deletedAt,
+  });
+}
+
+Future<List<LevelRecord>> getLevels() async {
+  final d = await getDb();
+  return d.select('SELECT * FROM level ORDER BY display_order ASC').map((r) {
+    return LevelRecord(
+      id: r['id'] as int,
+      syncId: r['sync_id'] as String?,
+      name: r['name'] as String,
+      displayOrder: r['display_order'] as int,
+      createdAt: r['created_at'] as String?,
+      updatedAt: r['updated_at'] as String?,
+      deletedAt: r['deleted_at'] as String?,
+    );
+  }).toList();
+}
+
+Future<int> createLevel(String name, int displayOrder) async {
+  final d = await getDb();
+  d.execute(
+    'INSERT INTO level (name, display_order, sync_id, updated_at) VALUES (?, ?, ?, ?)',
+    [name, displayOrder, newSyncId(), now()],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return d.lastInsertRowId;
+}
+
+Future<void> updateLevel(int id, String name, int displayOrder) async {
+  final d = await getDb();
+  d.execute(
+    'UPDATE level SET name = ?, display_order = ?, updated_at = ? WHERE id = ?',
+    [name, displayOrder, now(), id],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteLevel(int id) async {
+  final d = await getDb();
+  final ts = now();
+  final rows = d.select('SELECT sync_id FROM level WHERE id = ?', [id]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['level', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM level WHERE id = ?', [id]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: MODALITIES
+// ═══════════════════════════════════════════════════════════════
+
+class ModalityRecord {
+  final int id;
+  final String? syncId;
+  final String name;
+  final String? createdAt;
+  final String? updatedAt;
+  ModalityRecord({
+    required this.id,
+    this.syncId,
+    required this.name,
+    this.createdAt,
+    this.updatedAt,
+  });
+}
+
+Future<List<ModalityRecord>> getModalities() async {
+  final d = await getDb();
+  return d.select('SELECT * FROM modality ORDER BY name ASC').map((r) {
+    return ModalityRecord(
+      id: r['id'] as int,
+      syncId: r['sync_id'] as String?,
+      name: r['name'] as String,
+      createdAt: r['created_at'] as String?,
+      updatedAt: r['updated_at'] as String?,
+    );
+  }).toList();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: TEACHERS
+// ═══════════════════════════════════════════════════════════════
+
+Future<List<TeacherWithCount>> getTeachers() async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT t.*, u.role, u.permissions, COALESCE(s.cnt, 0) as student_count '
+        'FROM teacher t '
+        'LEFT JOIN users u ON u.username = t.name '
+        'LEFT JOIN (SELECT teacher_id, COUNT(*) as cnt FROM student '
+        "  WHERE deleted_at IS NULL AND status = 'active' GROUP BY teacher_id) s "
+        'ON s.teacher_id = t.id '
+        'ORDER BY t.name ASC',
+      )
+      .map((r) {
+        return TeacherWithCount(
+          id: r['id'] as int,
+          syncId: r['sync_id'] as String?,
+          name: r['name'] as String,
+          email: r['email'] as String?,
+          phone: r['phone'] as String?,
+          address: r['address'] as String?,
+          level: r['level'] as String?,
+          modality: r['modality'] as String?,
+          createdAt: r['created_at'] as String?,
+          updatedAt: r['updated_at'] as String?,
+          deletedAt: r['deleted_at'] as String?,
+          role: r['role'] as String?,
+          permissions: r['permissions'] as String?,
+          studentCount: (r['student_count'] as num).toInt(),
+        );
+      })
+      .toList();
+}
+
+Future<int> createTeacher({
+  required String name,
+  String? email,
+  String? phone,
+  String? address,
+  String? level,
+  String? modality,
+}) async {
+  final d = await getDb();
+  d.execute(
+    'INSERT INTO teacher (name, email, phone, address, level, modality, sync_id, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [name, email, phone, address, level, modality, newSyncId(), now()],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return d.lastInsertRowId;
+}
+
+Future<void> updateTeacher(
+  int id, {
+  required String name,
+  String? email,
+  String? phone,
+  String? address,
+  String? level,
+  String? modality,
+}) async {
+  final d = await getDb();
+  final oldRows = d.select('SELECT name FROM teacher WHERE id = ?', [id]);
+  final oldName = oldRows.isNotEmpty ? oldRows.first['name'] as String : null;
+  d.execute(
+    'UPDATE teacher SET name = ?, email = ?, phone = ?, address = ?, '
+    'level = ?, modality = ?, updated_at = ? WHERE id = ?',
+    [name, email, phone, address, level, modality, now(), id],
+  );
+  if (oldName != null && oldName != name) {
+    final userRows = d.select(
+      'SELECT id FROM users WHERE teacher_id = ? OR username = ? LIMIT 1',
+      [id, oldName],
+    );
+    if (userRows.isNotEmpty) {
+      d.execute(
+        'UPDATE users SET name = ?, username = ?, updated_at = ? WHERE id = ?',
+        [name, name, now(), userRows.first['id'] as int],
+      );
+    }
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteTeacher(int id) async {
+  final d = await getDb();
+  final ts = now();
+  final rows = d.select('SELECT sync_id FROM teacher WHERE id = ?', [id]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['teacher', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM teacher WHERE id = ?', [id]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateTeachersPermissions(int id, String permissions) async {
+  final d = await getDb();
+  d.execute('UPDATE teacher SET permissions = ?, updated_at = ? WHERE id = ?', [
+    permissions,
+    now(),
+    id,
+  ]);
+  final rows = d.select('SELECT name FROM teacher WHERE id = ?', [id]);
+  if (rows.isNotEmpty) {
+    final name = rows.first['name'] as String;
+    d.execute(
+      'UPDATE users SET permissions = ?, updated_at = ? WHERE username = ?',
+      [permissions, now(), name],
+    );
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: STUDENTS
+// ═══════════════════════════════════════════════════════════════
+
+class StudentRecord {
+  final int id;
+  final String? syncId;
+  final String name;
+  final String? email;
+  final String? phone;
+  final String? birthDate;
+  final String? enrollmentDate;
+  final int? teacherId;
+  final String? teacherSyncId;
+  final String? level;
+  final String? modality;
+  final String? gender;
+  final String? status;
+  final String? notes;
+  final int? cursoId;
+  final String? createdAt;
+  final String? updatedAt;
+  final String? deletedAt;
+  StudentRecord({
+    required this.id,
+    this.syncId,
+    required this.name,
+    this.email,
+    this.phone,
+    this.birthDate,
+    this.enrollmentDate,
+    this.teacherId,
+    this.teacherSyncId,
+    this.level,
+    this.modality,
+    this.gender,
+    this.status,
+    this.notes,
+    this.cursoId,
+    this.createdAt,
+    this.updatedAt,
+    this.deletedAt,
+  });
+}
+
+Future<List<StudentRecord>> searchStudents(String query) async {
+  final d = await getDb();
+  final q = '%$query%';
+  return d
+      .select(
+        'SELECT * FROM student WHERE name LIKE ? OR email LIKE ? ORDER BY name ASC',
+        [q, q],
+      )
+      .map(_mapStudent)
+      .toList();
+}
+
+Future<List<StudentRecord>> getAllStudents() async {
+  final d = await getDb();
+  return d
+      .select('SELECT * FROM student ORDER BY name ASC')
+      .map((r) {
+        final rec = _mapStudent(r);
+        final normalized = capitalizeName(rec.name);
+        if (normalized != rec.name) {
+          return StudentRecord(
+            id: rec.id,
+            syncId: rec.syncId,
+            name: normalized,
+            email: rec.email,
+            phone: rec.phone,
+            birthDate: rec.birthDate,
+            enrollmentDate: rec.enrollmentDate,
+            teacherId: rec.teacherId,
+            teacherSyncId: rec.teacherSyncId,
+            level: rec.level,
+            modality: rec.modality,
+            gender: rec.gender,
+            status: rec.status,
+            notes: rec.notes,
+            cursoId: rec.cursoId,
+            createdAt: rec.createdAt,
+            updatedAt: rec.updatedAt,
+            deletedAt: rec.deletedAt,
+          );
+        }
+        return rec;
+      })
+      .toList();
+}
+
+StudentRecord _mapStudent(Row r) => StudentRecord(
+  id: r['id'] as int,
+  syncId: r['sync_id'] as String?,
+  name: r['name'] as String,
+  email: r['email'] as String?,
+  phone: r['phone'] as String?,
+  birthDate: r['birth_date'] as String?,
+  enrollmentDate: r['enrollment_date'] as String?,
+  teacherId: r['teacher_id'] as int?,
+  teacherSyncId: r['teacher_sync_id'] as String?,
+  level: r['level'] as String?,
+  modality: r['modality'] as String?,
+  gender: r['gender'] as String?,
+  status: r['status'] as String?,
+  notes: r['notes'] as String?,
+  cursoId: r['curso_id'] as int?,
+  createdAt: r['created_at'] as String?,
+  updatedAt: r['updated_at'] as String?,
+  deletedAt: r['deleted_at'] as String?,
+);
+
+Future<int> createStudent({
+  required String name,
+  String? email,
+  String? phone,
+  String? birthDate,
+  int? teacherId,
+  String? level,
+  String? modality,
+  String? gender,
+  String? status,
+  int? cursoId,
+}) async {
+  final d = await getDb();
+  final teacherSyncId = teacherId != null
+      ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [
+              teacherId,
+            ]).firstOrNull?['sync_id']
+            as String?)
+      : null;
+  final cursuSyncId = cursoId != null
+      ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
+          .firstOrNull?['sync_id'] as String?)
+      : null;
+  d.execute(
+    'INSERT INTO student (name, email, phone, birth_date, teacher_id, teacher_sync_id, '
+    'level, modality, gender, status, curso_id, curso_sync_id, sync_id, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      name,
+      email,
+      phone,
+      birthDate,
+      teacherId,
+      teacherSyncId,
+      level,
+      modality,
+      gender ?? 'Masculino',
+      status ?? 'active',
+      cursoId,
+      cursuSyncId,
+      newSyncId(),
+      now(),
+    ],
+  );
+  final newStudentId = d.lastInsertRowId;
+  if (cursoId != null) {
+    _recordCursoChange(d, newStudentId, cursoId, now());
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return newStudentId;
+}
+
+Future<void> updateStudent(
+  int id, {
+  required String name,
+  String? email,
+  String? phone,
+  String? birthDate,
+  int? teacherId,
+  String? level,
+  String? modality,
+  String? gender,
+  String? status,
+  int? cursoId,
+}) async {
+  final d = await getDb();
+  final teacherSyncId = teacherId != null
+      ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [
+              teacherId,
+            ]).firstOrNull?['sync_id']
+            as String?)
+      : null;
+  final cursoSyncId = cursoId != null
+      ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
+          .firstOrNull?['sync_id'] as String?)
+      : null;
+  final prevCursoId =
+      d.select('SELECT curso_id FROM student WHERE id = ?', [id]).firstOrNull?['curso_id'] as int?;
+  final ts = now();
+  d.execute(
+    'UPDATE student SET name = ?, email = ?, phone = ?, birth_date = ?, '
+    'teacher_id = ?, teacher_sync_id = ?, level = ?, modality = ?, '
+    'gender = ?, status = ?, curso_id = ?, curso_sync_id = ?, updated_at = ? WHERE id = ?',
+    [
+      name,
+      email,
+      phone,
+      birthDate,
+      teacherId,
+      teacherSyncId,
+      level,
+      modality,
+      gender,
+      status,
+      cursoId,
+      cursoSyncId,
+      ts,
+      id,
+    ],
+  );
+  if (prevCursoId != cursoId) {
+    _recordCursoChange(d, id, cursoId, ts);
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateStudentStatus(int id, String status) async {
+  final d = await getDb();
+  d.execute('UPDATE student SET status = ?, updated_at = ? WHERE id = ?', [
+    status,
+    now(),
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteStudent(int id) async {
+  final d = await getDb();
+  final ts = now();
+  final rows = d.select('SELECT sync_id FROM student WHERE id = ?', [id]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['student', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM student WHERE id = ?', [id]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateStudentsLevelByTeacher(int teacherId, String level) async {
+  final d = await getDb();
+  d.execute(
+    'UPDATE student SET level = ?, updated_at = ? WHERE teacher_id = ?',
+    [level, now(), teacherId],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+class StudentsLight {
+  final int id;
+  final String name;
+  final String? phone;
+  final String? enrollmentDate;
+  final int? teacherId;
+  final int? cursoId;
+  final String status;
+  StudentsLight({
+    required this.id,
+    required this.name,
+    this.phone,
+    this.enrollmentDate,
+    this.teacherId,
+    this.cursoId,
+    required this.status,
+  });
+}
+
+Future<List<StudentsLight>> getStudentsLight() async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT id, name, phone, enrollment_date, teacher_id, curso_id, status '
+        'FROM student ORDER BY name ASC',
+      )
+      .map(
+        (r) => StudentsLight(
+          id: r['id'] as int,
+          name: r['name'] as String,
+          phone: r['phone'] as String?,
+          enrollmentDate: r['enrollment_date'] as String?,
+          teacherId: r['teacher_id'] as int?,
+          cursoId: r['curso_id'] as int?,
+          status: r['status'] as String? ?? 'active',
+        ),
+      )
+      .toList();
+}
+
+Future<int> countStudentsByTeacher(int teacherId) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT COUNT(*) as cnt FROM student WHERE teacher_id = ? AND deleted_at IS NULL',
+    [teacherId],
+  );
+  return (rows.first['cnt'] as num).toInt();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: PAYMENTS
+// ═══════════════════════════════════════════════════════════════
+
+Future<List<PaymentWithStudent>> getPayments() async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT p.*, s.name as student_name FROM payment p '
+        'JOIN student s ON s.id = p.student_id '
+        'ORDER BY p.year DESC, p.payment_date DESC',
+      )
+      .map(
+        (r) => PaymentWithStudent(
+          id: r['id'] as int,
+          syncId: r['sync_id'] as String?,
+          studentId: r['student_id'] as int,
+          studentSyncId: r['student_sync_id'] as String?,
+          amount: (r['amount'] as num).toDouble(),
+          paymentDate: r['payment_date'] as String,
+          paymentMethod: r['payment_method'] as String?,
+          concept: r['concept'] as String?,
+          status: r['status'] as String?,
+          month: r['month'] as String?,
+          year: r['year'] as int?,
+          discount: (r['discount'] as num?)?.toDouble() ?? 0,
+          fine: (r['fine'] as num?)?.toDouble() ?? 0,
+          createdAt: r['created_at'] as String?,
+          updatedAt: r['updated_at'] as String?,
+          deletedAt: r['deleted_at'] as String?,
+          whatsappPending: (r['whatsapp_pending'] as num?)?.toInt() ?? 0,
+          studentName: r['student_name'] as String,
+        ),
+      )
+      .toList();
+}
+
+Future<void> createPayment({
+  required int studentId,
+  required double amount,
+  required String date,
+  required String method,
+  String? concept,
+  String? status,
+  String? month,
+  int? year,
+  double discount = 0,
+  double fine = 0,
+  bool whatsappPending = false,
+}) async {
+  final d = await getDb();
+  final studentSyncId =
+      d.select('SELECT sync_id FROM student WHERE id = ?', [
+            studentId,
+          ]).firstOrNull?['sync_id']
+          as String?;
+  d.execute(
+    'INSERT INTO payment (student_id, student_sync_id, amount, payment_date, '
+    'payment_method, concept, status, month, year, discount, fine, sync_id, updated_at, whatsapp_pending) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      studentId,
+      studentSyncId,
+      amount,
+      date,
+      'cash',
+      concept,
+      status ?? 'completed',
+      month,
+      year,
+      discount,
+      fine,
+      newSyncId(),
+      now(),
+      whatsappPending ? 1 : 0,
+    ],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updatePayment(
+  int id, {
+  required int studentId,
+  required double amount,
+  required String date,
+  required String method,
+  String? concept,
+  required String status,
+  String? month,
+  int? year,
+  double discount = 0,
+  double fine = 0,
+}) async {
+  final d = await getDb();
+  final studentSyncId =
+      d.select('SELECT sync_id FROM student WHERE id = ?', [
+            studentId,
+          ]).firstOrNull?['sync_id']
+          as String?;
+  d.execute(
+    'UPDATE payment SET student_id = ?, student_sync_id = ?, amount = ?, '
+    'payment_date = ?, payment_method = ?, concept = ?, status = ?, '
+    'month = ?, year = ?, discount = ?, fine = ?, updated_at = ? WHERE id = ?',
+    [
+      studentId,
+      studentSyncId,
+      amount,
+      date,
+      'cash',
+      concept,
+      status,
+      month,
+      year,
+      discount,
+      fine,
+      now(),
+      id,
+    ],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deletePayment(int id) async {
+  final d = await getDb();
+  final ts = now();
+  final rows = d.select('SELECT sync_id FROM payment WHERE id = ?', [id]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['payment', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM payment WHERE id = ?', [id]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<int> countPaymentsByStudent(int studentId) async {
+  final d = await getDb();
+  final result = d.select(
+    'SELECT COUNT(*) as cnt FROM payment WHERE student_id = ?',
+    [studentId],
+  );
+  return (result.firstOrNull?['cnt'] as num?)?.toInt() ?? 0;
+}
+
+Future<List<PaymentWithStudent>> getPendingWhatsappPayments() async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT p.*, s.name as student_name, s.phone as student_phone '
+        'FROM payment p JOIN student s ON s.id = p.student_id '
+        'WHERE p.whatsapp_pending = 1 ORDER BY p.created_at ASC',
+      )
+      .map(
+        (r) => PaymentWithStudent(
+          id: r['id'] as int,
+          syncId: r['sync_id'] as String?,
+          studentId: r['student_id'] as int,
+          studentSyncId: r['student_sync_id'] as String?,
+          amount: (r['amount'] as num).toDouble(),
+          paymentDate: r['payment_date'] as String,
+          paymentMethod: r['payment_method'] as String?,
+          concept: r['concept'] as String?,
+          status: r['status'] as String?,
+          month: r['month'] as String?,
+          year: r['year'] as int?,
+          discount: (r['discount'] as num?)?.toDouble() ?? 0,
+          fine: (r['fine'] as num?)?.toDouble() ?? 0,
+          createdAt: r['created_at'] as String?,
+          updatedAt: r['updated_at'] as String?,
+          deletedAt: r['deleted_at'] as String?,
+          whatsappPending: (r['whatsapp_pending'] as num?)?.toInt() ?? 0,
+          studentName: r['student_name'] as String,
+          studentPhone: r['student_phone'] as String?,
+        ),
+      )
+      .toList();
+}
+
+Future<List<List<PaymentWithStudent>>> getPendingWhatsappPaymentsGrouped() async {
+  final all = await getPendingWhatsappPayments();
+  final groups = <String, List<PaymentWithStudent>>{};
+  for (final p in all) {
+    final key = '${p.studentId}|${p.paymentDate}';
+    groups.putIfAbsent(key, () => []).add(p);
+  }
+  return groups.values.toList();
+}
+
+Future<void> markWhatsappSent(int paymentId) async {
+  final d = await getDb();
+  d.execute(
+    'UPDATE payment SET whatsapp_pending = 0, updated_at = ? WHERE id = ?',
+    [now(), paymentId],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> markWhatsappSentBatch(List<int> ids) async {
+  if (ids.isEmpty) return;
+  final d = await getDb();
+  final ts = now();
+  final stmt = d.prepare('UPDATE payment SET whatsapp_pending = 0, updated_at = ? WHERE id = ?');
+  for (final id in ids) {
+    stmt.execute([ts, id]);
+  }
+  stmt.close();
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> markWhatsappPending(int paymentId) async {
+  final d = await getDb();
+  d.execute(
+    'UPDATE payment SET whatsapp_pending = 1, updated_at = ? WHERE id = ?',
+    [now(), paymentId],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<List<String>> getPaidMonths(int studentId, int year) async {
+  final d = await getDb();
+  final rows = d.select(
+    "SELECT month FROM payment WHERE student_id = ? AND year = ? AND status != 'cancelled'",
+    [studentId, year],
+  );
+  return rows.map((r) => r['month'] as String).toList();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: MONTHLY EXPENSES
+// ═══════════════════════════════════════════════════════════════
+
+class MonthlyExpenseRecord {
+  final int id;
+  final int month;
+  final int year;
+  final String concept;
+  final double amount;
+  final String? createdAt;
+  MonthlyExpenseRecord({
+    required this.id,
+    required this.month,
+    required this.year,
+    required this.concept,
+    required this.amount,
+    this.createdAt,
+  });
+}
+
+Future<List<MonthlyExpenseRecord>> getMonthlyExpenses(
+  int month,
+  int year,
+) async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT * FROM monthly_expense WHERE month = ? AND year = ? ORDER BY created_at ASC',
+        [month, year],
+      )
+      .map(
+        (r) => MonthlyExpenseRecord(
+          id: r['id'] as int,
+          month: r['month'] as int,
+          year: r['year'] as int,
+          concept: r['concept'] as String,
+          amount: (r['amount'] as num).toDouble(),
+          createdAt: r['created_at'] as String?,
+        ),
+      )
+      .toList();
+}
+
+Future<void> addMonthlyExpense(
+  int month,
+  int year,
+  String concept,
+  double amount,
+) async {
+  final d = await getDb();
+  d.execute(
+    'INSERT INTO monthly_expense (month, year, concept, amount) VALUES (?, ?, ?, ?)',
+    [month, year, concept, amount],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateMonthlyExpense(int id, String concept, double amount) async {
+  final d = await getDb();
+  d.execute('UPDATE monthly_expense SET concept = ?, amount = ? WHERE id = ?', [
+    concept,
+    amount,
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteMonthlyExpense(int id) async {
+  final d = await getDb();
+  d.execute('DELETE FROM monthly_expense WHERE id = ?', [id]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: PAYMENT EXEMPTIONS
+// ═══════════════════════════════════════════════════════════════
+
+Future<List<String>> getExemptions(int studentId, int year) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT month FROM payment_exemption WHERE student_id = ? AND year = ?',
+    [studentId, year],
+  );
+  return rows.map((r) => r['month'] as String).toList();
+}
+
+Future<Map<int, List<String>>> getAllExemptions(int year) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT student_id, month FROM payment_exemption WHERE year = ?',
+    [year],
+  );
+  final map = <int, List<String>>{};
+  for (final r in rows) {
+    map.putIfAbsent(r['student_id'] as int, () => []).add(r['month'] as String);
+  }
+  return map;
+}
+
+Future<void> addExemption(int studentId, String month, int year) async {
+  final d = await getDb();
+  final studentSyncId =
+      d.select('SELECT sync_id FROM student WHERE id = ?', [
+            studentId,
+          ]).firstOrNull?['sync_id']
+          as String?;
+  final existing = d.select(
+    'SELECT sync_id FROM payment_exemption WHERE student_id = ? AND month = ? AND year = ?',
+    [studentId, month, year],
+  );
+  if (existing.isNotEmpty) {
+    final syncId = (existing.first['sync_id'] as String?)?.trim();
+    final finalSyncId = (syncId != null && syncId.isNotEmpty)
+        ? syncId
+        : newSyncId();
+    d.execute(
+      'UPDATE payment_exemption SET sync_id = ?, student_sync_id = ?, updated_at = ? '
+      'WHERE student_id = ? AND month = ? AND year = ?',
+      [finalSyncId, studentSyncId, now(), studentId, month, year],
+    );
+  } else {
+    d.execute(
+      'INSERT INTO payment_exemption (sync_id, student_id, student_sync_id, month, year, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [newSyncId(), studentId, studentSyncId, month, year, now()],
+    );
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> removeExemption(int studentId, String month, int year) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT sync_id FROM payment_exemption WHERE student_id = ? AND month = ? AND year = ?',
+    [studentId, month, year],
+  );
+  if (rows.isNotEmpty) {
+    final syncId = rows.first['sync_id'] as String?;
+    if (syncId != null && syncId.isNotEmpty) {
+      final ts = now();
+      d.execute(
+        'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+        ['payment_exemption', syncId, ts],
+      );
+    }
+    d.execute(
+      'DELETE FROM payment_exemption WHERE student_id = ? AND month = ? AND year = ?',
+      [studentId, month, year],
+    );
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+
+Future<void> bulkAddExemptions(
+  List<int> studentIds,
+  List<String> months,
+  int year,
+) async {
+  if (studentIds.isEmpty || months.isEmpty) return;
+  final d = await getDb();
+  final syncMap = <int, String?>{};
+  for (final sid in studentIds) {
+    final row = d.select('SELECT sync_id FROM student WHERE id = ?', [
+      sid,
+    ]).firstOrNull;
+    syncMap[sid] = row?['sync_id'] as String?;
+  }
+  for (final sid in studentIds) {
+    for (final month in months) {
+      d.execute(
+        'INSERT OR IGNORE INTO payment_exemption (sync_id, student_id, student_sync_id, month, year, updated_at) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        [newSyncId(), sid, syncMap[sid], month, year, now()],
+      );
+    }
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<bool> toggleExemption(int studentId, String month, int year) async {
+  final d = await getDb();
+  final existing = d.select(
+    'SELECT id FROM payment_exemption WHERE student_id = ? AND month = ? AND year = ?',
+    [studentId, month, year],
+  );
+  if (existing.isNotEmpty) {
+    await removeExemption(studentId, month, year);
+    for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+    return false;
+  } else {
+    await addExemption(studentId, month, year);
+    for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+    return true;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: ATTENDANCE
+// ═══════════════════════════════════════════════════════════════
+
+Future<List<AttendanceRecord>> getAttendanceByDate(String date) async {
+  final d = await getDb();
+  return d
+      .select('SELECT * FROM attendance WHERE date = ?', [date])
+      .map(_mapAttendance)
+      .toList();
+}
+
+Future<List<AttendanceRecord>> getAttendanceByDateRange(
+  String from,
+  String to,
+) async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT * FROM attendance WHERE date >= ? AND date <= ? ORDER BY date ASC, student_id ASC',
+        [from, to],
+      )
+      .map(_mapAttendance)
+      .toList();
+}
+
+AttendanceRecord _mapAttendance(Row r) => AttendanceRecord(
+  id: r['id'] as int,
+  syncId: r['sync_id'] as String?,
+  studentId: r['student_id'] as int,
+  studentSyncId: r['student_sync_id'] as String?,
+  date: r['date'] as String,
+  status: r['status'] as String,
+  notes: r['notes'] as String?,
+  createdAt: r['created_at'] as String?,
+  updatedAt: r['updated_at'] as String?,
+  deletedAt: r['deleted_at'] as String?,
+);
+
+Future<void> upsertAttendance(
+  int studentId,
+  String date,
+  String status, {
+  String? notes,
+}) async {
+  final d = await getDb();
+  final existing = d.select(
+    'SELECT id FROM attendance WHERE student_id = ? AND date = ?',
+    [studentId, date],
+  );
+  final studentSyncId =
+      d.select('SELECT sync_id FROM student WHERE id = ?', [
+            studentId,
+          ]).firstOrNull?['sync_id']
+          as String?;
+  if (existing.isNotEmpty) {
+    d.execute(
+      'UPDATE attendance SET status = ?, notes = ?, student_sync_id = ?, updated_at = ? '
+      'WHERE student_id = ? AND date = ?',
+      [status, notes, studentSyncId, now(), studentId, date],
+    );
+  } else {
+    d.execute(
+      'INSERT INTO attendance (student_id, student_sync_id, date, status, notes, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [studentId, studentSyncId, date, status, notes, newSyncId(), now()],
+    );
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteAttendance(int studentId, String date) async {
+  final d = await getDb();
+  final ts = now();
+  final rows = d.select(
+    'SELECT id, sync_id FROM attendance WHERE student_id = ? AND date = ?',
+    [studentId, date],
+  );
+  if (rows.isEmpty) return;
+  final syncId = rows.first['sync_id'] as String?;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['attendance', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM attendance WHERE student_id = ? AND date = ?', [
+    studentId,
+    date,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: GRADES
+// ═══════════════════════════════════════════════════════════════
+
+class GradeRecord {
+  final int id;
+  final String? syncId;
+  final int studentId;
+  final String? studentSyncId;
+  final String level;
+  final double score;
+  final double maxScore;
+  final String? gradingPeriod;
+  final String? comment;
+  final String? createdAt;
+  final String? updatedAt;
+  GradeRecord({
+    required this.id,
+    this.syncId,
+    required this.studentId,
+    this.studentSyncId,
+    required this.level,
+    required this.score,
+    this.maxScore = 100,
+    this.gradingPeriod,
+    this.comment,
+    this.createdAt,
+    this.updatedAt,
+  });
+}
+
+Future<List<GradeRecord>> getGradesByStudents(List<int> studentIds) async {
+  if (studentIds.isEmpty) return [];
+  final d = await getDb();
+  final placeholders = studentIds.map((_) => '?').join(',');
+  final params = studentIds.map((e) => e as Object).toList();
+  return d
+      .select(
+        'SELECT * FROM grade WHERE student_id IN ($placeholders) ORDER BY student_id, level',
+        params,
+      )
+      .map(
+        (r) => GradeRecord(
+          id: r['id'] as int,
+          syncId: r['sync_id'] as String?,
+          studentId: r['student_id'] as int,
+          studentSyncId: r['student_sync_id'] as String?,
+          level: r['level'] as String,
+          score: (r['score'] as num).toDouble(),
+          maxScore: (r['max_score'] as num?)?.toDouble() ?? 100,
+          gradingPeriod: r['grading_period'] as String?,
+          comment: r['comment'] as String?,
+          createdAt: r['created_at'] as String?,
+          updatedAt: r['updated_at'] as String?,
+        ),
+      )
+      .toList();
+}
+
+Future<void> upsertGrade(int studentId, String level, double? score) async {
+  final d = await getDb();
+  final ts = now();
+  final existing = d.select(
+    'SELECT id, sync_id FROM grade WHERE student_id = ? AND level = ?',
+    [studentId, level],
+  );
+  if (score == null) {
+    if (existing.isNotEmpty) {
+      final syncId = existing.first['sync_id'] as String?;
+      if (syncId != null && syncId.isNotEmpty) {
+        d.execute(
+          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+          ['grade', syncId, ts],
+        );
+      }
+      d.execute('DELETE FROM grade WHERE student_id = ? AND level = ?', [
+        studentId,
+        level,
+      ]);
+    }
+  } else if (existing.isNotEmpty) {
+    final syncId = (existing.first['sync_id'] as String?)?.trim();
+    final finalSyncId = (syncId != null && syncId.isNotEmpty)
+        ? syncId
+        : newSyncId();
+    d.execute(
+      'UPDATE grade SET score = ?, max_score = 100, sync_id = ?, updated_at = ? WHERE id = ?',
+      [score, finalSyncId, ts, existing.first['id'] as int],
+    );
+  } else {
+    final studentSync =
+        d.select('SELECT sync_id FROM student WHERE id = ?', [
+              studentId,
+            ]).firstOrNull?['sync_id']
+            as String?;
+    d.execute(
+      'INSERT INTO grade (student_id, student_sync_id, level, score, max_score, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, 100, ?, ?)',
+      [studentId, studentSync, level, score, newSyncId(), ts],
+    );
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: USERS
+// ═══════════════════════════════════════════════════════════════
+
+class UserRecord {
+  final int id;
+  final String? syncId;
+  final String name;
+  final String? username;
+  final String role;
+  final String? passwordHash;
+  final String? permissions;
+  final int? teacherId;
+  final String? createdAt;
+  final String? updatedAt;
+  final String? deletedAt;
+  UserRecord({
+    required this.id,
+    this.syncId,
+    required this.name,
+    this.username,
+    required this.role,
+    this.passwordHash,
+    this.permissions,
+    this.teacherId,
+    this.createdAt,
+    this.updatedAt,
+    this.deletedAt,
+  });
+}
+
+Future<List<UserRecord>> getUsers() async {
+  final d = await getDb();
+  return d
+      .select('SELECT * FROM users WHERE deleted_at IS NULL ORDER BY name ASC')
+      .map(
+        (r) => UserRecord(
+          id: r['id'] as int,
+          syncId: r['sync_id'] as String?,
+          name: r['name'] as String,
+          username: r['username'] as String?,
+          role: r['role'] as String,
+          passwordHash: r['password_hash'] as String?,
+          permissions: r['permissions'] as String?,
+          teacherId: r['teacher_id'] as int?,
+          createdAt: r['created_at'] as String?,
+          updatedAt: r['updated_at'] as String?,
+          deletedAt: r['deleted_at'] as String?,
+        ),
+      )
+      .toList();
+}
+
+Future<List<AppUserRow>> listAppUsers() async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT u.id, u.name, u.username, u.role, u.permissions, '
+        'u.teacher_id, t.name AS teacher_name '
+        'FROM users u LEFT JOIN teacher t ON t.id = u.teacher_id '
+        'WHERE u.deleted_at IS NULL ORDER BY u.name ASC',
+      )
+      .map(
+        (r) => AppUserRow(
+          id: r['id'] as int,
+          name: r['name'] as String,
+          username: r['username'] as String?,
+          role: r['role'] as String,
+          permissions: r['permissions'] as String?,
+          teacherId: r['teacher_id'] as int?,
+          teacherName: r['teacher_name'] as String?,
+        ),
+      )
+      .toList();
+}
+
+Future<void> createAppUser({
+  required String name,
+  required String role,
+  required String passwordHash,
+  String permissions = '["attendance"]',
+}) async {
+  final d = await getDb();
+  final trimmed = name.trim();
+  d.execute(
+    'INSERT INTO users (name, username, role, password_hash, permissions, sync_id, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [trimmed, trimmed, role, passwordHash, permissions, newSyncId(), now()],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteAppUser(int id) async {
+  final d = await getDb();
+  final ts = now();
+  d.execute('UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?', [
+    ts,
+    ts,
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateAppUserPermissions(int id, String permissions) async {
+  final d = await getDb();
+  d.execute('UPDATE users SET permissions = ?, updated_at = ? WHERE id = ?', [
+    permissions,
+    now(),
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateAppUserPassword(int id, String passwordHash) async {
+  final d = await getDb();
+  d.execute('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+    passwordHash,
+    now(),
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateAppUserRole(int id, String role) async {
+  final d = await getDb();
+  d.execute('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [
+    role,
+    now(),
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> updateAppUser(
+  int id, {
+  String? name,
+  String? username,
+  String? passwordHash,
+  String? role,
+  String? permissions,
+}) async {
+  final d = await getDb();
+  final sets = <String>[];
+  final vals = <Object?>[];
+  if (name != null) {
+    sets.add('name = ?');
+    vals.add(name);
+  }
+  if (username != null) {
+    sets.add('username = ?');
+    vals.add(username);
+  }
+  if (passwordHash != null) {
+    sets.add('password_hash = ?');
+    vals.add(passwordHash);
+  }
+  if (role != null) {
+    sets.add('role = ?');
+    vals.add(role);
+  }
+  if (permissions != null) {
+    sets.add('permissions = ?');
+    vals.add(permissions);
+  }
+  sets.add('updated_at = ?');
+  final ts = now();
+  vals.add(ts);
+  vals.add(id);
+  d.execute('UPDATE users SET ${sets.join(', ')} WHERE id = ?', vals);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<String?> upsertTeacherAppUser(
+  String username, {
+  String? role,
+  String? oldUsername,
+  int? teacherId,
+}) async {
+  final d = await getDb();
+  final name = username.trim();
+  var existing = teacherId != null
+      ? d.select('SELECT id FROM users WHERE teacher_id = ? LIMIT 1', [
+          teacherId,
+        ])
+      : <Row>[];
+  if (existing.isEmpty) {
+    existing = d.select('SELECT id FROM users WHERE username = ? LIMIT 1', [
+      oldUsername?.trim() ?? name,
+    ]);
+  }
+  if (existing.isNotEmpty) {
+    final current = d.select(
+      'SELECT role, password_hash FROM users WHERE id = ?',
+      [existing.first['id'] as int],
+    );
+    final keepRole = current.isNotEmpty
+        ? current.first['role'] as String
+        : 'Staff';
+    final teacherSyncId = teacherId != null
+        ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?)
+        : null;
+    d.execute(
+      'UPDATE users SET name = ?, username = ?, role = ?, deleted_at = NULL, '
+      'teacher_id = ?, teacher_sync_id = ?, updated_at = ? WHERE id = ?',
+      [name, name, keepRole, teacherId, teacherSyncId, now(), existing.first['id'] as int],
+    );
+    afterMutation();
+    for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+    return null;
+  } else {
+    final plainPassword = generateRandomPassword();
+    final defaultHash = sha256Hex(plainPassword);
+    final teacherSyncId = teacherId != null
+        ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?)
+        : null;
+    d.execute(
+      'INSERT INTO users (name, username, role, password_hash, permissions, teacher_id, teacher_sync_id, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [name, name, 'Staff', defaultHash, '[]', teacherId, teacherSyncId, newSyncId(), now()],
+    );
+    afterMutation();
+    for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+    return plainPassword;
+  }
+}
+
+Future<void> deleteAppUserByUsername(String username) async {
+  final d = await getDb();
+  final ts = now();
+  d.execute(
+    'UPDATE users SET deleted_at = ?, updated_at = ? WHERE username = ?',
+    [ts, ts, username],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteAppUserByTeacherId(int teacherId) async {
+  final d = await getDb();
+  final ts = now();
+  d.execute(
+    'UPDATE users SET deleted_at = ?, updated_at = ? WHERE teacher_id = ?',
+    [ts, ts, teacherId],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<List<String>> getStaffPermissions() async {
+  final v = await getSetting('staff_permissions');
+  if (v == null) return ['students'];
+  try {
+    return List<String>.from(jsonDecode(v) as List);
+  } catch (_) {
+    return ['students'];
+  }
+}
+
+Future<void> setStaffPermissions(List<String> perms) async {
+  await setSetting('staff_permissions', jsonEncode(perms));
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<String?> getTeacherPermissions(int teacherId) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT permissions FROM teacher WHERE id = ? LIMIT 1',
+    [teacherId],
+  );
+  return rows.isNotEmpty ? rows.first['permissions'] as String? : null;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CRUD: CURSOS
+// ═══════════════════════════════════════════════════════════════
+
+class CursoRecord {
+  final int id;
+  final String? syncId;
+  final int? teacherId;
+  final String name;
+  final String? level;
+  final String? modality;
+  final int? startYear;
+  final int? endYear;
+  final String? status;
+  final String? createdAt;
+  final String? updatedAt;
+  CursoRecord({
+    required this.id,
+    this.syncId,
+    this.teacherId,
+    required this.name,
+    this.level,
+    this.modality,
+    this.startYear,
+    this.endYear,
+    this.status,
+    this.createdAt,
+    this.updatedAt,
+  });
+}
+
+Future<CursoRecord?> getActiveCurso(int teacherId) async {
+  final d = await getDb();
+  final rows = d.select(
+    "SELECT * FROM curso WHERE teacher_id = ? AND status = 'active' LIMIT 1",
+    [teacherId],
+  );
+  if (rows.isEmpty) return null;
+  final r = rows.first;
+  return CursoRecord(
+    id: r['id'] as int,
+    syncId: r['sync_id'] as String?,
+    teacherId: r['teacher_id'] as int?,
+    name: r['name'] as String,
+    level: r['level'] as String?,
+    modality: r['modality'] as String?,
+    startYear: r['start_year'] as int?,
+    endYear: r['end_year'] as int?,
+    status: r['status'] as String?,
+    createdAt: r['created_at'] as String?,
+    updatedAt: r['updated_at'] as String?,
+  );
+}
+
+Future<List<CursoRecord>> getAllCursos() async {
+  final d = await getDb();
+  return d
+      .select('SELECT * FROM curso ORDER BY created_at DESC')
+      .map(_mapCurso)
+      .toList();
+}
+
+Future<List<CursoRecord>> getTeacherCursos(int teacherId) async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT * FROM curso WHERE teacher_id = ? ORDER BY created_at DESC',
+        [teacherId],
+      )
+      .map(_mapCurso)
+      .toList();
+}
+
+CursoRecord _mapCurso(Row r) => CursoRecord(
+  id: r['id'] as int,
+  syncId: r['sync_id'] as String?,
+  teacherId: r['teacher_id'] as int?,
+  name: r['name'] as String,
+  level: r['level'] as String?,
+  modality: r['modality'] as String?,
+  startYear: r['start_year'] as int?,
+  endYear: r['end_year'] as int?,
+  status: r['status'] as String?,
+  createdAt: r['created_at'] as String?,
+  updatedAt: r['updated_at'] as String?,
+);
+
+Future<int> createCurso({
+  required int teacherId,
+  required String name,
+  String? level,
+  String? modality,
+  int? startYear,
+  int? endYear,
+}) async {
+  final d = await getDb();
+  final teacherSyncId = (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?);
+  d.execute(
+    'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, start_year, end_year, '
+    "status, sync_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+    [teacherId, teacherSyncId, name, level, modality, startYear, endYear, newSyncId(), now()],
+  );
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return d.lastInsertRowId;
+}
+
+Future<void> updateCurso(
+  int id, {
+  String? name,
+  String? level,
+  String? modality,
+  int? startYear,
+  int? endYear,
+}) async {
+  final d = await getDb();
+  final sets = <String>[];
+  final vals = <Object?>[];
+  if (name != null) {
+    sets.add('name = ?');
+    vals.add(name);
+  }
+  if (level != null) {
+    sets.add('level = ?');
+    vals.add(level);
+  }
+  if (modality != null) {
+    sets.add('modality = ?');
+    vals.add(modality);
+  }
+  if (startYear != null) {
+    sets.add('start_year = ?');
+    vals.add(startYear);
+  }
+  if (endYear != null) {
+    sets.add('end_year = ?');
+    vals.add(endYear);
+  }
+  sets.add('updated_at = ?');
+  vals.add(now());
+  vals.add(id);
+  d.execute('UPDATE curso SET ${sets.join(', ')} WHERE id = ?', vals);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> setStudentCurso(int studentId, int? cursoId) async {
+  final d = await getDb();
+  final prev = d
+      .select('SELECT curso_id FROM student WHERE id = ?', [studentId])
+      .firstOrNull?['curso_id'] as int?;
+  final cursoSyncId = cursoId != null
+      ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
+          .firstOrNull?['sync_id'] as String?)
+      : null;
+  final ts = now();
+  d.execute(
+    'UPDATE student SET curso_id = ?, curso_sync_id = ?, updated_at = ? WHERE id = ?',
+    [cursoId, cursoSyncId, ts, studentId],
+  );
+  if (prev != cursoId) {
+    _recordCursoChange(d, studentId, cursoId, ts);
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+void _recordCursoChange(Database d, int studentId, int? newCursoId, String ts) {
+  final open = d.select(
+    'SELECT id, curso_id FROM student_curso_history '
+    'WHERE student_id = ? AND ended_at IS NULL',
+    [studentId],
+  );
+  if (open.isNotEmpty && open.first['curso_id'] == newCursoId) return;
+  for (final row in open) {
+    d.execute(
+      'UPDATE student_curso_history SET ended_at = ?, updated_at = ? WHERE id = ?',
+      [ts, ts, row['id']],
+    );
+  }
+  if (newCursoId == null) return;
+  final curso = d
+      .select('SELECT name, sync_id FROM curso WHERE id = ?', [newCursoId])
+      .firstOrNull;
+  if (curso == null) return;
+  final studentSyncId = d
+      .select('SELECT sync_id FROM student WHERE id = ?', [studentId])
+      .firstOrNull?['sync_id'] as String?;
+  d.execute(
+    'INSERT INTO student_curso_history (student_id, student_sync_id, curso_id, '
+    'curso_sync_id, curso_name, started_at, sync_id, created_at, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      studentId,
+      studentSyncId,
+      newCursoId,
+      curso['sync_id'],
+      curso['name'],
+      ts,
+      newSyncId(),
+      ts,
+      ts,
+    ],
+  );
+}
+
+class StudentCursoHistoryRecord {
+  final int id;
+  final String? syncId;
+  final int studentId;
+  final int? cursoId;
+  final String? cursoName;
+  final String? startedAt;
+  final String? endedAt;
+
+  StudentCursoHistoryRecord({
+    required this.id,
+    this.syncId,
+    required this.studentId,
+    this.cursoId,
+    this.cursoName,
+    this.startedAt,
+    this.endedAt,
+  });
+
+  bool get isCurrent => endedAt == null;
+}
+
+Future<List<StudentCursoHistoryRecord>> getStudentCursoHistory(int studentId) async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT * FROM student_curso_history WHERE student_id = ? '
+        'ORDER BY started_at DESC, id DESC',
+        [studentId],
+      )
+      .map((r) => StudentCursoHistoryRecord(
+            id: r['id'] as int,
+            syncId: r['sync_id'] as String?,
+            studentId: r['student_id'] as int,
+            cursoId: r['curso_id'] as int?,
+            cursoName: r['curso_name'] as String?,
+            startedAt: r['started_at'] as String?,
+            endedAt: r['ended_at'] as String?,
+          ))
+      .toList();
+}
+
+Future<void> closeCurso(int id) async {
+  final d = await getDb();
+  d.execute("UPDATE curso SET status = 'closed', updated_at = ? WHERE id = ?", [
+    now(),
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> setCursoActive(int id, int teacherId) async {
+  final d = await getDb();
+  final ts = now();
+  d.execute(
+    "UPDATE curso SET status = 'closed', updated_at = ? WHERE teacher_id = ? AND status = 'active'",
+    [ts, teacherId],
+  );
+  d.execute("UPDATE curso SET status = 'active', updated_at = ? WHERE id = ?", [
+    ts,
+    id,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<void> deleteCurso(int id) async {
+  final d = await getDb();
+  final ts = now();
+  final rows = d.select('SELECT sync_id FROM curso WHERE id = ?', [id]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['curso', syncId, ts],
+    );
+  }
+  d.execute('UPDATE student SET curso_id = NULL WHERE curso_id = ?', [id]);
+  d.execute(
+    'UPDATE student_curso_history SET ended_at = ?, updated_at = ? WHERE curso_id = ? AND ended_at IS NULL',
+    [ts, ts, id],
+  );
+  d.execute('DELETE FROM curso WHERE id = ?', [id]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+

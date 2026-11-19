@@ -1,0 +1,1528 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../database/database.dart';
+import '../../services/auth_provider.dart';
+import '../../services/backup_service.dart';
+import '../../services/factory_reset.dart';
+import '../../services/sync_provider.dart';
+import '../components/confirm_dialog.dart';
+
+class GeneralPage extends ConsumerStatefulWidget {
+  const GeneralPage({super.key});
+
+  @override
+  ConsumerState<GeneralPage> createState() => _GeneralPageState();
+}
+
+class _GeneralPageState extends ConsumerState<GeneralPage> {
+  final _schoolNameCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
+  final _fineCtrl = TextEditingController();
+  final _receivedCtrl = TextEditingController();
+
+  bool _loading = true;
+  bool _schoolSaving = false;
+  bool _schoolSaved = false;
+  bool _priceSaving = false;
+  bool _priceSaved = false;
+  bool _fineSaving = false;
+  bool _fineSaved = false;
+  bool _receivedSaving = false;
+  bool _receivedSaved = false;
+  bool _logoSaving = false;
+  bool _logoSaved = false;
+  bool _unlimitedPrepay = false;
+  bool _unlimitedSaving = false;
+  bool _unlimitedSaved = false;
+  bool _autoStart = false;
+  bool _hideSyncIcon = true;
+  bool _resetting = false;
+
+  List<String> _printers = [];
+  String? _selectedPrinter;
+  bool _loadingPrinters = true;
+  bool _printerSaved = false;
+
+  // WhatsApp config
+  final _dailyLimitCtrl = TextEditingController();
+  final _hourStartCtrl = TextEditingController();
+  final _hourEndCtrl = TextEditingController();
+  bool _imageReceipts = true;
+  bool _waSaving = false;
+  bool _waSaved = false;
+
+  String? _logoUrl;
+
+  List<File> _backups = [];
+  String _backupPath = '';
+  bool _backupBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _loadAutoStart();
+    _loadPrinters();
+    _loadBackups();
+  }
+
+  @override
+  void dispose() {
+    _schoolNameCtrl.dispose();
+    _priceCtrl.dispose();
+    _fineCtrl.dispose();
+    _receivedCtrl.dispose();
+    _dailyLimitCtrl.dispose();
+    _hourStartCtrl.dispose();
+    _hourEndCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAutoStart() async {
+    if (!kIsWeb && Platform.isWindows) {
+      try {
+        final result = await Process.run(
+          'powershell',
+          ['-Command', 'Get-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "SchoolTrackerPro" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty SchoolTrackerPro'],
+        );
+        if (mounted) {
+          setState(() {
+            _autoStart = result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty;
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final name = await getSetting('school_name') ?? '';
+      final price = await getSetting('monthly_price') ?? '';
+      final fine = await getSetting('fine_per_week') ?? '';
+      final received = await getSetting('received_by') ?? '';
+      final logo = await getSetting('logo');
+      final prepay = await getSetting('unlimited_prepay');
+      final waLimit = await getSetting('whatsapp_daily_limit');
+      final waHStart = await getSetting('whatsapp_hour_start');
+      final waHEnd = await getSetting('whatsapp_hour_end');
+      final waImg = await getSetting('whatsapp_image_receipts');
+      final hideSync = await getSetting('hide_sync_icon');
+
+      if (mounted) {
+        setState(() {
+          _schoolNameCtrl.text = name;
+          _priceCtrl.text = price;
+          _fineCtrl.text = fine;
+          _receivedCtrl.text = received;
+          _logoUrl = logo;
+          _unlimitedPrepay = prepay == 'true';
+          _dailyLimitCtrl.text = waLimit ?? '100';
+          _hourStartCtrl.text = waHStart ?? '8';
+          _hourEndCtrl.text = waHEnd ?? '20';
+          _imageReceipts = waImg != 'false';
+          _hideSyncIcon = hideSync != 'false';
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _saveSchoolName() async {
+    final val = _schoolNameCtrl.text.trim();
+    if (val.isEmpty) return;
+    setState(() { _schoolSaving = true; _schoolSaved = false; });
+    try {
+      await setSetting('school_name', val);
+      _schoolSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _schoolSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _schoolSaving = false);
+  }
+
+  Future<void> _savePrice() async {
+    final val = _priceCtrl.text.trim();
+    if (val.isEmpty) return;
+    setState(() { _priceSaving = true; _priceSaved = false; });
+    try {
+      await setSetting('monthly_price', val);
+      _priceSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _priceSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _priceSaving = false);
+  }
+
+  Future<void> _saveFine() async {
+    final val = _fineCtrl.text.trim();
+    if (val.isEmpty) return;
+    setState(() { _fineSaving = true; _fineSaved = false; });
+    try {
+      await setSetting('fine_per_week', val);
+      _fineSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _fineSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _fineSaving = false);
+  }
+
+  Future<void> _saveReceived() async {
+    final val = _receivedCtrl.text.trim();
+    if (val.isEmpty) return;
+    setState(() { _receivedSaving = true; _receivedSaved = false; });
+    try {
+      await setSetting('received_by', val);
+      _receivedSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _receivedSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _receivedSaving = false);
+  }
+
+  Future<void> _handleLogoUpload() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.image,
+      allowMultiple: false,
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+    final file = result.files.first;
+    if (file.size > 2 * 1024 * 1024) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('La imagen no debe superar los 2 MB')),
+        );
+      }
+      return;
+    }
+    final bytes = file.bytes;
+    if (bytes == null) return;
+    final ext = file.extension?.toLowerCase() ?? 'png';
+    final mime = ext == 'jpg' || ext == 'jpeg' ? 'image/jpeg'
+        : ext == 'png' ? 'image/png'
+        : ext == 'gif' ? 'image/gif'
+        : ext == 'webp' ? 'image/webp'
+        : 'image/png';
+    final dataUrl = 'data:$mime;base64,${base64Encode(bytes)}';
+    setState(() { _logoUrl = dataUrl; _logoSaving = true; _logoSaved = false; });
+    try {
+      await setSetting('logo', dataUrl);
+      _logoSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _logoSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _logoSaving = false);
+  }
+
+  Future<void> _saveWhatsAppConfig() async {
+    setState(() { _waSaving = true; _waSaved = false; });
+    try {
+      await setSetting('whatsapp_daily_limit', _dailyLimitCtrl.text.trim());
+      await setSetting('whatsapp_hour_start', _hourStartCtrl.text.trim());
+      await setSetting('whatsapp_hour_end', _hourEndCtrl.text.trim());
+      await setSetting('whatsapp_image_receipts', _imageReceipts.toString());
+      _waSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _waSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _waSaving = false);
+  }
+
+  Future<void> _handleRemoveLogo() async {
+    final ok = await ConfirmDialog.show(
+      context,
+      title: 'Eliminar logo',
+      message: '¿Eliminar el logo?',
+      confirmText: 'Eliminar',
+    );
+    if (ok == true) {
+      try {
+        await setSetting('logo', '');
+        if (mounted) setState(() => _logoUrl = null);
+      } catch (e) { _showError(e); }
+    }
+  }
+
+  Future<void> _handleToggleUnlimitedPrepay() async {
+    final next = !_unlimitedPrepay;
+    setState(() { _unlimitedSaving = true; _unlimitedSaved = false; });
+    try {
+      await setSetting('unlimited_prepay', next.toString());
+      _unlimitedPrepay = next;
+      _unlimitedSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _unlimitedSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _unlimitedSaving = false);
+  }
+
+  Future<void> _handleToggleAutoStart() async {
+    if (!Platform.isWindows) return;
+    final next = !_autoStart;
+    try {
+      if (next) {
+        final exePath = Platform.resolvedExecutable;
+        await Process.run('powershell', [
+          '-Command',
+          'New-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" '
+          '-Name "SchoolTrackerPro" -Value "$exePath" -PropertyType String -Force',
+        ]);
+      } else {
+        await Process.run('powershell', [
+          '-Command',
+          'Remove-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" '
+          '-Name "SchoolTrackerPro" -ErrorAction SilentlyContinue',
+        ]);
+      }
+      if (mounted) setState(() => _autoStart = next);
+    } catch (e) { _showError(e); }
+  }
+
+  Future<void> _handleToggleHideSyncIcon() async {
+    final next = !_hideSyncIcon;
+    try {
+      await setSetting('hide_sync_icon', next.toString());
+      ref.read(hideSyncIconProvider.notifier).state = next;
+      if (mounted) setState(() => _hideSyncIcon = next);
+    } catch (e) { _showError(e); }
+  }
+
+  Future<void> _loadPrinters() async {
+    setState(() => _loadingPrinters = true);
+    try {
+      final saved = await getSetting('pos_printer_name');
+      final result = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        'Get-CimInstance -Class Win32_Printer | Select-Object -ExpandProperty Name',
+      ]);
+      if (mounted) {
+        setState(() {
+          _selectedPrinter = saved;
+          if (result.exitCode == 0) {
+            _printers = (result.stdout as String)
+                .trim()
+                .split('\n')
+                .map((l) => l.trim())
+                .where((l) => l.isNotEmpty)
+                .toList();
+          }
+          _loadingPrinters = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingPrinters = false);
+    }
+  }
+
+  Future<void> _handlePrinterChange(String? printer) async {
+    setState(() {
+      _selectedPrinter = printer;
+      _printerSaved = false;
+    });
+    await setSetting('pos_printer_name', printer ?? '');
+    if (mounted) {
+      setState(() => _printerSaved = true);
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _printerSaved = false);
+      });
+    }
+  }
+
+  Future<void> _handleFactoryReset() async {
+    final ok = await ConfirmDialog.show(
+      context,
+      title: 'Restaurar a cero',
+      message: 'Se borrarán todos los datos de la base de datos '
+          '(estudiantes, profesores, pagos, asistencias, niveles, usuarios, configuraciones).\n\n'
+          'Esta acción no se puede deshacer.',
+      confirmText: 'Sí, restaurar a cero',
+    );
+    if (ok == true) {
+      setState(() => _resetting = true);
+      try {
+        await factoryReset();
+        afterMutation();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Todos los datos han sido restaurados')),
+          );
+        }
+        await _load();
+      } catch (e) {
+        _showError(e);
+      }
+      if (mounted) setState(() => _resetting = false);
+    }
+  }
+
+  void _showError(Object e) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final currentUser = ref.watch(authStateProvider);
+    final isAdmin = currentUser?.isAdmin ?? false;
+
+    return DefaultTabController(
+      length: isAdmin ? 6 : 5,
+      child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Configuración'),
+        bottom: _loading
+            ? null
+            : TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                unselectedLabelStyle: const TextStyle(fontSize: 13),
+                tabs: [
+                  const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
+                  const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
+                  const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
+                  const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
+                  const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
+                  if (isAdmin) const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
+                ],
+              ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              children: [
+                _buildGeneralTab(theme),
+                _buildBehaviorTab(theme),
+                _buildPrinterTab(theme),
+                _buildWhatsAppTab(theme),
+                _buildBackupTab(theme),
+                if (isAdmin) _buildDangerTab(theme),
+              ],
+            ),
+      ),
+    );
+  }
+
+  Widget _buildGeneralTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      child: _SettingsCard(
+        children: [
+          _buildRow(
+            icon: Icons.school_outlined,
+            title: 'Nombre de la Academia',
+            desc: 'Nombre largo y siglas separados por slash',
+            child: _Column(
+              children: [
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _schoolNameCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'English Learning Academy / ELA',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _SaveButton(
+                  saving: _schoolSaving,
+                  saved: _schoolSaved,
+                  onPressed: _saveSchoolName,
+                ),
+              ],
+            ),
+          ),
+          _buildRow(
+            icon: Icons.image_outlined,
+            title: 'Logo de la Academia',
+            desc: 'Aparece en el Topbar y en los recibos',
+            child: _Column(
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _LogoPreview(logoUrl: _logoUrl),
+                    const SizedBox(width: 10),
+                    _SmallButton(
+                      onPressed: _logoSaving ? null : _handleLogoUpload,
+                      child: Text(_logoSaving ? 'Guardando...' : 'Subir', style: const TextStyle(fontSize: 12)),
+                    ),
+                    if (_logoUrl != null && _logoUrl!.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _SmallOutlinedButton(
+                        onPressed: _handleRemoveLogo,
+                        child: const Text('Eliminar', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                    if (_logoSaved) ...[
+                      const SizedBox(width: 8),
+                      const _CheckIcon(),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text('PNG, JPG, WebP — Máximo 2 MB',
+                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          _buildRow(
+            icon: Icons.attach_money,
+            title: 'Precio Mensual',
+            desc: 'Costo de la mensualidad escolar',
+            child: _Column(
+              children: [
+                _PriceInput(controller: _priceCtrl),
+                const SizedBox(height: 6),
+                _SaveButton(
+                  saving: _priceSaving,
+                  saved: _priceSaved,
+                  onPressed: _savePrice,
+                ),
+              ],
+            ),
+          ),
+          _buildRow(
+            icon: Icons.warning_amber_outlined,
+            title: 'Multa por Retraso',
+            desc: 'Multa semanal por mora desde semana 3',
+            child: _Column(
+              children: [
+                _PriceInput(controller: _fineCtrl),
+                const SizedBox(height: 6),
+                _SaveButton(
+                  saving: _fineSaving,
+                  saved: _fineSaved,
+                  onPressed: _saveFine,
+                ),
+              ],
+            ),
+          ),
+          _buildRow(
+            icon: Icons.edit_outlined,
+            title: 'Recibí Conforme',
+            desc: 'Nombre de quien recibe el pago',
+            child: _Column(
+              children: [
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _receivedCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'Alder Sandoval',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _SaveButton(
+                  saving: _receivedSaving,
+                  saved: _receivedSaved,
+                  onPressed: _saveReceived,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBehaviorTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      child: _SettingsCard(
+        children: [
+          _buildRow(
+            icon: Icons.calendar_view_month_outlined,
+            title: 'Adelanto de Pagos',
+            desc: 'Permitir pagar cualquier mes sin límite de adelanto',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _unlimitedPrepay,
+                  onChanged: _unlimitedSaving ? null : (_) => _handleToggleUnlimitedPrepay(),
+                ),
+                if (_unlimitedSaved) const _CheckIcon(),
+              ],
+            ),
+          ),
+          if (!kIsWeb && Platform.isWindows)
+            _buildRow(
+              icon: Icons.computer_outlined,
+              title: 'Inicio con Windows',
+              desc: 'Abrir automáticamente al iniciar sesión',
+              child: Switch(
+                value: _autoStart,
+                onChanged: (_) => _handleToggleAutoStart(),
+              ),
+            ),
+          _buildRow(
+            icon: Icons.sync_outlined,
+            title: 'Ocultar indicador de sincronización',
+            desc: 'No mostrar el icono de sync en la barra superior',
+            child: Switch(
+              value: _hideSyncIcon,
+              onChanged: (_) => _handleToggleHideSyncIcon(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrinterTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      child: _SettingsCard(
+        children: [
+          _buildRow(
+            icon: Icons.print_outlined,
+            title: 'Impresora de Recibos',
+            desc: _selectedPrinter ?? 'Usar predeterminada del sistema',
+            child: _Column(
+              children: [
+                DropdownButtonFormField<String>(
+                    initialValue: _selectedPrinter,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      border: const OutlineInputBorder(),
+                      hintText: _loadingPrinters
+                          ? 'Cargando...'
+                          : 'Seleccionar impresora...',
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: null,
+                        child: Text('Predeterminada del sistema', style: TextStyle(fontSize: 12)),
+                      ),
+                      if (!_loadingPrinters)
+                        ..._printers.map((p) => DropdownMenuItem(
+                          value: p,
+                          child: Text(p, style: const TextStyle(fontSize: 12)),
+                        )),
+                    ],
+                    onChanged: _loadingPrinters ? null : _handlePrinterChange,
+                  ),
+                if (_printerSaved) ...[
+                  const SizedBox(height: 4),
+                  const _CheckIcon(),
+                ],
+                if (!_loadingPrinters && _printers.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('No se encontraron impresoras',
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.error)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWhatsAppTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      child: _SettingsCard(
+        children: [
+          _buildRow(
+            icon: Icons.message_outlined,
+            title: 'Límite diario',
+            desc: 'Máximo de mensajes por día (0 = ilimitado)',
+            child: _Column(
+              children: [
+                SizedBox(
+                  width: 100,
+                  child: TextField(
+                    controller: _dailyLimitCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _buildRow(
+            icon: Icons.access_time,
+            title: 'Ventana horaria',
+            desc: 'Solo enviar mensajes entre estas horas',
+            child: _Column(
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 70,
+                      child: TextField(
+                        controller: _hourStartCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          hintText: '8',
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('a', style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                    SizedBox(
+                      width: 70,
+                      child: TextField(
+                        controller: _hourEndCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          hintText: '20',
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('hrs', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _buildRow(
+            icon: Icons.image_outlined,
+            title: 'Recibos como imagen',
+            desc: 'Pagos de 2+ meses se envían como una sola imagen',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _imageReceipts,
+                  onChanged: (v) => setState(() => _imageReceipts = v),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(74, 0, 24, 16),
+            child: Row(
+              children: [
+                _SaveButton(
+                  saving: _waSaving,
+                  saved: _waSaved,
+                  onPressed: _saveWhatsAppConfig,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackupTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SectionTitle(
+                      icon: Icons.folder_outlined,
+                      title: 'Carpeta de respaldos',
+                      subtitle: _backupPath.isEmpty ? 'Documents/ELA Academy/Backups' : _backupPath,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          SizedBox(
+                            height: 38,
+                            child: FilledButton.icon(
+                              onPressed: _backupBusy ? null : _createBackup,
+                              icon: _backupBusy
+                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.save_alt, size: 18),
+                              label: Text(_backupBusy ? 'Guardando...' : 'Crear respaldo ahora'),
+                            ),
+                          ),
+                          SizedBox(
+                            height: 38,
+                            child: OutlinedButton.icon(
+                              onPressed: _backupPath.isEmpty ? null : _openBackupsFolder,
+                              icon: const Icon(Icons.folder_open, size: 18),
+                              label: const Text('Abrir carpeta'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _SectionTitle(
+                      icon: Icons.file_download_outlined,
+                      title: 'Importar base de datos',
+                      subtitle: 'Selecciona un archivo .db y elige qué tablas importar',
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              height: 38,
+                              child: OutlinedButton.icon(
+                                onPressed: _backupBusy ? null : _pickBackupFile,
+                                icon: const Icon(Icons.folder_zip_outlined, size: 18),
+                                label: const Text('Seleccionar archivo…'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Los registros existentes no se sobrescriben: los duplicados se omiten.',
+                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _SectionTitle(
+                      icon: Icons.history,
+                      title: 'Respaldos disponibles',
+                      subtitle: 'Toca un respaldo para importar sus tablas',
+                    ),
+                    if (_backups.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        child: Text(
+                          'Todavía no hay respaldos en la carpeta.',
+                          style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      )
+                    else
+                      ..._backups.map((file) {
+                        final stat = file.statSync();
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: ListTile(
+                            dense: true,
+                            leading: Icon(Icons.storage_outlined, size: 20, color: theme.colorScheme.primary),
+                            title: Text(file.uri.pathSegments.last, style: const TextStyle(fontSize: 13)),
+                            subtitle: Text(
+                              '${_formatBackupDate(stat.modified)} · ${_formatSize(stat.size)}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: const Icon(Icons.upload_file_outlined, size: 18),
+                            onTap: _backupBusy ? null : () => _inspectBackup(file.path),
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  String _formatBackupDate(DateTime d) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  void _backupSnack(String message, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+      ),
+    );
+  }
+
+  Future<void> _loadBackups() async {
+    try {
+      final dir = await BackupService.backupsDirectory();
+      final files = await BackupService.listBackups();
+      if (!mounted) return;
+      setState(() {
+        _backupPath = dir.path;
+        _backups = files;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _createBackup() async {
+    setState(() => _backupBusy = true);
+    try {
+      final file = await BackupService.exportBackup();
+      await _loadBackups();
+      _backupSnack('Respaldo creado: ${file.uri.pathSegments.last}');
+    } catch (e) {
+      _backupSnack('No se pudo crear el respaldo: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  Future<void> _openBackupsFolder() async {
+    try {
+      if (Platform.isWindows) {
+        await Process.run('explorer', [_backupPath.replaceAll('/', '\\')]);
+      }
+    } catch (e) {
+      _backupSnack('No se pudo abrir la carpeta: $e', error: true);
+    }
+  }
+
+  Future<void> _pickBackupFile() async {
+    try {
+      final dir = await BackupService.backupsDirectory();
+      final picked = await FilePicker.pickFiles(
+        dialogTitle: 'Seleccionar base de datos',
+        initialDirectory: dir.path,
+        type: FileType.custom,
+        allowedExtensions: ['db', 'sqlite', 'sqlite3'],
+      );
+      if (picked == null || picked.files.isEmpty) return;
+      final path = picked.files.first.path;
+      if (path == null || path.isEmpty) return;
+      await _inspectBackup(path);
+    } catch (e) {
+      _backupSnack('No se pudo abrir el archivo: $e', error: true);
+    }
+  }
+
+  Future<void> _inspectBackup(String path) async {
+    setState(() => _backupBusy = true);
+    try {
+      final inspection = await BackupService.inspect(path);
+      if (!mounted) return;
+      if (inspection.supportedTables.isEmpty) {
+        _backupSnack('El archivo no contiene tablas compatibles', error: true);
+        return;
+      }
+      _showImportDialog(inspection);
+    } catch (e) {
+      _backupSnack('No se pudo leer el archivo: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  void _showImportDialog(BackupInspection inspection) {
+    final selected = inspection.supportedTables.map((t) => t.name).toSet();
+    var importing = false;
+    final theme = Theme.of(context);
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDState) {
+          final chosen = inspection.tables.where((t) => selected.contains(t.name)).toList();
+          final rows = chosen.fold<int>(0, (sum, t) => sum + t.rows);
+          return AlertDialog(
+            title: const Text('Importar base de datos'),
+            content: SizedBox(
+              width: 620,
+              height: 470,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    inspection.path.split(RegExp(r'[\\/]')).last,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Elige qué quieres importar. Los duplicados se omiten.',
+                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: inspection.tables.length,
+                      itemBuilder: (context, i) {
+                        final table = inspection.tables[i];
+                        return CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: selected.contains(table.name),
+                          onChanged: (table.supported && !importing)
+                              ? (v) => setDState(() {
+                                    if (v == true) {
+                                      selected.add(table.name);
+                                    } else {
+                                      selected.remove(table.name);
+                                    }
+                                  })
+                              : null,
+                          title: Text('${table.name}  ·  ${table.rows} fila(s)',
+                              style: const TextStyle(fontSize: 13)),
+                          subtitle: Text(
+                            table.supported ? table.note : 'No compatible — ${table.note}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: table.supported
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : theme.colorScheme.onSurfaceVariant.withAlpha(140),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      '$rows fila(s) en ${selected.length} tabla(s) seleccionada(s)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: importing ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: (importing || selected.isEmpty)
+                    ? null
+                    : () async {
+                        setDState(() => importing = true);
+                        final summary = await BackupService.importTables(inspection.path, selected);
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        await Future<void>.delayed(Duration.zero);
+                        _showImportResult(summary);
+                      },
+                child: Text(importing ? 'Importando...' : 'Importar ${selected.length}'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showImportResult(ImportSummary summary) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Importación completada'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(summary.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (summary.messages.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: summary.messages
+                          .take(40)
+                          .map((m) => Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text(m,
+                                    style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                              ))
+                          .toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDangerTab(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      child: Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        color: theme.colorScheme.errorContainer.withValues(alpha: 0.35),
+        child: Padding(
+          padding: EdgeInsets.all(_isNarrow ? 16 : 20),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 500) {
+                return Row(
+                  children: [
+                    Container(
+                      width: 40, height: 40,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.error.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Restaurar a cero',
+                              style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.error, fontSize: 14)),
+                          const SizedBox(height: 4),
+                          Text('Borra todos los datos locales. Esta acción no se puede deshacer.',
+                              style: TextStyle(fontSize: 12, color: theme.colorScheme.onErrorContainer)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    SizedBox(
+                      height: 36,
+                      child: FilledButton(
+                        onPressed: _resetting ? null : _handleFactoryReset,
+                        style: FilledButton.styleFrom(backgroundColor: theme.colorScheme.error),
+                        child: Text(_resetting ? 'Restaurando...' : 'Restaurar a cero',
+                            style: const TextStyle(fontSize: 13)),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40, height: 40,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.error.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Restaurar a cero',
+                                style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.error, fontSize: 14)),
+                            const SizedBox(height: 2),
+                            Text('Borra todos los datos locales. Esta acción no se puede deshacer.',
+                                style: TextStyle(fontSize: 12, color: theme.colorScheme.onErrorContainer)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 36,
+                    child: FilledButton(
+                      onPressed: _resetting ? null : _handleFactoryReset,
+                      style: FilledButton.styleFrom(backgroundColor: theme.colorScheme.error),
+                      child: Text(_resetting ? 'Restaurando...' : 'Restaurar a cero',
+                          style: const TextStyle(fontSize: 13)),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool get _isNarrow => MediaQuery.of(context).size.width < 500;
+
+  Widget _buildRow({
+    required IconData icon,
+    required String title,
+    required String desc,
+    required Widget child,
+  }) {
+    final t = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 500;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(isWide ? 24 : 12, 16, isWide ? 24 : 12, 16),
+          child: isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: t.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 1),
+                          Text(desc, style: TextStyle(fontSize: 12, color: t.colorScheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    child,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: t.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 1),
+                              Text(desc, style: TextStyle(fontSize: 12, color: t.colorScheme.onSurfaceVariant)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    child,
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  final List<Widget> children;
+  const _SettingsCard({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: t.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      color: t.colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: List.generate(children.length, (i) {
+          return Column(
+            children: [
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 74),
+                  child: Divider(height: 1, color: t.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+                ),
+              children[i],
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  const _SectionTitle({required this.icon, required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: t.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12, color: t.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Column extends StatelessWidget {
+  final List<Widget> children;
+  const _Column({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
+    );
+  }
+}
+
+class _SaveButton extends StatelessWidget {
+  final bool saving;
+  final bool saved;
+  final VoidCallback onPressed;
+
+  const _SaveButton({required this.saving, required this.saved, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 32,
+          child: FilledButton.tonalIcon(
+            onPressed: saving ? null : onPressed,
+            icon: saving
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const SizedBox(width: 14),
+            label: const Text('Guardar', style: TextStyle(fontSize: 12)),
+            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+          ),
+        ),
+        if (saved) ...[
+          const SizedBox(width: 8),
+          const _CheckIcon(),
+        ],
+      ],
+    );
+  }
+}
+
+class _SmallButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final Widget child;
+  const _SmallButton({required this.onPressed, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 32,
+      child: FilledButton.tonalIcon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.upload_outlined, size: 16),
+        label: child,
+        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+      ),
+    );
+  }
+}
+
+class _SmallOutlinedButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final Widget child;
+  const _SmallOutlinedButton({required this.onPressed, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 32,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _CheckIcon extends StatelessWidget {
+  const _CheckIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Icon(Icons.check, size: 18, color: Colors.green);
+  }
+}
+
+class _LogoPreview extends StatelessWidget {
+  final String? logoUrl;
+  const _LogoPreview({required this.logoUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: 80, height: 44,
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(6),
+        color: theme.colorScheme.surfaceContainerLowest,
+      ),
+      child: logoUrl != null && logoUrl!.isNotEmpty
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.memory(
+                base64Decode(logoUrl!.split(',').last),
+                fit: BoxFit.contain,
+                width: 80, height: 44,
+                errorBuilder: (_, _, _) => const Icon(Icons.image, size: 24),
+              ),
+            )
+          : const Center(child: Icon(Icons.image_outlined, size: 28)),
+    );
+  }
+}
+
+class _PriceInput extends StatelessWidget {
+  final TextEditingController controller;
+  const _PriceInput({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 140,
+      child: TextField(
+        controller: controller,
+        keyboardType: TextInputType.number,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        decoration: InputDecoration(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          prefixText: 'C\$ ',
+          prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
+}
