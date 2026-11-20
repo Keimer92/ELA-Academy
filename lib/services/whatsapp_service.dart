@@ -394,45 +394,81 @@ class WhatsappService {
     _statusController.close();
   }
 
+  /// Devuelve la versión mayor de Node que reporta [nodeBin], o null si no se
+  /// pudo ejecutar o el formato no se reconoce.
+  Future<int?> _nodeMajor(String nodeBin) async {
+    try {
+      final result = await Process.run(nodeBin, ['--version']);
+      if (result.exitCode != 0) return null;
+      final match = RegExp(
+        r'v(\d+)\.',
+      ).firstMatch((result.stdout as String).trim());
+      return match == null ? null : int.tryParse(match.group(1)!);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String> _findNode() async {
+    // Candidatos en orden de preferencia: sidecar empaquetado, `where`/`which`,
+    // rutas típicas de instalación y, por último, el Node del PATH.
+    final candidates = <String>[];
+
     if (Platform.isWindows) {
-      // El motor viaja con su propio node.exe (sidecar) junto a index.js.
+      // El motor puede viajar con su propio node.exe (sidecar) junto a index.js.
       final engine = _enginePath;
       if (engine != null) {
         final bundled = '$engine/node.exe';
-        if (await File(bundled).exists()) return bundled;
+        if (await File(bundled).exists()) candidates.add(bundled);
       }
       try {
         final result = await Process.run('where', ['node']);
         if (result.exitCode == 0) {
-          final lines = (result.stdout as String).trim().split('\n');
-          if (lines.isNotEmpty && lines.first.trim().isNotEmpty) {
-            return lines.first.trim();
+          for (final line in (result.stdout as String).split('\n')) {
+            final path = line.trim();
+            if (path.isNotEmpty) candidates.add(path);
           }
         }
       } catch (_) {}
-      // Try common paths
-      const commonPaths = [
+      for (final path in const [
         r'C:\Program Files\nodejs\node.exe',
         r'C:\Program Files (x86)\nodejs\node.exe',
         r'C:\nvm\node.exe',
-      ];
-      for (final p in commonPaths) {
-        if (await File(p).exists()) return p;
+      ]) {
+        if (await File(path).exists()) candidates.add(path);
       }
     } else {
       try {
         final result = await Process.run('which', ['node']);
-        if (result.exitCode == 0) return (result.stdout as String).trim();
+        if (result.exitCode == 0) {
+          final path = (result.stdout as String).trim();
+          if (path.isNotEmpty) candidates.add(path);
+        }
       } catch (_) {}
     }
-    // Check PATH
-    try {
-      final result = await Process.run('node', ['--version']);
-      if (result.exitCode == 0) return 'node';
-    } catch (_) {}
+    candidates.add('node'); // último recurso: resolver por PATH al ejecutar
+
+    // Baileys 6.7.x exige Node >= 20. Se prueba cada candidato y se usa el
+    // primero que cumpla, para no quedarse con un sidecar viejo si el sistema
+    // tiene una versión más nueva.
+    String? found;
+    int? foundMajor;
+    for (final candidate in candidates) {
+      final major = await _nodeMajor(candidate);
+      if (major == null) continue;
+      found ??= candidate;
+      foundMajor ??= major;
+      if (major >= 20) return candidate;
+    }
+    if (found != null) {
+      throw Exception(
+        'Node.js 20+ requerido (encontrado v$foundMajor en $found). '
+        'Actualiza Node desde https://nodejs.org',
+      );
+    }
     throw Exception(
-      'Node.js no está instalado. Instálalo desde https://nodejs.org',
+      'Node.js no está instalado. Instálalo desde https://nodejs.org '
+      '(versión 20 o superior).',
     );
   }
 }
