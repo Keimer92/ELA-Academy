@@ -5,7 +5,7 @@
 - **State management:** Riverpod (flutter_riverpod 2.6, riverpod 2.6)
 - **Routing:** go_router 14.8 (ShellRoute + NavigationRail)
 - **Local DB:** raw sqlite3 (`sqlite3` + `sqlite3_flutter_libs`, no codegen)
-- **Remote DB:** Cloudflare D1 via shared kit (now inside Compass at `D:\Mis Proyectos\Go + Wails v3\Compass Go UX\Kit D1`), instance `ela-academy-flutter`
+- **Remote DB:** Cloudflare D1 via shared kit (now inside Compass at `D:\Mis Proyectos\Go + Wails v3\Compass Go UX\kit-d1`), instance `ela-academy-flutter`
 - **Auth:** Local SHA-256 (offline only)
 - **WhatsApp:** Node.js sidecar (`@whiskeysockets/baileys`) via `dart:io` Process
 - **Platforms:** Android + Windows (WhatsApp: Windows only)
