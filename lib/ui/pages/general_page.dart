@@ -447,148 +447,162 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildGeneralTab(ThemeData theme, {bool showReceiptPreview = false}) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
-      child: _SettingsCard(
-        flat: _isNarrow,
+      padding: EdgeInsets.symmetric(
+        horizontal: _isNarrow ? 0 : 40,
+        vertical: _isNarrow ? 12 : 32,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildRow(
-            icon: Icons.school_outlined,
-            title: 'Nombre de la Academia',
-            desc: 'Nombre largo y siglas separados por slash',
-            child: _Column(
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  child: SizedBox(
-                  width: double.infinity,
-                  child: TextField(
-                    controller: _schoolNameCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'English Learning Academy / ELA',
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    ),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _SaveButton(
-                  saving: _schoolSaving,
-                  saved: _schoolSaved,
-                  onPressed: _saveSchoolName,
-                ),
-              ],
-            ),
-          ),
-          _buildRow(
-            icon: Icons.image_outlined,
-            title: 'Logo de la Academia',
-            desc: 'Aparece en el Topbar',
-            child: _Column(
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _LogoPreview(logoUrl: _logoUrl),
-                    const SizedBox(width: 10),
-                    _SmallButton(
-                      onPressed: _logoSaving ? null : _handleLogoUpload,
-                      child: Text(_logoSaving ? 'Guardando...' : 'Subir', style: const TextStyle(fontSize: 12)),
-                    ),
-                    if (_logoUrl != null && _logoUrl!.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      _SmallOutlinedButton(
-                        onPressed: _handleRemoveLogo,
-                        child: const Text('Eliminar', style: TextStyle(fontSize: 12)),
+          _GroupLabel(theme: theme, text: 'Academia', narrow: _isNarrow),
+          _SettingsCard(
+            flat: _isNarrow,
+            children: [
+              _buildRow(
+                icon: Icons.school_outlined,
+                title: 'Nombre de la Academia',
+                desc: 'Nombre largo y siglas separados por slash',
+                child: _fieldWithAction(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: TextField(
+                        controller: _schoolNameCtrl,
+                        decoration: const InputDecoration(
+                          hintText: 'English Learning Academy / ELA',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        style: const TextStyle(fontSize: 13),
                       ),
-                    ],
-                    if (_logoSaved) ...[
-                      const SizedBox(width: 8),
-                      const _CheckIcon(),
-                    ],
+                    ),
+                  ),
+                  _SaveButton(
+                    saving: _schoolSaving,
+                    saved: _schoolSaved,
+                    onPressed: _saveSchoolName,
+                  ),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.image_outlined,
+                title: 'Logo de la Academia',
+                desc: 'Aparece en el Topbar',
+                child: _Column(
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _LogoPreview(logoUrl: _logoUrl),
+                        const SizedBox(width: 10),
+                        _SmallButton(
+                          onPressed: _logoSaving ? null : _handleLogoUpload,
+                          child: Text(_logoSaving ? 'Guardando...' : 'Subir',
+                              style: const TextStyle(fontSize: 12)),
+                        ),
+                        if (_logoUrl != null && _logoUrl!.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          _SmallOutlinedButton(
+                            onPressed: _handleRemoveLogo,
+                            child: const Text('Eliminar', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                        if (_logoSaved) ...[
+                          const SizedBox(width: 8),
+                          const _CheckIcon(),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('PNG, JPG, WebP — Máximo 2 MB',
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text('PNG, JPG, WebP — Máximo 2 MB',
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          _buildRow(
-            icon: Icons.attach_money,
-            title: 'Precio Mensual',
-            desc: 'Costo de la mensualidad escolar',
-            child: _Column(
-              children: [
-                _PriceInput(controller: _priceCtrl),
-                const SizedBox(height: 6),
-                _SaveButton(
-                  saving: _priceSaving,
-                  saved: _priceSaved,
-                  onPressed: _savePrice,
-                ),
-              ],
-            ),
-          ),
-          _buildRow(
-            icon: Icons.warning_amber_outlined,
-            title: 'Multa por Retraso',
-            desc: 'Multa semanal por mora desde semana 3',
-            child: _Column(
-              children: [
-                _PriceInput(controller: _fineCtrl),
-                const SizedBox(height: 6),
-                _SaveButton(
-                  saving: _fineSaving,
-                  saved: _fineSaved,
-                  onPressed: _saveFine,
-                ),
-              ],
-            ),
-          ),
-          _buildRow(
-            icon: Icons.edit_outlined,
-            title: 'Recibí Conforme',
-            desc: 'Nombre de quien recibe el pago',
-            child: _Column(
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  child: SizedBox(
-                  width: double.infinity,
-                  child: TextField(
-                    controller: _receivedCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'Nombre de quien recibe los pagos',
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    ),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _SaveButton(
-                  saving: _receivedSaving,
-                  saved: _receivedSaved,
-                  onPressed: _saveReceived,
-                ),
-              ],
-            ),
-          ),
-          if (showReceiptPreview)
-            _buildRow(
-              icon: Icons.receipt_long_outlined,
-              title: 'Vista previa del recibo',
-              desc: 'Así se verá el recibo de cada pago',
-              child: _SmallOutlinedButton(
-                onPressed: _showReceiptPreview,
-                child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
               ),
-            ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _GroupLabel(theme: theme, text: 'Cobros y recibos', narrow: _isNarrow),
+          _SettingsCard(
+            flat: _isNarrow,
+            children: [
+              _buildRow(
+                icon: Icons.attach_money,
+                title: 'Precio Mensual',
+                desc: 'Costo de la mensualidad escolar',
+                child: _fieldWithAction(
+                  _PriceInput(controller: _priceCtrl),
+                  _SaveButton(
+                    saving: _priceSaving,
+                    saved: _priceSaved,
+                    onPressed: _savePrice,
+                  ),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.warning_amber_outlined,
+                title: 'Multa por Retraso',
+                desc: 'Multa semanal por mora desde semana 3',
+                child: _fieldWithAction(
+                  _PriceInput(controller: _fineCtrl),
+                  _SaveButton(
+                    saving: _fineSaving,
+                    saved: _fineSaved,
+                    onPressed: _saveFine,
+                  ),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.edit_outlined,
+                title: 'Recibí Conforme',
+                desc: 'Nombre de quien recibe el pago',
+                child: _fieldWithAction(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: TextField(
+                        controller: _receivedCtrl,
+                        decoration: const InputDecoration(
+                          hintText: 'Nombre de quien recibe los pagos',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ),
+                  _SaveButton(
+                    saving: _receivedSaving,
+                    saved: _receivedSaved,
+                    onPressed: _saveReceived,
+                  ),
+                ),
+              ),
+              if (showReceiptPreview)
+                _buildRow(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Vista previa del recibo',
+                  desc: 'Así se verá el recibo de cada pago',
+                  child: _SmallOutlinedButton(
+                    onPressed: _showReceiptPreview,
+                    child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _fieldWithAction(Widget field, Widget action) {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [field, action],
     );
   }
 
@@ -1343,7 +1357,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 500;
         return Padding(
-          padding: EdgeInsets.fromLTRB(isWide ? 24 : 12, 16, isWide ? 24 : 12, 16),
+          padding: EdgeInsets.fromLTRB(isWide ? 24 : 16, 16, isWide ? 24 : 16, 16),
           child: isWide
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -1409,6 +1423,42 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   }
 }
 
+class _GroupLabel extends StatelessWidget {
+  final ThemeData theme;
+  final String text;
+  final bool narrow;
+  const _GroupLabel({required this.theme, required this.text, required this.narrow});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(narrow ? 16 : 2, 0, narrow ? 16 : 2, 8),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            text.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
   final bool flat;
@@ -1423,7 +1473,7 @@ class _SettingsCard extends StatelessWidget {
           children: [
             if (i > 0)
               Padding(
-                padding: EdgeInsets.only(left: flat ? 12 : 74),
+                padding: EdgeInsets.only(left: flat ? 16 : 74),
                 child: Divider(height: 1, color: t.colorScheme.outlineVariant.withValues(alpha: 0.4)),
               ),
             children[i],
