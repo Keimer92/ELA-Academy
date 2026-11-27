@@ -132,6 +132,7 @@ const _localOnlySettings = {
   'theme_mode',
   'staff_permissions',
   'sync_history',
+  'pos_printer_name',
 };
 
 class D1Config {

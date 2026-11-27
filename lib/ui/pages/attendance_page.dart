@@ -1045,6 +1045,7 @@ Future<void> _printReport() async {
                 padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : hp),
                 child: Card(
                   margin: isMobile ? EdgeInsets.zero : null,
+                  shape: isMobile ? const RoundedRectangleBorder() : null,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final columns = <DataColumn>[

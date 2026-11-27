@@ -1992,13 +1992,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, isPhone ? 12 : 24),
+      padding: EdgeInsets.fromLTRB(isPhone ? 0 : 24, 0, isPhone ? 0 : 24, isPhone ? 12 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Filter tabs
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: isPhone ? 12 : 0),
             child: Row(
               children: [
                 _pendingTab('1 mes', 1),
@@ -2141,8 +2142,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         final unpaid = _getUnpaidCount(s.id);
         final debt = _getPendingDebt(s.id);
         final teacherName = _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '';
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
+        return Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: theme.dividerColor)),
+          ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
             child: Row(
