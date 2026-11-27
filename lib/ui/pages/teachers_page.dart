@@ -81,44 +81,58 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final result = await _showFormDialog(null);
     if (result == null) return;
     final name = result['name']!;
-    final newId = await createTeacher(
-      name: name,
-      email: result['email'],
-      phone: result['phone'],
-      address: result['address'],
-      level: result['level'],
-      modality: result['modality'],
-    );
-    final password = await upsertTeacherAppUser(name.trim(), teacherId: newId);
     final cursoName = (result['cursoName'] ?? '').trim();
-    if (cursoName.isNotEmpty) {
-      final cursoId = await createCurso(
-        teacherId: newId,
-        name: cursoName,
+    try {
+      final created = await createTeacherWithUser(
+        name: name,
+        email: result['email'],
+        phone: result['phone'],
+        address: result['address'],
         level: result['level'],
         modality: result['modality'],
+        cursoName: result['cursoName'],
         startYear: int.tryParse(result['cursoStart'] ?? ''),
         endYear: int.tryParse(result['cursoEnd'] ?? ''),
+        initialPassword: result['password'],
       );
-      await setCursoActive(cursoId, newId);
-    }
-    if (password != null && mounted) {
-      await _showPasswordModal(name, password);
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(cursoName.isEmpty
-              ? 'Profesor "$name" creado'
-              : 'Profesor "$name" creado con el curso "$cursoName"'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      if (mounted) {
+        await _showCredentialsModal(
+          name,
+          created.username,
+          created.password,
+          created.passwordGenerated,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(cursoName.isEmpty
+                ? 'Profesor "$name" creado'
+                : 'Profesor "$name" creado con el curso "$cursoName"'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final raw = e.toString();
+        final message = raw.contains('UNIQUE constraint failed: teacher.email')
+            ? 'Ya existe un profesor con ese correo electrónico.'
+            : 'No se pudo crear el profesor.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
     }
     await _load();
   }
 
-  Future<void> _showPasswordModal(String teacherName, String password) async {
+  Future<void> _showCredentialsModal(
+      String teacherName, String username, String password, bool generated) async {
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -128,7 +142,9 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Se ha creado un usuario Staff para $teacherName.\nLa contraseña generada es:'),
+            Text(generated
+                ? 'Se ha creado un usuario Staff para $teacherName.\nSe generó esta contraseña automática:'
+                : 'Se ha creado un usuario Staff para $teacherName.\nEstos son sus datos de acceso:'),
             const SizedBox(height: 16),
             Container(
               width: double.infinity,
@@ -137,16 +153,26 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                 color: Colors.grey.shade100,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: SelectableText(password,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 16, fontWeight: FontWeight.bold)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Usuario', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                  SelectableText(username,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 10),
+                  const Text('Contraseña', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                  SelectableText(password,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             Center(
               child: TextButton.icon(
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: password));
+                  Clipboard.setData(ClipboardData(text: 'Usuario: $username\nContraseña: $password'));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Contraseña copiada'), behavior: SnackBarBehavior.floating),
+                    const SnackBar(content: Text('Datos copiados'), behavior: SnackBarBehavior.floating),
                   );
                 },
                 icon: const Icon(Icons.copy, size: 16),
@@ -226,6 +252,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final cursoNameCtrl = TextEditingController();
     final cursoStartCtrl = TextEditingController();
     final cursoEndCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
     String? selectedLevel = initial?.level;
     String? selectedModality = initial?.modality;
     final formKey = GlobalKey<FormState>();
@@ -340,13 +367,13 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         Icon(Icons.menu_book_outlined, size: 18,
                             color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                         const SizedBox(width: 8),
-                        const Text('Curso inicial',
+                        const Text('Curso inicial (opcional)',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Se creará como curso activo para que puedas matricular estudiantes de inmediato.',
+                      'Si lo indicas, se creará como curso activo para que puedas matricular estudiantes de inmediato.',
                       style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),
@@ -356,7 +383,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         labelText: 'Nombre del curso',
                         prefixIcon: Icon(Icons.book_outlined, size: 20),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'Requerido' : null,
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -386,6 +412,31 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 20),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.lock_outline, size: 18,
+                            color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        const Text('Acceso del profesor',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Se creará un usuario Staff. Déjalo vacío para generar una contraseña automática.',
+                      style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: passwordCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Contraseña inicial (opcional)',
+                        prefixIcon: Icon(Icons.key_outlined, size: 20),
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -409,6 +460,10 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     if (!isEdit) 'cursoName': cursoNameCtrl.text.trim(),
                     if (!isEdit) 'cursoStart': cursoStartCtrl.text.trim(),
                     if (!isEdit) 'cursoEnd': cursoEndCtrl.text.trim(),
+                    if (!isEdit)
+                      'password': passwordCtrl.text.trim().isEmpty
+                          ? null
+                          : passwordCtrl.text.trim(),
                   });
                 }
               },
@@ -425,6 +480,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     cursoNameCtrl.dispose();
     cursoStartCtrl.dispose();
     cursoEndCtrl.dispose();
+    passwordCtrl.dispose();
     return result;
   }
 

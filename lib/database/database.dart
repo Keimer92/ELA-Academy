@@ -582,7 +582,8 @@ Future<List<TeacherWithCount>> getTeachers() async {
       .select(
         'SELECT t.*, u.role, u.permissions, COALESCE(s.cnt, 0) as student_count '
         'FROM teacher t '
-        'LEFT JOIN users u ON u.username = t.name '
+        'LEFT JOIN users u ON u.teacher_id = t.id '
+        '  OR (u.teacher_id IS NULL AND u.username = t.name) '
         'LEFT JOIN (SELECT teacher_id, COUNT(*) as cnt FROM student '
         "  WHERE deleted_at IS NULL AND status = 'active' GROUP BY teacher_id) s "
         'ON s.teacher_id = t.id '
@@ -630,6 +631,139 @@ Future<int> createTeacher({
   return d.lastInsertRowId;
 }
 
+class CreatedTeacher {
+  final int teacherId;
+  final String username;
+  final String password;
+  final bool passwordGenerated;
+  const CreatedTeacher({
+    required this.teacherId,
+    required this.username,
+    required this.password,
+    required this.passwordGenerated,
+  });
+}
+
+String _slugifyUsername(String input) {
+  const accents = {
+    'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a',
+    'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e',
+    'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i',
+    'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o',
+    'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u',
+    'ñ': 'n', 'ç': 'c',
+  };
+  final buf = StringBuffer();
+  for (final ch in input.trim().toLowerCase().split('')) {
+    buf.write(accents[ch] ?? ch);
+  }
+  final slug = buf
+      .toString()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '.')
+      .replaceAll(RegExp(r'^\.+|\.+$'), '');
+  return slug.isEmpty ? 'profesor' : slug;
+}
+
+String _uniqueUsername(Database d, String name, {int? excludeId}) {
+  bool taken(String candidate) {
+    final rows = d.select(
+      'SELECT id FROM users WHERE username = ? LIMIT 1',
+      [candidate],
+    );
+    if (rows.isEmpty) return false;
+    return excludeId == null || rows.first['id'] != excludeId;
+  }
+
+  final raw = name.trim();
+  if (!taken(raw)) return raw;
+  final base = _slugifyUsername(raw);
+  if (!taken(base)) return base;
+  var i = 2;
+  while (taken('$base$i')) {
+    i++;
+  }
+  return '$base$i';
+}
+
+/// Crea el profesor, su usuario Staff y (opcionalmente) su curso inicial en una
+/// sola transacción. Devuelve la contraseña solo cuando se generó automáticamente.
+Future<CreatedTeacher> createTeacherWithUser({
+  required String name,
+  String? email,
+  String? phone,
+  String? address,
+  String? level,
+  String? modality,
+  String? cursoName,
+  int? startYear,
+  int? endYear,
+  String? initialPassword,
+}) async {
+  final d = await getDb();
+  final ts = now();
+  final trimmedName = name.trim();
+  final username = _uniqueUsername(d, trimmedName);
+  final generated = initialPassword == null || initialPassword.isEmpty;
+  final plainPassword = generated ? generateRandomPassword() : initialPassword;
+
+  d.execute('BEGIN');
+  try {
+    d.execute(
+      'INSERT INTO teacher (name, email, phone, address, level, modality, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [trimmedName, email, phone, address, level, modality, newSyncId(), ts],
+    );
+    final teacherId = d.lastInsertRowId;
+    final teacherSyncId = d
+        .select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId])
+        .first['sync_id'] as String?;
+
+    d.execute(
+      'INSERT INTO users (name, username, role, password_hash, permissions, '
+      'teacher_id, teacher_sync_id, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        trimmedName,
+        username,
+        'Staff',
+        sha256Hex(plainPassword),
+        '[]',
+        teacherId,
+        teacherSyncId,
+        newSyncId(),
+        ts,
+      ],
+    );
+
+    final curso = (cursoName ?? '').trim();
+    if (curso.isNotEmpty) {
+      d.execute(
+        'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, '
+        "start_year, end_year, status, sync_id, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+        [teacherId, teacherSyncId, curso, level, modality, startYear, endYear, newSyncId(), ts],
+      );
+    }
+
+    d.execute('COMMIT');
+    afterMutation();
+    for (final cb in dataChangeCallbacks) {
+      cb();
+    }
+    return CreatedTeacher(
+      teacherId: teacherId,
+      username: username,
+      password: plainPassword,
+      passwordGenerated: generated,
+    );
+  } catch (_) {
+    try {
+      d.execute('ROLLBACK');
+    } catch (_) {}
+    rethrow;
+  }
+}
+
 Future<void> updateTeacher(
   int id, {
   required String name,
@@ -653,9 +787,10 @@ Future<void> updateTeacher(
       [id, oldName],
     );
     if (userRows.isNotEmpty) {
+      final userId = userRows.first['id'] as int;
       d.execute(
         'UPDATE users SET name = ?, username = ?, updated_at = ? WHERE id = ?',
-        [name, name, now(), userRows.first['id'] as int],
+        [name, _uniqueUsername(d, name, excludeId: userId), now(), userId],
       );
     }
   }
@@ -1880,64 +2015,6 @@ Future<void> updateAppUser(
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
-  }
-}
-
-Future<String?> upsertTeacherAppUser(
-  String username, {
-  String? role,
-  String? oldUsername,
-  int? teacherId,
-}) async {
-  final d = await getDb();
-  final name = username.trim();
-  var existing = teacherId != null
-      ? d.select('SELECT id FROM users WHERE teacher_id = ? LIMIT 1', [
-          teacherId,
-        ])
-      : <Row>[];
-  if (existing.isEmpty) {
-    existing = d.select('SELECT id FROM users WHERE username = ? LIMIT 1', [
-      oldUsername?.trim() ?? name,
-    ]);
-  }
-  if (existing.isNotEmpty) {
-    final current = d.select(
-      'SELECT role, password_hash FROM users WHERE id = ?',
-      [existing.first['id'] as int],
-    );
-    final keepRole = current.isNotEmpty
-        ? current.first['role'] as String
-        : 'Staff';
-    final teacherSyncId = teacherId != null
-        ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?)
-        : null;
-    d.execute(
-      'UPDATE users SET name = ?, username = ?, role = ?, deleted_at = NULL, '
-      'teacher_id = ?, teacher_sync_id = ?, updated_at = ? WHERE id = ?',
-      [name, name, keepRole, teacherId, teacherSyncId, now(), existing.first['id'] as int],
-    );
-    afterMutation();
-    for (final cb in dataChangeCallbacks) {
-    cb();
-  }
-    return null;
-  } else {
-    final plainPassword = generateRandomPassword();
-    final defaultHash = sha256Hex(plainPassword);
-    final teacherSyncId = teacherId != null
-        ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?)
-        : null;
-    d.execute(
-      'INSERT INTO users (name, username, role, password_hash, permissions, teacher_id, teacher_sync_id, sync_id, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [name, name, 'Staff', defaultHash, '[]', teacherId, teacherSyncId, newSyncId(), now()],
-    );
-    afterMutation();
-    for (final cb in dataChangeCallbacks) {
-    cb();
-  }
-    return plainPassword;
   }
 }
 

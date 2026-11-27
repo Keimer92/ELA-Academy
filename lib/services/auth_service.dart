@@ -254,16 +254,12 @@ Future<void> initAuth() async {
   }
 }
 
-Future<List<String>> _resolveStaffPermissions(String username) async {
-  final d = await getDb();
-  final rows = d.select(
-    'SELECT permissions FROM users WHERE name = ? AND deleted_at IS NULL LIMIT 1', [username],
-  );
-  if (rows.isNotEmpty) {
-    final perms = rows.first['permissions'] as String?;
-    if (perms != null && perms.isNotEmpty) {
-      try { return List<String>.from(jsonDecode(perms) as List); } catch (_) {}
-    }
+Future<List<String>> _resolveStaffPermissions(String? raw) async {
+  if (raw != null && raw.isNotEmpty) {
+    try {
+      final list = List<String>.from(jsonDecode(raw) as List);
+      if (list.isNotEmpty) return list;
+    } catch (_) {}
   }
   return getStaffPermissions();
 }
@@ -287,7 +283,7 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
     permissions = List<String>.from(jsonDecode(u['permissions'] as String? ?? '[]') as List);
   } catch (_) {}
   if (u['role'] as String == 'Staff') {
-    permissions = await _resolveStaffPermissions(u['name'] as String);
+    permissions = await _resolveStaffPermissions(u['permissions'] as String?);
   }
   if (remember) {
     await storeAuth(u['id'] as int, u['name'] as String, u['role'] as String);
@@ -320,7 +316,7 @@ Future<AuthUser?> checkAuth() async {
       permissions = List<String>.from(jsonDecode(u['permissions'] as String? ?? '[]') as List);
     } catch (_) {}
     if (u['role'] as String == 'Staff') {
-      permissions = await _resolveStaffPermissions(u['name'] as String);
+      permissions = await _resolveStaffPermissions(u['permissions'] as String?);
     }
     return AuthUser(
       id: u['id'] as int,
