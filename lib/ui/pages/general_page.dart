@@ -12,6 +12,7 @@ import '../../services/backup_service.dart';
 import '../../services/factory_reset.dart';
 import '../../services/sync_provider.dart';
 import '../components/confirm_dialog.dart';
+import '../components/receipt_template.dart';
 
 class GeneralPage extends ConsumerStatefulWidget {
   const GeneralPage({super.key});
