@@ -44,6 +44,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   List<PaymentWithStudent> _allPayments = [];
   Map<int, List<String>> _exemptions = {};
   Map<String, String> _monthStatusMap = {};
+  Map<String, PaymentWithStudent> _paymentIndex = {};
+  Map<int, double> _studentTotals = {};
+  Map<int, double> _studentFines = {};
 
   double _monthlyPrice = 460;
   double _finePerWeek = 50;
@@ -59,6 +62,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   Timer? _searchDebounce;
   int? _editingPaymentId;
+
+  static const double _phoneBreak = 600;
+  static const double _compactBreak = 1000;
+
+  String _money(double value, {bool decimals = false}) =>
+      'C\$${value.toStringAsFixed(decimals ? 2 : 0)}';
 
   @override
   void initState() {
@@ -96,11 +105,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   // ═══════════════════════════════════════════════════════
 
   Future<void> _load() async {
-    debugPrint('[BULK_LOAD] _load() CALLED');
-    setState(() {
-      debugPrint('[BULK_LOAD] setState(_loading=true)');
-      _loading = true;
-    });
+    setState(() => _loading = true);
     try {
       final results = await Future.wait([
         getAllStudents(),
@@ -132,13 +137,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           }
           _rebuildMonthStatus();
           _loading = false;
-          debugPrint('[BULK_LOAD] _load() DONE - setState with data');
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          debugPrint('[BULK_LOAD] _load() CATCH');
           _loading = false;
         });
       }
@@ -216,22 +219,36 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
   void _rebuildMonthStatus() {
     final cache = <String, String>{};
+    final payIndex = <String, PaymentWithStudent>{};
+    final totals = <int, double>{};
+    final fines = <int, double>{};
+    for (final p in _allPayments) {
+      if (p.status == 'cancelled' || p.year != _year) continue;
+      if (p.month != null) {
+        payIndex['${p.studentId}|${p.month}'] = p;
+      }
+      totals[p.studentId] = (totals[p.studentId] ?? 0) + (p.amount - p.discount);
+      fines[p.studentId] = (fines[p.studentId] ?? 0) + p.fine;
+    }
     for (final s in _activeStudents) {
       for (int i = 0; i < 12; i++) {
-        cache['${s.id}|$i'] = _computeMonthStatus(s.id, i);
+        cache['${s.id}|$i'] = _computeMonthStatus(s.id, i, payIndex);
       }
     }
+    _paymentIndex = payIndex;
+    _studentTotals = totals;
+    _studentFines = fines;
     _monthStatusMap = cache;
   }
 
-  String _computeMonthStatus(int studentId, int monthIdx) {
+  String _computeMonthStatus(
+      int studentId, int monthIdx, Map<String, PaymentWithStudent> payIndex) {
     final month = _months[monthIdx];
     final exempt = _exemptions[studentId] ?? [];
     if (exempt.contains(month)) return 'exempt';
-    for (final pay in _allPayments) {
-      if (pay.studentId == studentId && pay.month == month && pay.year == _year && pay.status != 'cancelled') {
-        return pay.status == 'completed' ? 'paid' : 'pending';
-      }
+    final pay = payIndex['$studentId|$month'];
+    if (pay != null) {
+      return pay.status == 'completed' ? 'paid' : 'pending';
     }
     final now = DateTime.now();
     if (monthIdx > now.month && _year >= now.year) return 'future';
@@ -248,13 +265,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   PaymentWithStudent? _getPayment(int studentId, int monthIdx) {
-    final month = _months[monthIdx];
-    for (final pay in _allPayments) {
-      if (pay.studentId == studentId && pay.month == month && pay.year == _year && pay.status != 'cancelled') {
-        return pay;
-      }
-    }
-    return null;
+    return _paymentIndex['$studentId|${_months[monthIdx]}'];
   }
 
   // ═══════════════════════════════════════════════════════
@@ -289,23 +300,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   // ═══════════════════════════════════════════════════════
 
   double _getStudentTotal(int studentId) {
-    double total = 0;
-    for (final pay in _allPayments) {
-      if (pay.studentId == studentId && pay.year == _year && pay.status != 'cancelled') {
-        total += pay.amount - pay.discount;
-      }
-    }
-    return total;
+    return _studentTotals[studentId] ?? 0;
   }
 
   double _getStudentFines(int studentId) {
-    double total = 0;
-    for (final pay in _allPayments) {
-      if (pay.studentId == studentId && pay.year == _year && pay.status != 'cancelled') {
-        total += pay.fine;
-      }
-    }
-    return total;
+    return _studentFines[studentId] ?? 0;
   }
 
   double _sumStudentTotals(List<StudentRecord> students) {
@@ -397,8 +396,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  PAYMENT MODAL
   // ═══════════════════════════════════════════════════════
 
-  Future<void> _openPaymentModal(StudentRecord student, {int? defaultMonthIdx}) async {
+  Future<void> _openPaymentModal(
+    StudentRecord student, {
+    int? defaultMonthIdx,
+    bool allPending = false,
+  }) async {
     _editingPaymentId = null;
+    final available = _getUnpaidMonths(student.id);
+    final initial = allPending
+        ? _pendingMonthNames(student.id)
+        : (defaultMonthIdx != null ? [_months[defaultMonthIdx]] : <String>[]);
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -408,11 +415,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         year: _year,
         monthlyPrice: _monthlyPrice,
         months: _months,
-        availableMonths: _getUnpaidMonths(student.id),
-        defaultMonth: defaultMonthIdx != null ? _months[defaultMonthIdx] : null,
+        availableMonths: available,
+        initialMonths: initial,
         getFineForMonth: _getFineForMonth,
         onSubmit: (amount, discount, date, method, selectedMonths) async {
-          for (final m in selectedMonths) {
+          for (var i = 0; i < selectedMonths.length; i++) {
+            final m = selectedMonths[i];
             final idx = _months.indexOf(m);
             final fine = _getFineForMonth(idx, _year);
             await createPayment(
@@ -423,7 +431,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               concept: 'Mensualidad - $m $_year',
               month: m,
               year: _year,
-              discount: discount,
+              discount: i == 0 ? discount : 0,
               fine: fine,
               whatsappPending: true,
             );
@@ -450,6 +458,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         editDiscount: p.discount,
         editDate: p.paymentDate.isNotEmpty ? p.paymentDate : _dateString(DateTime.now()),
         editMonth: p.month ?? '',
+        editMethod: p.paymentMethod,
         months: _months,
         getFineForMonth: _getFineForMonth,
         onSubmit: (amount, discount, date, method, selectedMonths) async {
@@ -472,6 +481,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         },
       ),
     );
+  }
+
+  List<String> _pendingMonthNames(int studentId) {
+    final out = <String>[];
+    for (int i = 0; i <= DateTime.now().month - 1 && i < 12; i++) {
+      final st = _monthStatus(studentId, i);
+      if (st == 'unpaid' || st == 'pending') out.add(_months[i]);
+    }
+    return out;
   }
 
   List<String> _getUnpaidMonths(int studentId) {
@@ -506,7 +524,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   Future<void> _openBulkExemption() async {
-    debugPrint('[BULK_EXEMPTION] _openBulkExemption CALLED');
     final selectedMonths = await showDialog<List<String>>(
       context: context,
       barrierDismissible: false,
@@ -520,15 +537,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         },
       ),
     );
-    debugPrint('[BULK_EXEMPTION] dialog returned: selectedMonths=$selectedMonths');
     if (selectedMonths != null && selectedMonths.isNotEmpty) {
       await _executeBulkExemption(selectedMonths);
     }
-    debugPrint('[BULK_EXEMPTION] _openBulkExemption ENDED');
   }
 
   Future<void> _executeBulkExemption(List<String> selectedMonths) async {
-    debugPrint('[BULK_EXEMPTION] _executeBulkExemption START');
     if (selectedMonths.isEmpty) return;
     final students = _filteredStudents;
     if (students.isEmpty) return;
@@ -544,38 +558,29 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         conflicts.add(_ConflictItem(id: s.id, name: s.name, months: confMonths));
       }
     }
-    debugPrint('[BULK_EXEMPTION] conflicts found: ${conflicts.length}');
 
     if (conflicts.isNotEmpty) {
-      debugPrint('[BULK_EXEMPTION] showing conflict dialog');
       final override = await _showConflictDialog(conflicts);
-      debugPrint('[BULK_EXEMPTION] conflict dialog returned: override=$override');
       if (override != true) return;
       for (final c in conflicts) {
         for (final m in c.months) {
           final pay = _getPayment(c.id, _months.indexOf(m));
-          debugPrint('[BULK_EXEMPTION] deleting payment: student=${c.id} month=$m pay=${pay?.id} payMonth=${pay?.month} payStatus=${pay?.status}');
           if (pay != null) {
             await deletePayment(pay.id);
-            debugPrint('[BULK_EXEMPTION] deleted OK');
           }
         }
       }
     }
 
-    debugPrint('[BULK_EXEMPTION] calling bulkAddExemptions...');
     await bulkAddExemptions(
       students.map((s) => s.id).toList(),
       selectedMonths,
       _year,
     );
-    debugPrint('[BULK_EXEMPTION] bulkAddExemptions done, delaying 150ms before _load');
     if (mounted) {
       await Future.delayed(const Duration(milliseconds: 150));
-      debugPrint('[BULK_EXEMPTION] delay done, mounted=$mounted, calling _load');
       if (mounted) _load();
     }
-    debugPrint('[BULK_EXEMPTION] _executeBulkExemption ENDED');
   }
 
   Future<bool?> _showConflictDialog(List<_ConflictItem> conflicts) {
@@ -1047,16 +1052,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
   @override
   Widget build(BuildContext context) {
-    debugPrint('[BULK_BUILD] build() CALLED _loading=$_loading _viewMode=$_viewMode');
     final theme = Theme.of(context);
     final students = _filteredStudents;
     final paymentsTotal = _viewMode == 'grid' ? _sumStudentTotals(students) : 0.0;
     final finesTotal = _viewMode == 'grid' ? _sumStudentFines(students) : 0.0;
-    final isMobile = MediaQuery.of(context).size.width < 700;
+    final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
+    final selected = _selectedStudentId == null
+        ? null
+        : _activeStudents.firstWhereOrNull((s) => s.id == _selectedStudentId);
 
     return Scaffold(
       appBar: AppBar(
-        title: isMobile
+        title: isPhone
             ? Row(
                 children: [
                   const Text('Pagos'),
@@ -1066,6 +1073,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               )
             : const Text('Pagos'),
       ),
+      floatingActionButton: isPhone && _viewMode == 'grid' && selected != null
+          ? FloatingActionButton.extended(
+              onPressed: () => _openPaymentModal(
+                selected,
+                defaultMonthIdx: _firstPendingMonthIdx(selected.id),
+              ),
+              icon: const Icon(Icons.payments_outlined),
+              label: const Text('Cobrar'),
+            )
+          : null,
       body: Column(
         children: [
           _buildToolbar(theme, students.length, paymentsTotal, finesTotal),
@@ -1079,12 +1096,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
+  int? _firstPendingMonthIdx(int studentId) {
+    for (int i = 0; i <= DateTime.now().month - 1 && i < 12; i++) {
+      final st = _monthStatus(studentId, i);
+      if (st == 'unpaid' || st == 'pending') return i;
+    }
+    return null;
+  }
+
   Widget _buildToolbar(ThemeData theme, int studentCount, double paymentsTotal, double finesTotal) {
-    final isMobile = MediaQuery.of(context).size.width < 700;
+    final width = MediaQuery.of(context).size.width;
+    final isPhone = width < _phoneBreak;
     final hastaDropdown = _filterDropdown<int>(
       value: _delayMonthIdx,
       label: 'Hasta',
-      expanded: isMobile,
       items: _months.asMap().entries
           .where((e) => e.key <= DateTime.now().month - 1)
           .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))))
@@ -1105,7 +1130,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
     final countLabel = Text('👥 $studentCount',
         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withAlpha(180)));
-    final exonerarBtn = isMobile
+    final exonerarBtn = isPhone
         ? IconButton(
             icon: const Icon(Icons.bolt, size: 20),
             tooltip: 'Exoneración masiva',
@@ -1121,63 +1146,66 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             ),
           );
 
+    final tabs = Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withAlpha(120),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _viewTab('grid', 'Pagos', isPhone),
+          const SizedBox(width: 4),
+          _viewTab('earnings', 'Ganancias', isPhone),
+          const SizedBox(width: 4),
+          _viewTab('pending', 'Pendientes', isPhone),
+        ],
+      ),
+    );
+
+    final badges = [
+      _badge(theme, '💳 ${_money(paymentsTotal)}', 'Total pagos', Colors.green),
+      _badge(theme, '⚠️ ${_money(finesTotal)}', 'Total multas', Colors.orange),
+      _badge(theme, '📊 ${_money(paymentsTotal + finesTotal)}', 'Total general', Colors.blue),
+    ];
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-      child: isMobile
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 12, isPhone ? 12 : 24, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isPhone) ...[
+            Center(child: tabs),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest.withAlpha(120),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _viewTab('grid', 'Pagos', true),
-                        const SizedBox(width: 4),
-                        _viewTab('earnings', 'Ganancias', true),
-                        const SizedBox(width: 4),
-                        _viewTab('pending', 'Pendientes', true),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _yearSelector(),
-                    const SizedBox(width: 6),
-                    Expanded(child: _filterTeacherDropdown(expanded: true)),
-                    const SizedBox(width: 6),
-                    Expanded(child: _filterCursoDropdown(expanded: true)),
-                  ],
-                ),
-                if (_viewMode == 'grid') ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(child: hastaDropdown),
-                      toggleBtn,
-                      countLabel,
-                      exonerarBtn,
-                    ],
-                  ),
-                ],
+                _yearSelector(),
+                const SizedBox(width: 6),
+                Expanded(child: _filterTeacherDropdown(expanded: true)),
+                const SizedBox(width: 6),
+                Expanded(child: _filterCursoDropdown(expanded: true)),
               ],
-            )
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(spacing: 6, children: [
-                _viewTab('grid', 'Pagos', false),
-                _viewTab('earnings', 'Ganancias', false),
-                _viewTab('pending', 'Pendientes', false),
-                SizedBox(width: 180, child: _searchField(theme)),
+            ),
+            if (_viewMode == 'grid') ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [hastaDropdown, toggleBtn, countLabel, exonerarBtn],
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: badges),
+            ],
+          ] else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                tabs,
+                SizedBox(width: 200, child: _searchField(theme)),
                 _yearSelector(),
                 _filterTeacherDropdown(),
                 _filterCursoDropdown(),
@@ -1185,17 +1213,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   hastaDropdown,
                   toggleBtn,
                   countLabel,
-                  const SizedBox(width: 6),
-                  _badge(theme, '💳 C\$${paymentsTotal.toStringAsFixed(2)}', 'Total pagos', Colors.green),
-                  const SizedBox(width: 4),
-                  _badge(theme, '⚠️ C\$${finesTotal.toStringAsFixed(2)}', 'Total multas', Colors.orange),
-                  const SizedBox(width: 4),
-                  _badge(theme, '📊 C\$${(paymentsTotal + finesTotal).toStringAsFixed(2)}', 'Total general', Colors.blue),
-                  const SizedBox(width: 8),
+                  ...badges,
                   exonerarBtn,
                 ],
-              ]),
+              ],
             ),
+        ],
+      ),
     );
   }
 
@@ -1220,7 +1244,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return InkWell(
       onTap: () => setState(() => _viewMode = mode),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: isMobile ? 6 : 10),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: 12),
+        constraints: const BoxConstraints(minHeight: 40),
         decoration: BoxDecoration(
           color: active ? t.colorScheme.primaryContainer : null,
           borderRadius: BorderRadius.circular(8),
@@ -1235,6 +1260,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
+  void _changeYear(int delta) {
+    setState(() {
+      _year += delta;
+      _selectedStudentId = null;
+    });
+    _load();
+  }
+
   Widget _yearSelector() {
     return Container(
       decoration: BoxDecoration(
@@ -1246,13 +1279,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           IconButton(
             icon: const Icon(Icons.chevron_left, size: 18),
-            onPressed: () => setState(() => _year--),
+            onPressed: () => _changeYear(-1),
             visualDensity: VisualDensity.compact,
           ),
           Text('$_year', style: const TextStyle(fontWeight: FontWeight.w600)),
           IconButton(
             icon: const Icon(Icons.chevron_right, size: 18),
-            onPressed: () => setState(() => _year++),
+            onPressed: () => _changeYear(1),
             visualDensity: VisualDensity.compact,
           ),
         ],
@@ -1417,7 +1450,17 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             child: Text('$unpaid', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade700)),
                           ),
                         const SizedBox(width: 6),
-                        Text('C\$${total.toStringAsFixed(0)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.green.shade700)),
+                        Text(_money(total), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.green.shade700)),
+                        if (unpaid > 0)
+                          IconButton(
+                            icon: const Icon(Icons.payments_outlined, size: 18),
+                            tooltip: 'Cobrar',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _openPaymentModal(
+                              s,
+                              defaultMonthIdx: _firstPendingMonthIdx(s.id),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -1430,17 +1473,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   Widget _buildSplitLayout(ThemeData theme, List<StudentRecord> students) {
     return LayoutBuilder(
       builder: (_, constraints) {
-        final isMobile = constraints.maxWidth < 700;
+        final isMobile = constraints.maxWidth < _phoneBreak;
         if (isMobile) {
           if (_selectedStudentId == null) {
             return _buildStudentListPanel(theme, students, margin: EdgeInsets.zero);
           }
           return _buildStudentDetail(theme, _selectedStudentId!, isMobile: true);
         }
+        final listWidth = constraints.maxWidth < _compactBreak ? 280.0 : 320.0;
         return Row(
           children: [
             SizedBox(
-              width: 320,
+              width: listWidth,
               child: _buildStudentListPanel(theme, students),
             ),
             Expanded(
@@ -1520,9 +1564,19 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('C\$${totalPaid.toStringAsFixed(2)}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.green.shade700)),
+                    Text(_money(totalPaid, decimals: true), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.green.shade700)),
                     if (totalFines > 0)
-                      Text('Multas: C\$${totalFines.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, color: Colors.orange.shade700)),
+                      Text('Multas: ${_money(totalFines, decimals: true)}', style: TextStyle(fontSize: 11, color: Colors.orange.shade700)),
+                    const SizedBox(height: 6),
+                    FilledButton.icon(
+                      onPressed: () => _openPaymentModal(
+                        student,
+                        defaultMonthIdx: _firstPendingMonthIdx(student.id),
+                      ),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Registrar pago', style: TextStyle(fontSize: 12)),
+                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                    ),
                   ],
                 ),
               ],
@@ -1530,13 +1584,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           ),
           // Month grid
           Expanded(
-            child: SingleChildScrollView(
-              child: DataTable(
+            child: LayoutBuilder(
+              builder: (context, tableConstraints) {
+                final table = DataTable(
                 showCheckboxColumn: false,
                 columnSpacing: 4,
                 headingRowHeight: 40,
-                dataRowMinHeight: 40,
-                dataRowMaxHeight: 40,
+                dataRowMinHeight: 46,
+                dataRowMaxHeight: 46,
                 columns: const [
                   DataColumn(label: SizedBox(width: 70, child: Text('Mes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
                   DataColumn(label: SizedBox(width: 48, child: Text('Estado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
@@ -1590,22 +1645,43 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         ],
                       )),
                       DataCell(Text(
-                        payment != null ? 'C\$${(payment.amount - payment.discount).toStringAsFixed(0)}' : '—',
+                        payment != null ? _money(payment.amount - payment.discount) : '—',
                         style: const TextStyle(fontSize: 11),
                       )),
                       DataCell(Text(
-                        fine > 0 ? 'C\$${fine.toStringAsFixed(0)}' : '—',
+                        fine > 0 ? _money(fine) : '—',
                         style: TextStyle(fontSize: 11, color: fine > 0 ? Colors.orange.shade700 : null),
                       )),
-                      DataCell(Text(
-                        total > 0 ? 'C\$${total.toStringAsFixed(0)}' : '—',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                            color: status == 'paid' ? Colors.green.shade700 : null),
+                      DataCell(Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            total > 0 ? _money(total) : '—',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                                color: status == 'paid' ? Colors.green.shade700 : null),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(Icons.chevron_right, size: 16, color: Colors.grey.shade400),
+                        ],
                       )),
                     ],
                   );
                 }),
-              ),
+                );
+                if (tableConstraints.maxWidth < 360) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 72),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: table,
+                    ),
+                  );
+                }
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 72),
+                  child: table,
+                );
+              },
             ),
           ),
         ],
@@ -1638,31 +1714,36 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           // Summary cards
           LayoutBuilder(
             builder: (_, constraints) {
-              final isMobile = constraints.maxWidth < 600;
-              if (isMobile) {
+              final w = constraints.maxWidth;
+              final cards = <Widget>[
+                _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments, Colors.green),
+                _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber, Colors.orange),
+                _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.account_balance_wallet, Colors.indigo),
+                _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart, Colors.red),
+                _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up, totals.net >= 0 ? Colors.green : Colors.red),
+              ];
+              if (w < _phoneBreak) {
+                final cardW = (w - 12) / 2;
                 return Wrap(
                   spacing: 12,
                   runSpacing: 12,
-                  children: [
-                    SizedBox(width: (constraints.maxWidth - 12) / 2, child: _earningsCard(theme, 'Total Pagos', 'C\$${totals.collected.toStringAsFixed(2)}', Icons.payments, Colors.green)),
-                    SizedBox(width: (constraints.maxWidth - 12) / 2, child: _earningsCard(theme, 'Total Multas', 'C\$${totals.fines.toStringAsFixed(2)}', Icons.warning_amber, Colors.orange)),
-                    SizedBox(width: (constraints.maxWidth - 12) / 2, child: _earningsCard(theme, 'Total General', 'C\$${totals.total.toStringAsFixed(2)}', Icons.account_balance_wallet, Colors.indigo)),
-                    SizedBox(width: (constraints.maxWidth - 12) / 2, child: _earningsCard(theme, 'Gastos', 'C\$${totals.expenses.toStringAsFixed(2)}', Icons.shopping_cart, Colors.red)),
-                    SizedBox(width: (constraints.maxWidth - 12) / 2, child: _earningsCard(theme, 'Ganancia Neta', 'C\$${totals.net.toStringAsFixed(2)}', Icons.trending_up, totals.net >= 0 ? Colors.green : Colors.red)),
-                  ],
+                  children: [for (final c in cards) SizedBox(width: cardW, child: c)],
+                );
+              }
+              if (w < _compactBreak) {
+                final cardW = (w - 24) / 3;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [for (final c in cards) SizedBox(width: cardW, child: c)],
                 );
               }
               return Row(
                 children: [
-                  Expanded(child: _earningsCard(theme, 'Total Pagos', 'C\$${totals.collected.toStringAsFixed(2)}', Icons.payments, Colors.green)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _earningsCard(theme, 'Total Multas', 'C\$${totals.fines.toStringAsFixed(2)}', Icons.warning_amber, Colors.orange)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _earningsCard(theme, 'Total General', 'C\$${totals.total.toStringAsFixed(2)}', Icons.account_balance_wallet, Colors.indigo)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _earningsCard(theme, 'Gastos', 'C\$${totals.expenses.toStringAsFixed(2)}', Icons.shopping_cart, Colors.red)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _earningsCard(theme, 'Ganancia Neta', 'C\$${totals.net.toStringAsFixed(2)}', Icons.trending_up, totals.net >= 0 ? Colors.green : Colors.red)),
+                  for (var i = 0; i < cards.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    Expanded(child: cards[i]),
+                  ],
                 ],
               );
             },
@@ -1678,8 +1759,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   child: Text('Detalle mensual', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.onSurface)),
                 ),
-                SingleChildScrollView(
-                  child: DataTable(
+                LayoutBuilder(
+                  builder: (context, tableConstraints) {
+                    final table = DataTable(
                     showCheckboxColumn: false,
                     columnSpacing: 8,
                     headingRowHeight: 40,
@@ -1710,15 +1792,23 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             ],
                           )),
                           DataCell(_barCell(theme, r.collected, maxCollected)),
-                          DataCell(Text(r.fines > 0 ? 'C\$${r.fines.toStringAsFixed(0)}' : '—', style: const TextStyle(fontSize: 11))),
-                          DataCell(Text(r.expenses > 0 ? 'C\$${r.expenses.toStringAsFixed(0)}' : '—', style: TextStyle(fontSize: 11, color: Colors.orange.shade700))),
-                          DataCell(Text(r.total > 0 ? 'C\$${r.total.toStringAsFixed(0)}' : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.green.shade700))),
-                          DataCell(Text(r.total > 0 ? 'C\$${r.net.toStringAsFixed(0)}' : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: r.net >= 0 ? Colors.green.shade700 : Colors.red.shade700))),
+                          DataCell(Text(r.fines > 0 ? _money(r.fines) : '—', style: const TextStyle(fontSize: 11))),
+                          DataCell(Text(r.expenses > 0 ? _money(r.expenses) : '—', style: TextStyle(fontSize: 11, color: Colors.orange.shade700))),
+                          DataCell(Text(r.total > 0 ? _money(r.total) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.green.shade700))),
+                          DataCell(Text(r.total > 0 ? _money(r.net) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: r.net >= 0 ? Colors.green.shade700 : Colors.red.shade700))),
                           DataCell(Text('${r.paymentCount}', style: const TextStyle(fontSize: 11))),
                         ],
                       );
                     }).toList(),
-                  ),
+                    );
+                    if (tableConstraints.maxWidth < 700) {
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: table,
+                      );
+                    }
+                    return table;
+                  },
                 ),
                 // Footer
                 Container(
@@ -1727,7 +1817,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     color: theme.colorScheme.surfaceContainerHighest.withAlpha(60),
                     border: Border(top: BorderSide(color: theme.dividerColor)),
                   ),
-                  child: Row(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                     children: [
                       Text('Rec: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
                       Text('C\$${totals.collected.toStringAsFixed(2)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
@@ -1740,10 +1832,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       const Text('  |  ', style: TextStyle(fontSize: 11, color: Colors.grey)),
                       Text('Neto: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
                       Text('C\$${totals.net.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: totals.net >= 0 ? Colors.green.shade700 : Colors.red.shade700)),
-                      const Spacer(),
+                      const SizedBox(width: 16),
                       Text('${totals.paymentCount} pago${totals.paymentCount != 1 ? 's' : ''}',
                           style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
                     ],
+                  ),
                   ),
                 ),
               ],
@@ -1835,18 +1928,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       return count == _pendingFilter;
     }).toList();
 
+    final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, isPhone ? 12 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Filter tabs
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest.withAlpha(80),
-              borderRadius: BorderRadius.circular(12),
-            ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: Row(
               children: [
                 _pendingTab('1 mes', 1),
@@ -1856,17 +1947,17 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 _pendingTab('3 meses', 3),
                 const SizedBox(width: 4),
                 _pendingTab('+3 meses', 4),
-                const Spacer(),
+                const SizedBox(width: 16),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text('👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''}',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withAlpha(180))),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          // Table
+          const SizedBox(height: 12),
+          // List
           Expanded(
             child: pendingStudents.isEmpty
                 ? Card(
@@ -1882,78 +1973,171 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       ),
                     ),
                   )
-                : Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      child: DataTable(
-                        showCheckboxColumn: false,
-                        columnSpacing: 16,
-                        headingRowHeight: 44,
-                        dataRowMinHeight: 48,
-                        columns: const [
-                          DataColumn(label: SizedBox(width: 30, child: Text('#', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                          DataColumn(label: SizedBox(width: 180, child: Text('Estudiante', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                          DataColumn(label: SizedBox(width: 120, child: Text('Profesor', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                          DataColumn(label: SizedBox(width: 70, child: Text('Atraso', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                          DataColumn(label: SizedBox(width: 100, child: Text('Adeudado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                          DataColumn(label: SizedBox(width: 80, child: Text('Acción', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                        ],
-                        rows: pendingStudents.asMap().entries.map((entry) {
-                          final i = entry.key;
-                          final s = entry.value;
-                          final unpaid = _getUnpaidCount(s.id);
-                          final debt = _getPendingDebt(s.id);
-                          return DataRow(
-                            cells: [
-                              DataCell(Text('${i + 1}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120)))),
-                              DataCell(Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 32, height: 32,
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.shade50,
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Center(
-                                      child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
-                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                ],
-                              )),
-                              DataCell(Text(
-                                _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '—',
-                                style: const TextStyle(fontSize: 12),
-                              )),
-                              DataCell(Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Colors.red.shade50,
-                                  borderRadius: BorderRadius.circular(10),
+                : isPhone
+                    ? _buildPendingCards(theme, pendingStudents)
+                    : Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: LayoutBuilder(
+                          builder: (context, tableConstraints) {
+                            final table = DataTable(
+                              showCheckboxColumn: false,
+                              columnSpacing: 16,
+                              headingRowHeight: 44,
+                              dataRowMinHeight: 48,
+                              columns: const [
+                                DataColumn(label: SizedBox(width: 30, child: Text('#', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
+                                DataColumn(label: SizedBox(width: 180, child: Text('Estudiante', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
+                                DataColumn(label: SizedBox(width: 120, child: Text('Profesor', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
+                                DataColumn(label: SizedBox(width: 70, child: Text('Atraso', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
+                                DataColumn(label: SizedBox(width: 100, child: Text('Adeudado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
+                                DataColumn(label: SizedBox(width: 130, child: Text('Acción', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
+                              ],
+                              rows: pendingStudents.asMap().entries.map((entry) {
+                                final i = entry.key;
+                                final s = entry.value;
+                                final unpaid = _getUnpaidCount(s.id);
+                                final debt = _getPendingDebt(s.id);
+                                return DataRow(
+                                  cells: [
+                                    DataCell(Text('${i + 1}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120)))),
+                                    DataCell(Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 32, height: 32,
+                                          decoration: BoxDecoration(
+                                            color: Colors.red.shade50,
+                                            borderRadius: BorderRadius.circular(16),
+                                          ),
+                                          child: Center(
+                                            child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700)),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                      ],
+                                    )),
+                                    DataCell(Text(
+                                      _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '—',
+                                      style: const TextStyle(fontSize: 12),
+                                    )),
+                                    DataCell(Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.red.shade50,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text('$unpaid mes${unpaid != 1 ? 'es' : ''}',
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade700)),
+                                    )),
+                                    DataCell(Text(_money(debt, decimals: true),
+                                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700))),
+                                    DataCell(Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        FilledButton.tonal(
+                                          onPressed: () => _openPaymentModal(s,
+                                              defaultMonthIdx: _firstPendingMonthIdx(s.id)),
+                                          child: const Text('Pagar', style: TextStyle(fontSize: 12)),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.done_all, size: 18),
+                                          tooltip: 'Cobrar todos los meses pendientes',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () => _openPaymentModal(s, allPending: true),
+                                        ),
+                                      ],
+                                    )),
+                                  ],
+                                );
+                              }).toList(),
+                            );
+                            if (tableConstraints.maxWidth < 680) {
+                              return SingleChildScrollView(
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: table,
                                 ),
-                                child: Text('$unpaid mes${unpaid != 1 ? 'es' : ''}',
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade700)),
-                              )),
-                              DataCell(Text('C\$${debt.toStringAsFixed(2)}',
-                                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700))),
-                              DataCell(
-                                FilledButton.tonal(
-                                  onPressed: () => _openPaymentModal(s),
-                                  child: const Text('Pagar', style: TextStyle(fontSize: 12)),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
+                              );
+                            }
+                            return SingleChildScrollView(child: table);
+                          },
+                        ),
                       ),
-                    ),
-                  ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPendingCards(ThemeData theme, List<StudentRecord> students) {
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 80),
+      itemCount: students.length,
+      itemBuilder: (_, i) {
+        final s = students[i];
+        final unpaid = _getUnpaidCount(s.id);
+        final debt = _getPendingDebt(s.id);
+        final teacherName = _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '';
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38, height: 38,
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(19),
+                  ),
+                  child: Center(
+                    child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.red.shade700)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                      Text(
+                        '$unpaid mes${unpaid != 1 ? 'es' : ''}${teacherName.isNotEmpty ? ' · $teacherName' : ''}',
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(140)),
+                      ),
+                      Text(_money(debt, decimals: true),
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700)),
+                    ],
+                  ),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: () => _openPaymentModal(s, defaultMonthIdx: _firstPendingMonthIdx(s.id)),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      ),
+                      child: const Text('Pagar', style: TextStyle(fontSize: 12)),
+                    ),
+                    TextButton(
+                      onPressed: () => _openPaymentModal(s, allPending: true),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      ),
+                      child: const Text('Cobrar todo', style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1963,7 +2147,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return InkWell(
       onTap: () => setState(() => _pendingFilter = filter),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 40),
         decoration: BoxDecoration(
           color: active ? theme.colorScheme.primaryContainer : null,
           borderRadius: BorderRadius.circular(10),
@@ -1990,13 +2175,14 @@ class _PaymentFormDialog extends StatefulWidget {
   final double monthlyPrice;
   final List<String> months;
   final List<String> availableMonths;
-  final String? defaultMonth;
+  final List<String> initialMonths;
   final double Function(int monthIdx, int year) getFineForMonth;
   final Future<void> Function(double amount, double discount, String date, String method, List<String> selectedMonths) onSubmit;
   final double? editAmount;
   final double? editDiscount;
   final String? editDate;
   final String? editMonth;
+  final String? editMethod;
 
   const _PaymentFormDialog({
     required this.isEditing,
@@ -2007,11 +2193,12 @@ class _PaymentFormDialog extends StatefulWidget {
     required this.getFineForMonth,
     required this.onSubmit,
     this.availableMonths = const [],
-    this.defaultMonth,
+    this.initialMonths = const [],
     this.editAmount,
     this.editDiscount,
     this.editDate,
     this.editMonth,
+    this.editMethod,
   });
 
   @override
@@ -2022,6 +2209,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
   double _amount = 0;
   double _discount = 0;
   String _date = '';
+  String _method = 'cash';
   List<String> _selectedMonths = [];
   bool _submitting = false;
 
@@ -2031,8 +2219,13 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
     _amount = widget.editAmount ?? widget.monthlyPrice;
     _discount = widget.editDiscount ?? 0;
     _date = widget.editDate ?? '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}';
-    if (!widget.isEditing && widget.defaultMonth != null && widget.availableMonths.contains(widget.defaultMonth)) {
-      _selectedMonths = [widget.defaultMonth!];
+    _method = const {'cash', 'card', 'transfer', 'other'}.contains(widget.editMethod)
+        ? widget.editMethod!
+        : 'cash';
+    if (!widget.isEditing) {
+      _selectedMonths = widget.initialMonths
+          .where(widget.availableMonths.contains)
+          .toList();
     }
   }
 
@@ -2187,6 +2380,26 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                         },
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _method,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Método',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'cash', child: Text('Efectivo', style: TextStyle(fontSize: 13))),
+                          DropdownMenuItem(value: 'card', child: Text('Tarjeta', style: TextStyle(fontSize: 13))),
+                          DropdownMenuItem(value: 'transfer', child: Text('Transferencia', style: TextStyle(fontSize: 13))),
+                          DropdownMenuItem(value: 'other', child: Text('Otro', style: TextStyle(fontSize: 13))),
+                        ],
+                        onChanged: (v) => setState(() => _method = v ?? 'cash'),
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -2201,7 +2414,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
               ? null
               : () async {
                   setState(() => _submitting = true);
-                  await widget.onSubmit(_amount, _discount, _date, 'Efectivo', _selectedMonths);
+                  await widget.onSubmit(_amount, _discount, _date, _method, _selectedMonths);
                   if (context.mounted) Navigator.of(context).pop();
                 },
           child: Text(

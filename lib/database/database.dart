@@ -1223,6 +1223,22 @@ Future<List<PaymentWithStudent>> getPayments() async {
       .toList();
 }
 
+String _normalizePaymentMethod(String method) {
+  switch (method.trim().toLowerCase()) {
+    case 'cash':
+    case 'efectivo':
+      return 'cash';
+    case 'card':
+    case 'tarjeta':
+      return 'card';
+    case 'transfer':
+    case 'transferencia':
+      return 'transfer';
+    default:
+      return 'other';
+  }
+}
+
 Future<void> createPayment({
   required int studentId,
   required double amount,
@@ -1251,7 +1267,7 @@ Future<void> createPayment({
       studentSyncId,
       amount,
       date,
-      'cash',
+      _normalizePaymentMethod(method),
       concept,
       status ?? 'completed',
       month,
@@ -1297,7 +1313,7 @@ Future<void> updatePayment(
       studentSyncId,
       amount,
       date,
-      'cash',
+      _normalizePaymentMethod(method),
       concept,
       status,
       month,
