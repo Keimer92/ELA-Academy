@@ -6,5 +6,6 @@ final authStateProvider = StateProvider<AuthUser?>((ref) => null);
 
 final authInitProvider = FutureProvider<bool>((ref) async {
   await initAuth();
+  ref.read(authStateProvider.notifier).state = await checkAuth();
   return true;
 });

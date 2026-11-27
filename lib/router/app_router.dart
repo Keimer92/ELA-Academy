@@ -61,19 +61,22 @@ class _RouterNotifier extends ChangeNotifier {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final notifier = _RouterNotifier();
+  final notifier = _RouterNotifier()..authUser = ref.read(authStateProvider);
   ref.listen(authStateProvider, (_, user) {
     notifier.updateAuth(user);
   });
 
   return GoRouter(
     refreshListenable: notifier,
-    initialLocation: '/login',
+    initialLocation: '/',
     redirect: (context, state) {
       final authUser = notifier.authUser;
       final uri = state.uri.toString();
       final publicRoutes = ['/login', '/setup', '/cloud-setup'];
-      if (publicRoutes.contains(uri)) return null;
+      if (publicRoutes.contains(uri)) {
+        if (uri == '/login' && authUser != null) return '/';
+        return null;
+      }
 
       if (authUser == null) return '/login';
 

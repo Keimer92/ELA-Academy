@@ -1766,13 +1766,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
     final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, 24),
+      padding: EdgeInsets.fromLTRB(isPhone ? 0 : 24, 0, isPhone ? 0 : 24, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
           // Summary cards
-          LayoutBuilder(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: isPhone ? 12 : 0),
+            child: LayoutBuilder(
             builder: (_, constraints) {
               final w = constraints.maxWidth;
               final cards = <Widget>[
@@ -1808,10 +1810,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 ],
               );
             },
+            ),
           ),
           const SizedBox(height: 20),
           // Monthly table
           Card(
+            margin: isPhone ? EdgeInsets.zero : null,
+            shape: isPhone ? const RoundedRectangleBorder() : null,
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2022,17 +2027,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           // List
           Expanded(
             child: pendingStudents.isEmpty
-                ? Card(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.check_circle, size: 48, color: Colors.green),
-                          const SizedBox(height: 12),
-                          Text('No hay estudiantes con este nivel de retraso',
-                              style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120))),
-                        ],
-                      ),
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check_circle, size: 48, color: Colors.green),
+                        const SizedBox(height: 12),
+                        Text('No hay estudiantes con este nivel de retraso',
+                            style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120))),
+                      ],
                     ),
                   )
                 : isPhone
