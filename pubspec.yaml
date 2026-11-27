@@ -49,5 +49,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icons/
+    - assets/avatars/
     - assets/receipt/receipt.html
     - assets/receipt/ela_emblem.png

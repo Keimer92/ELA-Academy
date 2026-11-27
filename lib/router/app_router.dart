@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../database/database.dart';
 import '../services/auth_provider.dart';
 import '../services/auth_service.dart';
+import '../services/avatar_store.dart';
 import '../services/sync_provider.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
@@ -212,9 +213,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: _buildAvatar(
-                  initial: currentUser.username.isNotEmpty
-                      ? currentUser.username[0].toUpperCase()
-                      : 'U',
+                  username: currentUser.username,
                   size: 32,
                 ),
               ),
@@ -226,24 +225,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      currentUser?.username ?? 'Usuario',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      currentUser?.role ?? '',
-                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, color: theme.dividerColor),
+              const SizedBox(height: 8),
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.zero,
@@ -308,40 +290,57 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _buildAvatar({
-    required String initial,
+    required String username,
     required double size,
     bool large = false,
   }) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: large
-              ? [const Color(0xFF60a5fa), const Color(0xFFa78bfa)]
-              : [const Color(0xFF93c5fd), const Color(0xFFc4b5fd)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(8),
-            blurRadius: size * 0.15,
-            offset: Offset(0, size * 0.06),
+    final initial = username.trim().isEmpty ? 'U' : username.trim()[0].toUpperCase();
+    return ValueListenableBuilder<int>(
+      valueListenable: AvatarStore.revision,
+      builder: (context, _, _) {
+        final asset = AvatarStore.of(username);
+        if (asset != null) {
+          return ClipOval(
+            child: Image.asset(
+              asset,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+            ),
+          );
+        }
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: large
+                  ? [const Color(0xFF60a5fa), const Color(0xFFa78bfa)]
+                  : [const Color(0xFF93c5fd), const Color(0xFFc4b5fd)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(8),
+                blurRadius: size * 0.15,
+                offset: Offset(0, size * 0.06),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Center(
-        child: Text(
-          initial,
-          style: TextStyle(
-            fontWeight: FontWeight.w500,
-            fontSize: size * 0.42,
-            color: Colors.white,
+          child: Center(
+            child: Text(
+              initial,
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: size * 0.42,
+                color: Colors.white,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -455,9 +454,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _buildAvatar(
-                      initial: currentUser.username.isNotEmpty
-                          ? currentUser.username[0].toUpperCase()
-                          : 'U',
+                      username: currentUser.username,
                       size: 28,
                     ),
                     const SizedBox(width: 8),
@@ -478,7 +475,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     try {
       final d = await getDb();
       final rows = d.select(
-        "SELECT id, name, role FROM users WHERE deleted_at IS NULL ORDER BY "
+        "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL ORDER BY "
         "CASE role WHEN 'Administrador' THEN 0 ELSE 1 END, name",
       );
       _allUsers = rows;
@@ -508,9 +505,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               Row(
                 children: [
                   _buildAvatar(
-                    initial: currentUser.username.isNotEmpty
-                        ? currentUser.username[0].toUpperCase()
-                        : 'U',
+                    username: currentUser.username,
                     size: 36,
                     large: true,
                   ),
@@ -536,9 +531,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             child: Row(
               children: [
                 _buildAvatar(
-                  initial: (u['name'] as String).isNotEmpty
-                      ? (u['name'] as String)[0].toUpperCase()
-                      : 'U',
+                  username: (u['username'] as String?) ?? (u['name'] as String),
                   size: 28,
                 ),
                 const SizedBox(width: 10),

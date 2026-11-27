@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
+import '../components/user_avatar.dart';
 
 const _allPermissionPages = [
   'students', 'teachers', 'levels', 'payments',
@@ -173,6 +175,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         passwordHash: sha256Hex(result['password']!),
         permissions: result['permissions']!,
       );
+      await AvatarStore.set(result['name']!, result['avatar']);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Usuario "${result['name']}" creado'), behavior: SnackBarBehavior.floating),
@@ -198,6 +201,12 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         await updateAppUserPassword(u.id, sha256Hex(result['password']!));
       }
       final updatedName = result['name'] ?? u.name;
+      final oldKey = (u.username ?? u.name).trim();
+      final newKey = (result['username'] ?? u.username ?? u.name).trim();
+      await AvatarStore.set(newKey, result['avatar']);
+      if (oldKey.toLowerCase() != newKey.toLowerCase()) {
+        await AvatarStore.set(oldKey, null);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Usuario "$updatedName" actualizado'), behavior: SnackBarBehavior.floating),
@@ -247,6 +256,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     final passwordCtrl = TextEditingController();
     var selectedRole = existing?.role ?? 'Staff';
     var passwordError = existing == null ? 'Requerido' : null;
+    String? selectedAvatar = AvatarStore.of(existing?.username ?? existing?.name);
 
     final parsedPerms = existing?.permissions != null
         ? List<String>.from(jsonDecode(existing!.permissions!) as List)
@@ -264,6 +274,35 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      if (selectedAvatar == null)
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
+                          child: Icon(Icons.person_outline,
+                              size: 26, color: Theme.of(ctx).colorScheme.primary),
+                        )
+                      else
+                        ClipOval(
+                          child: Image.asset(selectedAvatar!, width: 52, height: 52, fit: BoxFit.cover),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showAvatarPicker(ctx, current: selectedAvatar);
+                            if (picked == null) return;
+                            setDialogState(() => selectedAvatar = picked.isEmpty ? null : picked);
+                          },
+                          icon: const Icon(Icons.face_retouching_natural, size: 18),
+                          label: Text(selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
+                              style: const TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline)),
@@ -339,6 +378,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   'role': selectedRole,
                   'password': passwordCtrl.text.trim(),
                   'permissions': jsonEncode(parsedPerms),
+                  'avatar': selectedAvatar ?? '',
                 });
               },
               child: const Text('Guardar'),
@@ -361,6 +401,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         ? List<String>.from(jsonDecode(user.permissions!) as List)
         : <String>[];
     final isIndependent = user.teacherName == null;
+    String? selectedAvatar = AvatarStore.of(user.username ?? user.name);
 
     final result = await showDialog<Map<String, String>>(
       context: context,
@@ -374,6 +415,35 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      if (selectedAvatar == null)
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
+                          child: Icon(Icons.person_outline,
+                              size: 26, color: Theme.of(ctx).colorScheme.primary),
+                        )
+                      else
+                        ClipOval(
+                          child: Image.asset(selectedAvatar!, width: 52, height: 52, fit: BoxFit.cover),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showAvatarPicker(ctx, current: selectedAvatar);
+                            if (picked == null) return;
+                            setDialogState(() => selectedAvatar = picked.isEmpty ? null : picked);
+                          },
+                          icon: const Icon(Icons.face_retouching_natural, size: 18),
+                          label: Text(selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
+                              style: const TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                   if (isIndependent) ...[
                     TextField(
                       controller: nameCtrl,
@@ -495,6 +565,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   'role': selectedRole != user.role ? selectedRole : user.role,
                   'permissions': finalPerms,
                   'password': passwordCtrl.text.trim().isNotEmpty ? passwordCtrl.text.trim() : null,
+                  'avatar': selectedAvatar ?? '',
                 });
               },
               child: const Text('Guardar'),
@@ -694,14 +765,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: theme.colorScheme.primaryContainer,
-                      child: Text(
-                        u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.primary),
-                      ),
-                    ),
+                    UserAvatar(username: u.username ?? u.name, size: 36),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(

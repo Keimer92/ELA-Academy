@@ -42,6 +42,8 @@
 | `lib/database/sync_schemas.dart` | Postgres-compatible DDL for all 12 sync tables |
 | `lib/services/auth_service.dart` | login, checkAuth, logout, initAuth |
 | `lib/services/auth_provider.dart` | authStateProvider, authInitProvider |
+| `lib/services/avatar_store.dart` | Avatares de usuario/profesor: caché en memoria + `settings` key `avatar_<username>` (sincroniza) |
+| `lib/ui/components/user_avatar.dart` | `UserAvatar` (imagen o inicial) + `showAvatarPicker` (grid de `assets/avatars/`) |
 | `lib/services/whatsapp_service.dart` | Node.js process manager for WhatsApp |
 | `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |
 | `lib/services/sync_provider.dart` | SyncStateNotifier (StateNotifier), debounced auto-sync, full sync logic |

@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
+import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
+import '../components/user_avatar.dart';
 
 class TeachersPage extends ConsumerStatefulWidget {
   const TeachersPage({super.key});
@@ -103,6 +105,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           created.passwordGenerated,
         );
       }
+      await AvatarStore.set(created.username, result['avatar']);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -261,6 +264,9 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       if (newLevel != originalLevel && newLevel != null) {
         await updateStudentsLevelByTeacher(t.id, newLevel);
       }
+      if (t.username != null) {
+        await AvatarStore.set(t.username!, result['avatar']);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -286,6 +292,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final passwordCtrl = TextEditingController();
     String? selectedLevel = initial?.level;
     String? selectedModality = initial?.modality;
+    String? selectedAvatar = AvatarStore.of(initial?.username);
     final formKey = GlobalKey<FormState>();
     final levels = _levels;
     final modalities = _modalities;
@@ -326,6 +333,35 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Row(
+                    children: [
+                      if (selectedAvatar == null)
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
+                          child: Icon(Icons.person_outline,
+                              size: 26, color: Theme.of(ctx).colorScheme.primary),
+                        )
+                      else
+                        ClipOval(
+                          child: Image.asset(selectedAvatar!, width: 52, height: 52, fit: BoxFit.cover),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showAvatarPicker(ctx, current: selectedAvatar);
+                            if (picked == null) return;
+                            setDialogState(() => selectedAvatar = picked.isEmpty ? null : picked);
+                          },
+                          icon: const Icon(Icons.face_retouching_natural, size: 18),
+                          label: Text(selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
+                              style: const TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                   TextFormField(
                     controller: nameCtrl,
                     autofocus: true,
@@ -493,6 +529,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     'address': addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                     'level': selectedLevel,
                     'modality': selectedModality,
+                    'avatar': selectedAvatar,
                     if (!isEdit) 'cursoName': cursoNameCtrl.text.trim(),
                     if (!isEdit) 'cursoStart': cursoStartCtrl.text.trim(),
                     if (!isEdit) 'cursoEnd': cursoEndCtrl.text.trim(),
@@ -725,14 +762,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: theme.colorScheme.primaryContainer,
-                      child: Text(
-                        t.name.isNotEmpty ? t.name[0].toUpperCase() : '?',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.primary),
-                      ),
-                    ),
+                    UserAvatar(username: t.username ?? t.name, size: 36),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
