@@ -54,6 +54,7 @@ class WhatsappService {
   WhatsappStatus _lastStatus = const WhatsappStatus();
   final _statusController = StreamController<WhatsappStatus>.broadcast();
   String? _enginePath;
+  String? _hostPath;
 
   Stream<WhatsappStatus> get statusStream => _statusController.stream;
   WhatsappStatus get lastStatus => _lastStatus;
@@ -61,10 +62,18 @@ class WhatsappService {
   bool get isRunning => _process != null;
 
   Future<void> init() async {
-    if (_enginePath != null) return;
-    // Search order: 0) kit canónico de Compass (COMPASS_WHATSAPP_ENGINE),
-    // 1) cwd/whatsapp_engine (dev), 2) executable dir, 3) app docs
+    if (_enginePath != null || _hostPath != null) return;
+    // Search order: 0) sidecar whatsapp-host.exe (mismo supervisor que los
+    // proyectos Go), 1) kit canónico de Compass (COMPASS_WHATSAPP_ENGINE),
+    // 2) cwd/whatsapp_engine (dev), 3) executable dir, 4) app docs.
     final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
+    final canonical = _canonicalEngine();
+
+    // El sidecar resuelve Node y el bundle por su cuenta: si está, no hace
+    // falta ninguna ruta más.
+    _hostPath = await _resolveHost(exeDir, canonical);
+    if (_hostPath != null) return;
+
     final candidates = [
       '${Directory.current.path}/whatsapp_engine',
       '$exeDir/whatsapp_engine',
@@ -75,7 +84,6 @@ class WhatsappService {
     // falta una copia del motor dentro del proyecto. En un release la variable
     // no existe en la máquina del usuario y se usa la copia que viaja junto al
     // ejecutable.
-    final canonical = _canonicalEngine();
     if (canonical != null) {
       candidates.insertAll(0, [
         '$canonical/single',
@@ -94,6 +102,22 @@ class WhatsappService {
     final dir = await getApplicationDocumentsDirectory();
     _enginePath = '${dir.path}/whatsapp_engine'.replaceAll('\\', '/');
     await Directory('$_enginePath').create(recursive: true);
+  }
+
+  /// Localiza `whatsapp-host.exe`. Primero el kit canónico (dev, sin copia en
+  /// el proyecto) y después las copias que viajan con el build.
+  Future<String?> _resolveHost(String exeDir, String? canonical) async {
+    final candidates = <String>[
+      if (canonical != null) '$canonical/host/whatsapp-host.exe',
+      '${Directory.current.path}/whatsapp_engine/whatsapp-host.exe',
+      '$exeDir/whatsapp_engine/whatsapp-host.exe',
+      '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine/whatsapp-host.exe',
+    ];
+    for (final p in candidates) {
+      final normal = p.replaceAll('\\', '/');
+      if (await File(normal).exists()) return normal;
+    }
+    return null;
   }
 
   /// Kit canónico de Compass (`Kit Whatsapp` de la instalación). Devuelve null
@@ -158,6 +182,25 @@ class WhatsappService {
       WhatsappStatus(status: 'connecting', message: 'Iniciando motor...'),
     );
 
+    final dir = await getApplicationDocumentsDirectory();
+    final authDir = '${dir.path}/whatsapp_auth';
+    await Directory(authDir).create(recursive: true);
+
+    // Sidecar: mismo supervisor que los proyectos Go. Resuelve Node y el
+    // bundle, y reenvía el protocolo sin cambios.
+    if (_hostPath != null) {
+      await _spawn(
+        _hostPath!,
+        [
+          '--app', 'ELA Group',
+          '--data-dir', dir.path,
+          '--auth-dir', authDir,
+        ],
+        dir.path,
+      );
+      return;
+    }
+
     String engineJs;
     try {
       engineJs = await _resolveEngineJs();
@@ -184,19 +227,30 @@ class WhatsappService {
       return;
     }
 
-    final dir = await getApplicationDocumentsDirectory();
-    final authDir = '${dir.path}/whatsapp_auth';
-    await Directory(authDir).create(recursive: true);
+    await _spawn(
+      nodeBin,
+      [engineJs],
+      dir.path,
+      environment: {
+        'WHATSAPP_AUTH_DIR': authDir,
+        if (Platform.isWindows) 'NODE_OPTIONS': '--no-deprecation',
+      },
+    );
+  }
 
+  /// Lanza el motor (host o node) y conecta sus streams.
+  Future<void> _spawn(
+    String exe,
+    List<String> args,
+    String workDir, {
+    Map<String, String>? environment,
+  }) async {
     try {
       _process = await Process.start(
-        nodeBin,
-        [engineJs],
-        environment: {
-          'WHATSAPP_AUTH_DIR': authDir,
-          if (Platform.isWindows) 'NODE_OPTIONS': '--no-deprecation',
-        },
-        workingDirectory: dir.path,
+        exe,
+        args,
+        environment: environment,
+        workingDirectory: workDir,
       );
     } catch (e) {
       _setStatus(

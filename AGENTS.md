@@ -131,15 +131,18 @@ generada: Compass la crea antes de compilar o ejecutar. Lo que sí hace falta es
 | regla `install()` en `windows/CMakeLists.txt` | que el motor viaje con el release | **Sí** (Compass la añade sola si falta) |
 | resolución de rutas en `whatsapp_service.dart` | encontrarlo en runtime | **Sí** |
 
-**Rutas buscadas en runtime** (`lib/services/whatsapp_service.dart:63-108`):
-0. `{COMPASS_WHATSAPP_ENGINE}/single` (dev: kit canónico instalado, sin copia
+**Rutas buscadas en runtime** (`lib/services/whatsapp_service.dart:63-125`):
+0. `whatsapp-host.exe` (sidecar): `{COMPASS_WHATSAPP_ENGINE}/host/`,
+   `{cwd}/whatsapp_engine/`, `{exe}/../whatsapp_engine/`, `{app_data_dir}`.
+   Si existe, el host resuelve Node y el bundle y **no se busca nada más**.
+1. `{COMPASS_WHATSAPP_ENGINE}/single` (dev: kit canónico instalado, sin copia
    en el proyecto) — después `{COMPASS_WHATSAPP_ENGINE}` si tiene `node_modules`
-1. `{cwd}/whatsapp_engine` (dev)
-2. `{exe}/../whatsapp_engine` (release: lo instala CMake junto al ejecutable)
-3. `{app_data_dir}/whatsapp_engine` (fallback: se crea vacía → el motor no arranca)
+2. `{cwd}/whatsapp_engine` (dev)
+3. `{exe}/../whatsapp_engine` (release: lo instala CMake junto al ejecutable)
+4. `{app_data_dir}/whatsapp_engine` (fallback: se crea vacía → el motor no arranca)
 
-`_findNode()` (`whatsapp_service.dart:434`) prefiere el `node.exe` que viaja
-dentro de `whatsapp_engine/` y solo cae al Node del sistema si no está.
+Sin sidecar, `_findNode()` (`whatsapp_service.dart:452`) prefiere el `node.exe`
+que viaja dentro de `whatsapp_engine/` y solo cae al Node del sistema si no está.
 
 **Sesión:** `{app_data_dir}/whatsapp_auth`.
 
@@ -154,7 +157,7 @@ empaqueta en el release:
 |---|---|---|
 | Formato del bundle | `whatsapp-engine-bundle/` (assets, varios archivos) | `index.js` único (`--single`) |
 | Destino del staging | `bin/resources/` (salida de build, se borra al terminar) | `whatsapp_engine/` (raíz del proyecto; solo en release) |
-| Resolución runtime | Go: env `COMPASS_WHATSAPP_ENGINE` → `resources/` relativo a cwd/exe | Dart: env `COMPASS_WHATSAPP_ENGINE/single` → cwd → `exe/../whatsapp_engine` → app docs |
+| Resolución runtime | Go: env `COMPASS_WHATSAPP_ENGINE` → `resources/` relativo a cwd/exe | Dart: `whatsapp-host.exe` (mismo supervisor Go); si falta, env `COMPASS_WHATSAPP_ENGINE/single` → cwd → exe → app docs |
 | Empaquetado | NSIS de Wails embebe `node.exe` + bundle en `%LOCALAPPDATA%\Programs\GymPro\resources` | `windows/CMakeLists.txt` instala `whatsapp_engine/` junto al exe |
 | Portable de un solo exe | Stub Go que extrae el payload a `%LOCALAPPDATA%\<App>\<hash>` | Stub Go similar: extrae la carpeta Release completa (tar.gz) a `%LOCALAPPDATA%\<App>\<hash>` |
 | Instalador | NSIS de Wails | NSIS de carpeta (`File /r` de todo el Release) |
