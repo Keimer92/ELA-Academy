@@ -45,12 +45,14 @@ class ReceiptTemplate extends StatelessWidget {
   final PaymentWithStudent payment;
   final String schoolName;
   final String receivedBy;
+  final double? fineAmount;
 
   const ReceiptTemplate({
     super.key,
     required this.payment,
     this.schoolName = 'ELA Academy',
-    this.receivedBy = 'Alder Sandoval',
+    this.receivedBy = '',
+    this.fineAmount,
   });
 
   double get _total => payment.amount - payment.discount + payment.fine;
@@ -77,6 +79,7 @@ class ReceiptTemplate extends StatelessWidget {
       concept: _concept,
       receivedBy: receivedBy,
       deliveredBy: payment.studentName,
+      fineAmount: fineAmount,
     );
   }
 
@@ -84,15 +87,35 @@ class ReceiptTemplate extends StatelessWidget {
 
   static const int _lineWidth = 42;
 
+  static List<String> _wrap(String text, int width) {
+    final words = text.split(' ');
+    final out = <String>[];
+    var cur = '';
+    for (final w in words) {
+      if (cur.isEmpty) {
+        cur = w;
+      } else if (cur.length + 1 + w.length <= width) {
+        cur = '$cur $w';
+      } else {
+        out.add(cur);
+        cur = w;
+      }
+    }
+    if (cur.isNotEmpty) out.add(cur);
+    return out;
+  }
+
   static Future<bool> printReceipt({
     required PaymentWithStudent payment,
     String schoolName = 'ELA Academy',
-    String receivedBy = 'Alder Sandoval',
+    String receivedBy = '',
+    double? fineAmount,
   }) async {
     final receipt = _buildTextReceipt(
       payment: payment,
       schoolName: schoolName,
       receivedBy: receivedBy,
+      fineAmount: fineAmount,
     );
     return await _printText(receipt);
   }
@@ -100,7 +123,8 @@ class ReceiptTemplate extends StatelessWidget {
   static String _buildTextReceipt({
     required PaymentWithStudent payment,
     String schoolName = 'ELA Academy',
-    String receivedBy = 'Alder Sandoval',
+    String receivedBy = '',
+    double? fineAmount,
   }) {
     final buf = StringBuffer();
     final line = ''.padLeft(_lineWidth, '-');
@@ -172,6 +196,14 @@ class ReceiptTemplate extends StatelessWidget {
     // ── Footer ──
     addLine('Recibi Conforme:', receivedBy);
     buf.writeln('');
+    if (fineAmount != null && fineAmount > 0) {
+      final fineTxt =
+          'Aviso: multa de C\$${fineAmount.toStringAsFixed(2)} por cada Sabado de retraso.';
+      for (final chunk in _wrap(fineTxt, _lineWidth)) {
+        buf.writeln(chunk);
+      }
+      buf.writeln('');
+    }
     buf.writeln(center('!Gracias por su pago!'));
     buf.writeln('');
 
@@ -275,12 +307,14 @@ class ReceiptTemplateMulti extends StatelessWidget {
   final List<PaymentWithStudent> payments;
   final String schoolName;
   final String receivedBy;
+  final double? fineAmount;
 
   const ReceiptTemplateMulti({
     super.key,
     required this.payments,
     this.schoolName = 'ELA Academy',
-    this.receivedBy = 'Alder Sandoval',
+    this.receivedBy = '',
+    this.fineAmount,
   });
 
   double get totalNet => payments.fold(0.0, (s, p) => s + p.amount - p.discount + p.fine);
@@ -314,6 +348,7 @@ class ReceiptTemplateMulti extends StatelessWidget {
       concept: _concept,
       receivedBy: receivedBy,
       deliveredBy: first.studentName,
+      fineAmount: fineAmount,
     );
   }
 }
@@ -333,6 +368,7 @@ class _ReceiptCard extends StatelessWidget {
   final String concept;
   final String receivedBy;
   final String deliveredBy;
+  final double? fineAmount;
 
   const _ReceiptCard({
     required this.schoolName,
@@ -345,6 +381,7 @@ class _ReceiptCard extends StatelessWidget {
     required this.concept,
     required this.receivedBy,
     required this.deliveredBy,
+    this.fineAmount,
   });
 
   @override
@@ -603,13 +640,17 @@ class _ReceiptCard extends StatelessWidget {
   }
 
   Widget _buildNotice() {
-    return const Text(
+    final fine = fineAmount;
+    final fineText = (fine != null && fine > 0)
+        ? 'una multa de C\$${_moneyShort(fine)} córdobas'
+        : 'una multa';
+    return Text(
       '“AVISO: Estimado Padre de familia, el primer Sábado de cada mes deberá '
       'cancelar la mensualidad de su hijo/a, se les extenderá un plazo de 2 '
       'Sábados más para que realicen su cancelación, si no cumple, se le '
-      'aplicará una multa de C\$50 córdobas por cada Sábado de retraso.”',
+      'aplicará $fineText por cada Sábado de retraso.”',
       textAlign: TextAlign.justify,
-      style: TextStyle(
+      style: const TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w700,
         color: _noticeRed,
@@ -633,7 +674,8 @@ class ReceiptRenderer {
   static Future<Uint8List> renderToPng({
     required List<PaymentWithStudent> payments,
     String schoolName = 'ELA Academy',
-    String receivedBy = 'Alder Sandoval',
+    String receivedBy = '',
+    double? fineAmount,
   }) async {
     if (_overlay == null) throw Exception('ReceiptRenderer no inicializado');
     final key = GlobalKey();
@@ -658,6 +700,7 @@ class ReceiptRenderer {
               payments: payments,
               schoolName: schoolName,
               receivedBy: receivedBy,
+              fineAmount: fineAmount,
             ),
           ),
         ),

@@ -663,8 +663,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   Future<void> _showReceiptDialog(PaymentWithStudent p) async {
     final schoolName = await getSetting('school_name');
     final receivedByVal = await getSetting('received_by');
+    final fineVal = await getSetting('fine_per_week');
     final name = schoolName ?? 'ELA Academy';
-    final receivedBy = receivedByVal ?? 'Alder Sandoval';
+    final receivedBy = receivedByVal ?? '';
+    final fineAmount = double.tryParse((fineVal ?? '').trim()) ?? 0;
     bool sending = false;
 
     if (!mounted) return;
@@ -688,6 +690,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         payment: p,
                         schoolName: name,
                         receivedBy: receivedBy,
+                        fineAmount: fineAmount,
                       ),
                     ),
                     Container(
@@ -711,6 +714,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                 payment: p,
                                 schoolName: name,
                                 receivedBy: receivedBy,
+                                fineAmount: fineAmount,
                               );
                               setDialogState(() => sending = false);
                               if (ctx.mounted) {

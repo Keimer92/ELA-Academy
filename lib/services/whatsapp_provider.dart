@@ -257,7 +257,9 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
       final groups = await getPendingWhatsappPaymentsGrouped();
       if (groups.isEmpty) return;
       final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
-      final receivedBy = (await getSetting('received_by')) ?? 'Alder Sandoval';
+      final receivedBy = (await getSetting('received_by')) ?? '';
+      final fineAmount =
+          double.tryParse(((await getSetting('fine_per_week')) ?? '').trim()) ?? 0;
 
       for (final group in groups) {
         final first = group.first;
@@ -273,6 +275,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
               payments: group,
               schoolName: schoolName,
               receivedBy: receivedBy,
+              fineAmount: fineAmount,
             );
             final tempDir = Directory.systemTemp;
             final tempFile = File(

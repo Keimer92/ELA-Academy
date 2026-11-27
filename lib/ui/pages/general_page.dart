@@ -544,7 +544,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                   child: TextField(
                     controller: _receivedCtrl,
                     decoration: const InputDecoration(
-                      hintText: 'Alder Sandoval',
+                      hintText: 'Nombre de quien recibe los pagos',
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
@@ -613,9 +613,8 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final schoolName = _schoolNameCtrl.text.trim().isEmpty
         ? 'ELA Academy'
         : _schoolNameCtrl.text.trim();
-    final receivedBy = _receivedCtrl.text.trim().isEmpty
-        ? 'Alder Sandoval'
-        : _receivedCtrl.text.trim();
+    final receivedBy = _receivedCtrl.text.trim();
+    final fineAmount = double.tryParse(_fineCtrl.text.trim()) ?? 0;
     final now = DateTime.now();
     final payment = PaymentWithStudent(
       id: 1,
@@ -641,6 +640,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               payment: payment,
               schoolName: schoolName,
               receivedBy: receivedBy,
+              fineAmount: fineAmount,
             ),
           ),
         ),
