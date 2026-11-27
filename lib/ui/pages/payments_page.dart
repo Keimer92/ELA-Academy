@@ -1165,9 +1165,21 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
 
     final badges = [
-      _badge(theme, '💳 ${_money(paymentsTotal)}', 'Total pagos', Colors.green),
-      _badge(theme, '⚠️ ${_money(finesTotal)}', 'Total multas', Colors.orange),
-      _badge(theme, '📊 ${_money(paymentsTotal + finesTotal)}', 'Total general', Colors.blue),
+      _statBadge(theme,
+          icon: Icons.payments_outlined,
+          label: 'Total pagos',
+          value: _money(paymentsTotal),
+          color: Colors.green),
+      _statBadge(theme,
+          icon: Icons.warning_amber_rounded,
+          label: 'Total multas',
+          value: _money(finesTotal),
+          color: Colors.orange),
+      _statBadge(theme,
+          icon: Icons.calculate_outlined,
+          label: 'Total general',
+          value: _money(paymentsTotal + finesTotal),
+          color: Colors.blue),
     ];
 
     return Padding(
@@ -1223,17 +1235,51 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
-  Widget _badge(ThemeData theme, String text, String tooltip, MaterialColor color) {
+  Widget _statBadge(
+    ThemeData theme, {
+    required IconData icon,
+    required String label,
+    required String value,
+    required MaterialColor color,
+  }) {
     return Tooltip(
-      message: tooltip,
+      message: label,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
         decoration: BoxDecoration(
           color: color.shade50,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: color.shade200),
         ),
-        child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color.shade700)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: color.shade100,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, size: 15, color: color.shade700),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface.withAlpha(150))),
+                Text(value,
+                    style: TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w800, color: color.shade700)),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1716,11 +1762,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             builder: (_, constraints) {
               final w = constraints.maxWidth;
               final cards = <Widget>[
-                _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments, Colors.green),
-                _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber, Colors.orange),
-                _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.account_balance_wallet, Colors.indigo),
-                _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart, Colors.red),
-                _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up, totals.net >= 0 ? Colors.green : Colors.red),
+                _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments_outlined, Colors.green),
+                _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, Colors.orange),
+                _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.calculate_outlined, Colors.indigo),
+                _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart_outlined, Colors.red),
+                _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up_rounded, totals.net >= 0 ? Colors.green : Colors.red),
               ];
               if (w < _phoneBreak) {
                 final cardW = (w - 12) / 2;

@@ -117,7 +117,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
 
   String _teacherName(int? id) {
     if (id == null) return '—';
-    return _teachers.firstWhere((t) => t.id == id, orElse: () => _teachers.isNotEmpty ? _teachers.first : _teachers.first).name;
+    for (final t in _teachers) {
+      if (t.id == id) return t.name;
+    }
+    return '—';
   }
 
   String _cursoName(int? id) {
