@@ -7,6 +7,7 @@ import '../../database/database.dart';
 import '../../services/whatsapp_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
+import '../components/search_overlay_button.dart';
 
 extension _FirstOrNull<T> on List<T> {
   T? firstWhereOrNull(bool Function(T) test) {
@@ -1196,9 +1197,23 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (isPhone) ...[
-            _searchField(theme),
-            const SizedBox(height: 8),
-            Center(child: tabs),
+            Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: tabs,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SearchOverlayButton(
+                  hintText: 'Buscar estudiante...',
+                  initialQuery: _query,
+                  onChanged: _onSearchChanged,
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Row(
               children: [

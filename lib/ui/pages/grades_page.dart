@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/certificate_service.dart';
+import '../components/search_overlay_button.dart';
 
 class GradesPage extends ConsumerStatefulWidget {
   const GradesPage({super.key});
@@ -27,9 +28,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   bool _loading = true;
 
   final _searchCtrl = TextEditingController();
-  final _searchFocus = FocusNode();
   Timer? _searchDebounce;
-  bool _searchExpanded = false;
   String _query = '';
   int? _filterTeacher;
   bool _filterTeacherLocked = false;
@@ -237,7 +236,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
-    _searchFocus.dispose();
     _tableScroll.dispose();
     _disposeCellCtrls();
     dataChangeCallbacks.remove(_onDataChange);
@@ -760,19 +758,14 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                                 icon: const Icon(Icons.workspace_premium_outlined, size: 16),
                                 label: const Text('Certificados', style: TextStyle(fontSize: 13)),
                               ),
-                            InkWell(
-                              onTap: () {
-                                setState(() => _searchExpanded = true);
-                                _searchFocus.requestFocus();
+                            SearchOverlayButton(
+                              hintText: 'Buscar estudiante...',
+                              initialQuery: _query,
+                              onChanged: (v) {
+                                _searchCtrl.text = v;
+                                _searchCtrl.selection =
+                                    TextSelection.collapsed(offset: v.length);
                               },
-                              child: Container(
-                                width: 40, height: 40,
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: theme.dividerColor),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(Icons.search, size: 20),
-                              ),
                             ),
                           ],
                         ),
@@ -853,52 +846,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           ),
         ],
       ),
-              if (isCompact && _searchExpanded)
-                Positioned(
-                  top: 0, left: 0, right: 0,
-                  child: Material(
-                    elevation: 4,
-                    child: SafeArea(
-                      bottom: false,
-                      child: SizedBox(
-                        height: 52,
-                        child: Row(
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.arrow_back),
-                              onPressed: () {
-                                setState(() => _searchExpanded = false);
-                                _searchCtrl.clear();
-                                _query = '';
-                              },
-                            ),
-                            Expanded(
-                              child: TextField(
-                                controller: _searchCtrl,
-                                focusNode: _searchFocus,
-                                autofocus: true,
-                                decoration: const InputDecoration(
-                                  hintText: 'Buscar estudiante...',
-                                  border: InputBorder.none,
-                                  isDense: true,
-                                ),
-                                style: const TextStyle(fontSize: 15),
-                              ),
-                            ),
-                            if (_query.isNotEmpty)
-                              IconButton(
-                                icon: const Icon(Icons.close),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() => _query = '');
-                                },
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         );

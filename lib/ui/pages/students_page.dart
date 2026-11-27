@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../components/search_overlay_button.dart';
 
 class _NameCapitalizer extends TextInputFormatter {
   @override
@@ -1404,32 +1405,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       children: [
                         Center(child: _statusToggle(theme)),
                         const SizedBox(height: 8),
-                        TextField(
-                          controller: _searchCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'Buscar estudiante...',
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            suffixIcon: _query.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 18),
-                                    onPressed: () {
-                                      _searchCtrl.clear();
-                                      setState(() => _query = '');
-                                    },
-                                  )
-                                : null,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                            isDense: true,
-                          ),
-                          onChanged: _onSearchChanged,
-                        ),
-                        const SizedBox(height: 8),
                         Wrap(
                           spacing: 6,
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            SearchOverlayButton(
+                              hintText: 'Buscar estudiante...',
+                              initialQuery: _query,
+                              onChanged: _onSearchChanged,
+                            ),
                             OutlinedButton.icon(
                               onPressed: _downloadTemplate,
                               icon: const Icon(Icons.description_outlined, size: 16),

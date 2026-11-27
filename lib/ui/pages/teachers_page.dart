@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/database.dart';
 import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
+import '../components/search_overlay_button.dart';
 import '../components/user_avatar.dart';
 
 class TeachersPage extends ConsumerStatefulWidget {
@@ -627,34 +628,20 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
               Padding(
                 padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 24, hp, 0),
                 child: isMobile
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    ? Row(
                         children: [
-                          TextField(
-                            controller: _searchCtrl,
-                            decoration: InputDecoration(
-                              hintText: 'Buscar profesor...',
-                              prefixIcon: const Icon(Icons.search, size: 20),
-                              suffixIcon: _query.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
-                                      onPressed: () {
-                                        _searchCtrl.clear();
-                                        setState(() => _query = '');
-                                      },
-                                    )
-                                  : null,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                              isDense: true,
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: _create,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Nuevo Profesor'),
                             ),
-                            onChanged: (v) => setState(() => _query = v),
                           ),
-                          const SizedBox(height: 8),
-                          FilledButton.icon(
-                            onPressed: _create,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Nuevo Profesor'),
+                          const SizedBox(width: 8),
+                          SearchOverlayButton(
+                            hintText: 'Buscar profesor...',
+                            initialQuery: _query,
+                            onChanged: (v) => setState(() => _query = v),
                           ),
                         ],
                       )

@@ -26,6 +26,7 @@
 - Spanish UI labels
 - CRUD pages: ConsumerStatefulWidget, DataTable inside Card (full width, no horizontal scroll), AlertDialog forms
 - **Android: páginas edge-to-edge.** En móvil (`width < 600`) la página ocupa toda la pantalla: sin `Card` contenedor, sin padding lateral (máx. 12 px solo en barras de filtros/toolbar) y sin márgenes. Las filas van planas sobre el fondo del `Scaffold` con `Border(bottom: BorderSide(color: dividerColor))`, como `grades_page.dart` (`_buildMobileGradeList`). El `Card` con esquinas redondeadas y el padding de 24 px son solo para escritorio. Aplica a todas las páginas y a todas sus vistas (p. ej. en Pagos: lista, detalle, Ganancias y Pendientes)
+- **Buscador en móvil: `SearchOverlayButton`** (`lib/ui/components/search_overlay_button.dart`). No se usa un `TextField` inline en móvil: es una lupa de 40×40 que se coloca dentro de una fila/Wrap que ya existe y al pulsarla abre una barra superpuesta (OverlayEntry) con el campo enfocado. El `TextField` ancho se mantiene solo en escritorio
 - Auth: `authStateProvider` (StateProvider<AuthUser?>) via Riverpod
 - Router: `appRouterProvider` (Provider<GoRouter>) with `_RouterNotifier` + `refreshListenable`
 - DB: synchronous-style `getDb()` (returns a wrapper around sqlite3.Database), no async ORM
