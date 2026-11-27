@@ -682,11 +682,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    ReceiptTemplate(
-                      payment: p,
-                      logoBase64: logoStr,
-                      schoolName: name,
-                      receivedBy: receivedBy,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topCenter,
+                      child: ReceiptTemplate(
+                        payment: p,
+                        logoBase64: logoStr,
+                        schoolName: name,
+                        receivedBy: receivedBy,
+                      ),
                     ),
                     Container(
                       width: double.infinity,

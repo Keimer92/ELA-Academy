@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Recibo — English Learning Academy</title>
+<!--
+  Plantilla de recibo ELA (formato propio, basado en assets/receipt/Receipt.png).
+
+  Placeholders (reemplazar antes de imprimir):
+    {{logo}}           data URI o ruta de la imagen del logo (cuadrado)
+    {{school_name}}    English Learning Academy
+    {{city}}           Malpaisillo
+    {{day}}            día de pago, 2 dígitos            (ej. 07)
+    {{month}}          mes de pago, 2 dígitos            (ej. 03)
+    {{year}}           año de pago                       (ej. 2026)
+    {{student}}        nombre del estudiante
+    {{amount}}         monto numérico sin símbolo        (ej. 460 o 460.50)
+    {{concept}}        concepto                          (ej. Mensualidad Marzo 2026)
+    {{received_by}}    quien recibe el pago
+    {{delivered_by}}   quien entrega el pago
+
+  Impresión: pensado para media carta horizontal (letter landscape).
+-->
+<style>
+  :root {
+    --navy: #1b2f7a;
+    --red: #e60000;
+    --ink: #111111;
+    --navy-soft: #e9edf7;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #eef0f4;
+    font-family: "Times New Roman", Times, serif;
+    color: var(--ink);
+  }
+
+  .page {
+    display: flex;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .receipt {
+    width: 1000px;
+    min-height: 750px;
+    background: #fff;
+    border: 6px solid #000;
+    border-radius: 30px;
+    padding: 28px 40px 30px;
+  }
+
+  /* ── Cabecera ─────────────────────────────────── */
+  .head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .brand { width: 300px; }
+
+  .brand h1 {
+    margin: 0;
+    font-family: "Arial Black", "Arial Bold", Arial, sans-serif;
+    font-style: italic;
+    font-weight: 900;
+    font-size: 72px;
+    line-height: 0.95;
+    letter-spacing: -3px;
+    color: var(--navy);
+  }
+
+  .datebox {
+    margin-top: 8px;
+    display: flex;
+    border: 1.5px solid var(--navy);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .datebox .cell { flex: 1; border-right: 1px solid var(--navy); }
+  .datebox .cell:last-child { border-right: 0; }
+
+  .datebox .cell span {
+    display: block;
+    text-align: center;
+    font-family: "Arial Black", Arial, sans-serif;
+    font-style: italic;
+    font-size: 16px;
+    letter-spacing: 0.6px;
+    color: var(--navy);
+    background: var(--navy-soft);
+    border-bottom: 1px solid var(--navy);
+    padding: 3px 0;
+  }
+
+  .datebox .cell b {
+    display: block;
+    height: 46px;
+    line-height: 46px;
+    text-align: center;
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--ink);
+  }
+
+  .school {
+    flex: 1;
+    text-align: center;
+    padding-top: 8px;
+  }
+
+  .school .name {
+    font-family: Papyrus, "Segoe Script", "Bradley Hand", Georgia, serif;
+    font-size: 44px;
+    line-height: 1.05;
+  }
+
+  .school .city {
+    font-family: Papyrus, "Segoe Script", "Bradley Hand", Georgia, serif;
+    font-size: 34px;
+    margin-top: 6px;
+  }
+
+  .logo {
+    width: 150px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .logo img {
+    width: 124px;
+    height: 124px;
+    object-fit: contain;
+  }
+
+  /* ── Cuerpo ───────────────────────────────────── */
+  .body { margin-top: 18px; }
+
+  .row {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .row .label {
+    font-style: italic;
+    font-size: 36px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .row .fill {
+    flex: 1;
+    min-height: 40px;
+    border-bottom: 2.5px solid var(--ink);
+    padding: 0 8px 4px;
+    font-size: 24px;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .row .fill.amount {
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  /* ── Firmas ───────────────────────────────────── */
+  .sigs {
+    display: flex;
+    gap: 110px;
+    margin: 46px 40px 0;
+  }
+
+  .sig { flex: 1; text-align: center; }
+
+  .sig .line { border-top: 2.5px solid var(--ink); }
+
+  .sig .who {
+    font-style: italic;
+    font-size: 12px;
+    color: #666;
+    padding-top: 6px;
+    min-height: 18px;
+  }
+
+  .sig .role {
+    font-family: "Arial Black", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 28px;
+    color: var(--navy);
+    padding-top: 2px;
+  }
+
+  /* ── Aviso ────────────────────────────────────── */
+  .notice {
+    margin-top: 22px;
+    color: var(--red);
+    font-weight: 700;
+    font-size: 25px;
+    line-height: 1.38;
+    text-align: justify;
+  }
+
+  @media print {
+    @page { size: letter landscape; margin: 8mm; }
+    html, body { background: #fff; }
+    .page { padding: 0; }
+    .receipt { width: 100%; min-height: auto; }
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="receipt">
+
+      <div class="head">
+        <div class="brand">
+          <h1>RECIBO</h1>
+          <div class="datebox">
+            <div class="cell"><span>DÍA</span><b>{{day}}</b></div>
+            <div class="cell"><span>MES</span><b>{{month}}</b></div>
+            <div class="cell"><span>AÑO</span><b>{{year}}</b></div>
+          </div>
+        </div>
+
+        <div class="school">
+          <div class="name">{{school_name}}</div>
+          <div class="city">{{city}}</div>
+        </div>
+
+        <div class="logo">
+          <img src="{{logo}}" alt="ELA" />
+        </div>
+      </div>
+
+      <div class="body">
+        <div class="row">
+          <span class="label">Recibí de:</span>
+          <span class="fill">{{student}}</span>
+        </div>
+
+        <div class="row">
+          <span class="label">La suma de:</span>
+          <span class="fill amount">C$ {{amount}} córdobas.</span>
+        </div>
+
+        <div class="row">
+          <span class="label">Por concepto de:</span>
+          <span class="fill">{{concept}}</span>
+        </div>
+      </div>
+
+      <div class="sigs">
+        <div class="sig">
+          <div class="line"></div>
+          <div class="who">{{received_by}}</div>
+          <div class="role">Recibí conforme</div>
+        </div>
+        <div class="sig">
+          <div class="line"></div>
+          <div class="who">{{delivered_by}}</div>
+          <div class="role">Entregué conforme</div>
+        </div>
+      </div>
+
+      <div class="notice">
+        “AVISO: Estimado Padre de familia, el primer Sábado de cada mes deberá
+        cancelar la mensualidad de su hijo/a, se les extenderá un plazo de 2
+        Sábados más para que realicen su cancelación, si no cumple, se le
+        aplicará una multa de C$50 córdobas por cada Sábado de retraso.”
+      </div>
+
+    </div>
+  </div>
+</body>
+</html>
