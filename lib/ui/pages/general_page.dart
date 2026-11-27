@@ -675,7 +675,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             desc: _selectedPrinter ?? 'Usar predeterminada del sistema',
             child: _Column(
               children: [
-                DropdownButtonFormField<String>(
+                SizedBox(
+                  width: 260,
+                  child: DropdownButtonFormField<String>(
                     initialValue: _selectedPrinter,
                     isExpanded: true,
                     decoration: InputDecoration(
@@ -699,6 +701,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     ],
                     onChanged: _loadingPrinters ? null : _handlePrinterChange,
                   ),
+                ),
                 if (_printerSaved) ...[
                   const SizedBox(height: 4),
                   const _CheckIcon(),
