@@ -333,18 +333,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         final isMobile = constraints.maxWidth < 600;
         final hp = isMobile ? 12.0 : 24.0;
         return Scaffold(
-          appBar: isMobile
-              ? null
-              : AppBar(
-                  title: const Text('Asistencia'),
-                  actions: [
-                    IconButton(
-                      icon: const Icon(Icons.refresh),
-                      tooltip: 'Recargar',
-                      onPressed: _loading ? null : () => _load(),
-                    ),
-                  ],
-                ),
           body: Stack(
             children: [
               SafeArea(
@@ -500,6 +488,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                           style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                           child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                         ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh, size: 20),
+                          tooltip: 'Recargar',
+                          onPressed: _loading ? null : () => _load(),
+                        ),
                       ],
                     ),
                   ),
@@ -539,6 +532,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                     onPressed: dirtyCount > 0 ? _saveAll : null,
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                     child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 20),
+                    tooltip: 'Recargar',
+                    onPressed: _loading ? null : () => _load(),
                   ),
                 ] else ...[
                   _reportYearSelector(theme),

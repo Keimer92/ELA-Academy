@@ -587,7 +587,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         final hp = isMobile ? 12.0 : 24.0;
 
         return Scaffold(
-          appBar: isMobile ? null : AppBar(title: const Text('Profesores')),
           body: Column(
             children: [
               Padding(

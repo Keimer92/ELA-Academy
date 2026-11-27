@@ -565,7 +565,6 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         final hp = isMobile ? 12.0 : 24.0;
 
         return Scaffold(
-          appBar: isMobile ? null : AppBar(title: const Text('Usuarios')),
           body: Column(
             children: [
               Padding(

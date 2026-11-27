@@ -1391,7 +1391,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         final hp = isMobile ? 12.0 : 24.0;
 
         return Scaffold(
-          appBar: isMobile ? null : AppBar(title: const Text('Estudiantes')),
           body: Column(
             children: [
               // Filters bar

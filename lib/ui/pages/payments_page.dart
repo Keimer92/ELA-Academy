@@ -1071,17 +1071,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         : _activeStudents.firstWhereOrNull((s) => s.id == _selectedStudentId);
 
     return Scaffold(
-      appBar: AppBar(
-        title: isPhone
-            ? Row(
-                children: [
-                  const Text('Pagos'),
-                  const SizedBox(width: 8),
-                  Expanded(child: _searchField(theme)),
-                ],
-              )
-            : const Text('Pagos'),
-      ),
       floatingActionButton: isPhone && _viewMode == 'grid' && selected != null
           ? FloatingActionButton.extended(
               onPressed: () => _openPaymentModal(
@@ -1197,11 +1186,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 12, isPhone ? 12 : 24, 0),
+      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, isPhone ? 8 : 20, isPhone ? 12 : 24, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (isPhone) ...[
+            _searchField(theme),
+            const SizedBox(height: 8),
             Center(child: tabs),
             const SizedBox(height: 8),
             Row(

@@ -74,6 +74,17 @@ class _HomePageState extends ConsumerState<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (isMobile)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      _schoolName,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 if (user != null)
                   Padding(
                     padding: EdgeInsets.only(bottom: isMobile ? 4 : 8),
@@ -117,12 +128,6 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           );
 
-    if (isMobile) {
-      return Scaffold(
-        appBar: AppBar(title: Text(_schoolName), centerTitle: true),
-        body: body,
-      );
-    }
     return body;
   }
 

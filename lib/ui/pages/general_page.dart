@@ -389,37 +389,42 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     return DefaultTabController(
       length: isAdmin ? 6 : 5,
       child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Configuración'),
-        bottom: _loading
-            ? null
-            : TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                unselectedLabelStyle: const TextStyle(fontSize: 13),
-                tabs: [
-                  const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
-                  const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
-                  const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
-                  const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
-                  const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
-                  if (isAdmin) const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                children: [
+                  Material(
+                    color: theme.colorScheme.surface,
+                    child: TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      unselectedLabelStyle: const TextStyle(fontSize: 13),
+                      tabs: [
+                        const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
+                        const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
+                        const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
+                        const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
+                        const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
+                        if (isAdmin) const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: theme.dividerColor),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        _buildGeneralTab(theme),
+                        _buildBehaviorTab(theme),
+                        _buildPrinterTab(theme),
+                        _buildWhatsAppTab(theme),
+                        _buildBackupTab(theme),
+                        if (isAdmin) _buildDangerTab(theme),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              children: [
-                _buildGeneralTab(theme),
-                _buildBehaviorTab(theme),
-                _buildPrinterTab(theme),
-                _buildWhatsAppTab(theme),
-                _buildBackupTab(theme),
-                if (isAdmin) _buildDangerTab(theme),
-              ],
-            ),
       ),
     );
   }

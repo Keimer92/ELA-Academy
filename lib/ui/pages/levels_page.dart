@@ -107,7 +107,6 @@ class _LevelsPageState extends ConsumerState<LevelsPage> {
         final hp = isMobile ? 12.0 : 24.0;
 
         return Scaffold(
-          appBar: isMobile ? null : AppBar(title: const Text('Niveles')),
           body: Column(
             children: [
               Padding(
