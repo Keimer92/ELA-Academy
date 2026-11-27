@@ -7,6 +7,7 @@ import '../../database/database.dart';
 import '../../services/whatsapp_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
+import '../components/receipt_viewer.dart';
 import '../components/search_overlay_button.dart';
 
 extension _FirstOrNull<T> on List<T> {
@@ -671,109 +672,58 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     bool sending = false;
 
     if (!mounted) return;
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          return AlertDialog(
-            contentPadding: EdgeInsets.zero,
-            content: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: (MediaQuery.sizeOf(ctx).width - 120).clamp(240.0, 460.0),
-                    height: (MediaQuery.sizeOf(ctx).height * 0.55).clamp(240.0, 560.0),
-                    child: InteractiveViewer(
-                      minScale: 1,
-                      maxScale: 5,
-                      boundaryMargin: const EdgeInsets.all(60),
-                      child: Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.topCenter,
-                          child: ReceiptTemplate(
-                            payment: p,
-                            schoolName: name,
-                            receivedBy: receivedBy,
-                            fineAmount: fineAmount,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).scaffoldBackgroundColor,
-                        border: Border(
-                            top: BorderSide(
-                                color: Theme.of(context).dividerColor)),
-                      ),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          FilledButton(
-                            onPressed: () async {
-                              setDialogState(() => sending = true);
-                              final ok = await ReceiptTemplate.printReceipt(
-                                payment: p,
-                                schoolName: name,
-                                receivedBy: receivedBy,
-                                fineAmount: fineAmount,
-                              );
-                              setDialogState(() => sending = false);
-                              if (ctx.mounted) {
-                                Navigator.of(ctx).pop();
-                              }
-                              if (mounted) {
-                                if (ok) {
-                                  _showSnack('Recibo enviado a la impresora');
-                                } else {
-                                  _showSnack('Error: No se pudo imprimir');
-                                }
-                              }
-                            },
-                            child: Text(
-                                sending
-                                    ? 'Enviando...'
-                                    : '\uD83D\uDDD8\uFE0F Imprimir',
-                                style: const TextStyle(fontSize: 12)),
-                          ),
-                          FilledButton(
-                            onPressed: sending
-                                ? null
-                                : () async {
-                                    setDialogState(() => sending = true);
-                                    await _resendReceipt(p);
-                                    setDialogState(() => sending = false);
-                                  },
-                            style: FilledButton.styleFrom(
-                                backgroundColor: Colors.green.shade700),
-                            child: Text(
-                                sending
-                                    ? 'Enviando...'
-                                    : '\uD83D\uDCF1 Reenviar WhatsApp',
-                                style: const TextStyle(fontSize: 12)),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            child: const Text('Cerrar',
-                                style: TextStyle(fontSize: 12)),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
+    await showReceiptViewer(
+      context,
+      title: 'Recibo · ${p.studentName}',
+      receipt: ReceiptTemplate(
+        payment: p,
+        schoolName: name,
+        receivedBy: receivedBy,
+        fineAmount: fineAmount,
+      ),
+      actions: (ctx, setPageState) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
+        children: [
+          FilledButton(
+            onPressed: () async {
+              setPageState(() => sending = true);
+              final ok = await ReceiptTemplate.printReceipt(
+                payment: p,
+                schoolName: name,
+                receivedBy: receivedBy,
+                fineAmount: fineAmount,
+              );
+              setPageState(() => sending = false);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (mounted) {
+                _showSnack(ok
+                    ? 'Recibo enviado a la impresora'
+                    : 'Error: No se pudo imprimir');
+              }
+            },
+            child: Text(sending ? 'Enviando...' : '\uD83D\uDDD8\uFE0F Imprimir',
+                style: const TextStyle(fontSize: 12)),
+          ),
+          FilledButton(
+            onPressed: sending
+                ? null
+                : () async {
+                    setPageState(() => sending = true);
+                    await _resendReceipt(p);
+                    setPageState(() => sending = false);
+                  },
+            style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
+            child: Text(
+                sending ? 'Enviando...' : '\uD83D\uDCF1 Reenviar WhatsApp',
+                style: const TextStyle(fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
+          ),
+        ],
       ),
     );
   }

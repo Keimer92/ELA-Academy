@@ -347,9 +347,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget _buildSyncIndicator({bool compact = false}) {
     return Consumer(
       builder: (context, ref, _) {
-        final hide = ref.watch(hideSyncIconProvider);
-        if (hide) return const SizedBox.shrink();
         final s = ref.watch(syncStateProvider);
+        final hide = ref.watch(hideSyncIconProvider);
+        if (hide && s.lastError == null) return const SizedBox.shrink();
         final theme = Theme.of(context);
         if (!s.syncing && !s.pending && s.lastError == null) return const SizedBox.shrink();
         return GestureDetector(

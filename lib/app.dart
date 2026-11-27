@@ -26,6 +26,7 @@ class ElaAcademyApp extends ConsumerWidget {
         error: (e, _) => _errorApp('Error de inicio: $e'),
         data: (_) {
           ref.read(hideSyncIconInitProvider);
+          ref.read(syncStateProvider);
           return ref.watch(themeInitProvider).when(
             loading: () => _loadingApp(activeTheme, themeMode, 'Cargando tema...'),
             error: (_, _) => MaterialApp.router(
