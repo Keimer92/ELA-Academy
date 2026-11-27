@@ -32,7 +32,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
 
   final _searchCtrl = TextEditingController();
   Timer? _searchDebounce;
-  String _selectedDate = _today();
+  String _selectedDate = _lastSaturday();
   String _query = '';
   int? _filterTeacher;
   bool _filterTeacherLocked = false;
@@ -52,8 +52,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   List<AttendanceRecord> _reportData = [];
   bool _reportLoading = false;
 
-  static String _today() {
-    final d = DateTime.now();
+  static String _lastSaturday() {
+    final now = DateTime.now();
+    final diff = (now.weekday - DateTime.saturday) % 7;
+    final d = now.subtract(Duration(days: diff));
     return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   }
 
@@ -557,6 +559,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           initialDate: DateTime.parse(_selectedDate),
           firstDate: DateTime(2020),
           lastDate: DateTime(2030),
+          selectableDayPredicate: (d) => d.weekday == DateTime.saturday,
+          helpText: 'Selecciona un sábado',
         );
         if (date != null) {
           setState(() {
@@ -576,7 +580,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           children: [
             const Icon(Icons.calendar_today, size: 16),
             const SizedBox(width: 8),
-            Text(_selectedDate, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            Text('$_selectedDate · Sábado',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
           ],
         ),
       ),
