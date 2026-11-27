@@ -258,7 +258,6 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
       if (groups.isEmpty) return;
       final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
       final receivedBy = (await getSetting('received_by')) ?? 'Alder Sandoval';
-      final logo = await getSetting('logo');
 
       for (final group in groups) {
         final first = group.first;
@@ -272,7 +271,6 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
           try {
             final pngBytes = await ReceiptRenderer.renderToPng(
               payments: group,
-              logoBase64: logo,
               schoolName: schoolName,
               receivedBy: receivedBy,
             );

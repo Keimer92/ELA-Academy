@@ -687,7 +687,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       alignment: Alignment.topCenter,
                       child: ReceiptTemplate(
                         payment: p,
-                        logoBase64: logoStr,
                         schoolName: name,
                         receivedBy: receivedBy,
                       ),
@@ -711,7 +710,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                               setDialogState(() => sending = true);
                               final ok = await ReceiptTemplate.printReceipt(
                                 payment: p,
-                                logoBase64: logoStr,
                                 schoolName: name,
                                 receivedBy: receivedBy,
                               );

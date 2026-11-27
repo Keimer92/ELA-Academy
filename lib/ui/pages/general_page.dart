@@ -470,7 +470,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _buildRow(
             icon: Icons.image_outlined,
             title: 'Logo de la Academia',
-            desc: 'Aparece en el Topbar y en los recibos',
+            desc: 'Aparece en el Topbar',
             child: _Column(
               children: [
                 Row(
@@ -639,7 +639,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             alignment: Alignment.topCenter,
             child: ReceiptTemplate(
               payment: payment,
-              logoBase64: _logoUrl,
               schoolName: schoolName,
               receivedBy: receivedBy,
             ),

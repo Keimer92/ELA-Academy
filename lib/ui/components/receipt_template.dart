@@ -43,14 +43,12 @@ List<String> _schoolParts(String name) {
 
 class ReceiptTemplate extends StatelessWidget {
   final PaymentWithStudent payment;
-  final String? logoBase64;
   final String schoolName;
   final String receivedBy;
 
   const ReceiptTemplate({
     super.key,
     required this.payment,
-    this.logoBase64,
     this.schoolName = 'ELA Academy',
     this.receivedBy = 'Alder Sandoval',
   });
@@ -79,7 +77,6 @@ class ReceiptTemplate extends StatelessWidget {
       concept: _concept,
       receivedBy: receivedBy,
       deliveredBy: payment.studentName,
-      logoBase64: logoBase64,
     );
   }
 
@@ -89,13 +86,11 @@ class ReceiptTemplate extends StatelessWidget {
 
   static Future<bool> printReceipt({
     required PaymentWithStudent payment,
-    String? logoBase64,
     String schoolName = 'ELA Academy',
     String receivedBy = 'Alder Sandoval',
   }) async {
     final receipt = _buildTextReceipt(
       payment: payment,
-      logoBase64: logoBase64,
       schoolName: schoolName,
       receivedBy: receivedBy,
     );
@@ -104,7 +99,6 @@ class ReceiptTemplate extends StatelessWidget {
 
   static String _buildTextReceipt({
     required PaymentWithStudent payment,
-    String? logoBase64,
     String schoolName = 'ELA Academy',
     String receivedBy = 'Alder Sandoval',
   }) {
@@ -279,14 +273,12 @@ class ReceiptTemplate extends StatelessWidget {
 
 class ReceiptTemplateMulti extends StatelessWidget {
   final List<PaymentWithStudent> payments;
-  final String? logoBase64;
   final String schoolName;
   final String receivedBy;
 
   const ReceiptTemplateMulti({
     super.key,
     required this.payments,
-    this.logoBase64,
     this.schoolName = 'ELA Academy',
     this.receivedBy = 'Alder Sandoval',
   });
@@ -322,7 +314,6 @@ class ReceiptTemplateMulti extends StatelessWidget {
       concept: _concept,
       receivedBy: receivedBy,
       deliveredBy: first.studentName,
-      logoBase64: logoBase64,
     );
   }
 }
@@ -342,7 +333,6 @@ class _ReceiptCard extends StatelessWidget {
   final String concept;
   final String receivedBy;
   final String deliveredBy;
-  final String? logoBase64;
 
   const _ReceiptCard({
     required this.schoolName,
@@ -355,7 +345,6 @@ class _ReceiptCard extends StatelessWidget {
     required this.concept,
     required this.receivedBy,
     required this.deliveredBy,
-    this.logoBase64,
   });
 
   @override
@@ -503,24 +492,13 @@ class _ReceiptCard extends StatelessWidget {
   }
 
   Widget _buildLogo() {
-    if (logoBase64 != null && logoBase64!.isNotEmpty) {
-      final raw = logoBase64!.contains('base64,')
-          ? logoBase64!.split('base64,').last
-          : logoBase64!;
-      try {
-        return Image.memory(
-          base64Decode(raw),
-          width: 72,
-          height: 72,
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) =>
-              const Icon(Icons.school, size: 44, color: _navy),
-        );
-      } catch (_) {
-        return const Icon(Icons.school, size: 44, color: _navy);
-      }
-    }
-    return const Icon(Icons.school, size: 46, color: _navy);
+    return Image.asset(
+      'assets/receipt/ela_emblem.png',
+      width: 76,
+      height: 76,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => const Icon(Icons.school, size: 46, color: _navy),
+    );
   }
 
   Widget _buildField(String label, String value) {
@@ -528,7 +506,11 @@ class _ReceiptCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(label,
-            style: const TextStyle(fontSize: 25, fontStyle: FontStyle.italic, height: 1)),
+            style: const TextStyle(
+                fontSize: 25,
+                fontStyle: FontStyle.italic,
+                height: 1,
+                color: Colors.black87)),
         const SizedBox(width: 10),
         Expanded(
           child: Container(
@@ -541,7 +523,10 @@ class _ReceiptCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w600, height: 1.3),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                  color: Colors.black87),
             ),
           ),
         ),
@@ -554,7 +539,11 @@ class _ReceiptCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         const Text('La suma de:',
-            style: TextStyle(fontSize: 25, fontStyle: FontStyle.italic, height: 1)),
+            style: TextStyle(
+                fontSize: 25,
+                fontStyle: FontStyle.italic,
+                height: 1,
+                color: Colors.black87)),
         const SizedBox(width: 10),
         Expanded(
           child: Container(
@@ -567,7 +556,10 @@ class _ReceiptCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w700, height: 1.3),
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                  color: Colors.black87),
             ),
           ),
         ),
@@ -580,16 +572,16 @@ class _ReceiptCard extends StatelessWidget {
       return Expanded(
         child: Column(
           children: [
-            Container(height: 2, color: Colors.black87),
-            const SizedBox(height: 6),
             Text(
               who,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 9, fontStyle: FontStyle.italic, color: Colors.black54),
+                  fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black54),
             ),
-            const SizedBox(height: 1),
+            const SizedBox(height: 2),
+            Container(height: 2, color: Colors.black87),
+            const SizedBox(height: 6),
             Text(role,
                 style: const TextStyle(
                     fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
@@ -640,13 +632,17 @@ class ReceiptRenderer {
 
   static Future<Uint8List> renderToPng({
     required List<PaymentWithStudent> payments,
-    String? logoBase64,
     String schoolName = 'ELA Academy',
     String receivedBy = 'Alder Sandoval',
   }) async {
     if (_overlay == null) throw Exception('ReceiptRenderer no inicializado');
     final key = GlobalKey();
     final completer = Completer<Uint8List>();
+
+    await precacheImage(
+      const AssetImage('assets/receipt/ela_emblem.png'),
+      _overlay!.context,
+    );
 
     final entry = OverlayEntry(
       builder: (_) => Positioned(
@@ -658,7 +654,6 @@ class ReceiptRenderer {
             key: key,
             child: ReceiptTemplateMulti(
               payments: payments,
-              logoBase64: logoBase64,
               schoolName: schoolName,
               receivedBy: receivedBy,
             ),
