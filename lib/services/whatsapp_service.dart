@@ -62,13 +62,26 @@ class WhatsappService {
 
   Future<void> init() async {
     if (_enginePath != null) return;
-    // Search order: 1) cwd/whatsapp_engine (dev), 2) executable dir, 3) app docs
+    // Search order: 0) kit canónico de Compass (COMPASS_WHATSAPP_ENGINE),
+    // 1) cwd/whatsapp_engine (dev), 2) executable dir, 3) app docs
     final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
     final candidates = [
       '${Directory.current.path}/whatsapp_engine',
       '$exeDir/whatsapp_engine',
       '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine',
     ];
+    // Misma convención que los proyectos Go: en desarrollo se usa el kit
+    // canónico instalado (Compass fija COMPASS_WHATSAPP_ENGINE) y no hace
+    // falta una copia del motor dentro del proyecto. En un release la variable
+    // no existe en la máquina del usuario y se usa la copia que viaja junto al
+    // ejecutable.
+    final canonical = _canonicalEngine();
+    if (canonical != null) {
+      candidates.insertAll(0, [
+        '$canonical/single',
+        if (await Directory('$canonical/node_modules').exists()) canonical,
+      ]);
+    }
     for (final p in candidates) {
       final normalPath = p.replaceAll('\\', '/');
       if (await File('$normalPath/engine.js').exists() ||
@@ -81,6 +94,15 @@ class WhatsappService {
     final dir = await getApplicationDocumentsDirectory();
     _enginePath = '${dir.path}/whatsapp_engine'.replaceAll('\\', '/');
     await Directory('$_enginePath').create(recursive: true);
+  }
+
+  /// Kit canónico de Compass (`Kit Whatsapp` de la instalación). Devuelve null
+  /// si la variable no está definida, que es el caso de un release instalado
+  /// en otra máquina.
+  static String? _canonicalEngine() {
+    final raw = Platform.environment['COMPASS_WHATSAPP_ENGINE']?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    return raw.replaceAll('\\', '/');
   }
 
   bool get supported =>

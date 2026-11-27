@@ -131,27 +131,30 @@ generada: Compass la crea antes de compilar o ejecutar. Lo que sí hace falta es
 | regla `install()` en `windows/CMakeLists.txt` | que el motor viaje con el release | **Sí** (Compass la añade sola si falta) |
 | resolución de rutas en `whatsapp_service.dart` | encontrarlo en runtime | **Sí** |
 
-**Rutas buscadas en runtime** (`lib/services/whatsapp_service.dart:63-83`):
+**Rutas buscadas en runtime** (`lib/services/whatsapp_service.dart:63-108`):
+0. `{COMPASS_WHATSAPP_ENGINE}/single` (dev: kit canónico instalado, sin copia
+   en el proyecto) — después `{COMPASS_WHATSAPP_ENGINE}` si tiene `node_modules`
 1. `{cwd}/whatsapp_engine` (dev)
 2. `{exe}/../whatsapp_engine` (release: lo instala CMake junto al ejecutable)
 3. `{app_data_dir}/whatsapp_engine` (fallback: se crea vacía → el motor no arranca)
 
-`_findNode()` (`whatsapp_service.dart:382`) prefiere el `node.exe` que viaja
+`_findNode()` (`whatsapp_service.dart:434`) prefiere el `node.exe` que viaja
 dentro de `whatsapp_engine/` y solo cae al Node del sistema si no está.
 
 **Sesión:** `{app_data_dir}/whatsapp_auth`.
 
-### ⚠️ NO es el mismo mecanismo que GymPro (Go + Wails)
+### Misma convención que GymPro en dev; distinto empaquetado
 
-GymPro y este proyecto consumen **el mismo motor canónico**, pero Compass los
-enlaza de forma distinta porque el runtime de cada framework busca en sitios
-diferentes. No copies el patrón de GymPro aquí:
+GymPro y este proyecto consumen **el mismo motor canónico** y comparten la
+convención de resolución en desarrollo: primero `COMPASS_WHATSAPP_ENGINE` y,
+si no está, la copia local. Lo que cambia es el formato del bundle y dónde se
+empaqueta en el release:
 
 | | GymPro (Go + Wails v3) | Este proyecto (Flutter) |
 |---|---|---|
 | Formato del bundle | `whatsapp-engine-bundle/` (assets, varios archivos) | `index.js` único (`--single`) |
-| Destino del staging | `bin/resources/` (salida de build, se borra al terminar) | `whatsapp_engine/` (raíz del proyecto, **se conserva**) |
-| Resolución runtime | Go: `resources/` relativo a cwd/exe + env `COMPASS_WHATSAPP_ENGINE` | Dart: cwd → `exe/../whatsapp_engine` → app docs |
+| Destino del staging | `bin/resources/` (salida de build, se borra al terminar) | `whatsapp_engine/` (raíz del proyecto; solo en release) |
+| Resolución runtime | Go: env `COMPASS_WHATSAPP_ENGINE` → `resources/` relativo a cwd/exe | Dart: env `COMPASS_WHATSAPP_ENGINE/single` → cwd → `exe/../whatsapp_engine` → app docs |
 | Empaquetado | NSIS de Wails embebe `node.exe` + bundle en `%LOCALAPPDATA%\Programs\GymPro\resources` | `windows/CMakeLists.txt` instala `whatsapp_engine/` junto al exe |
 | Portable de un solo exe | Stub Go que extrae el payload a `%LOCALAPPDATA%\<App>\<hash>` | Stub Go similar: extrae la carpeta Release completa (tar.gz) a `%LOCALAPPDATA%\<App>\<hash>` |
 | Instalador | NSIS de Wails | NSIS de carpeta (`File /r` de todo el Release) |
