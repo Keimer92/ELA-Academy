@@ -1642,18 +1642,25 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, tableConstraints) {
+                final avail = tableConstraints.maxWidth;
+                final tableW = avail > 440 ? 440.0 : avail;
+                const flex = [1.5, 1.35, 1.0, 1.0, 1.2];
+                const flexSum = 6.05;
+                final unit = ((tableW - 16) / flexSum).clamp(40.0, 200.0);
+                double cw(int i) => unit * flex[i];
                 final table = DataTable(
+                horizontalMargin: 0,
                 showCheckboxColumn: false,
                 columnSpacing: 4,
                 headingRowHeight: 40,
                 dataRowMinHeight: 46,
                 dataRowMaxHeight: 46,
-                columns: const [
-                  DataColumn(label: SizedBox(width: 70, child: Text('Mes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: 48, child: Text('Estado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: 55, child: Text('Monto', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: 55, child: Text('Multa', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: 55, child: Text('Total', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
+                columns: [
+                  DataColumn(label: SizedBox(width: cw(0), child: const Text('Mes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
+                  DataColumn(label: SizedBox(width: cw(1), child: const Text('Estado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
+                  DataColumn(label: SizedBox(width: cw(2), child: const Text('Monto', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
+                  DataColumn(label: SizedBox(width: cw(3), child: const Text('Multa', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
+                  DataColumn(label: SizedBox(width: cw(4), child: const Text('Total', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
                 ],
                 rows: List.generate(12, (i) {
                   final month = _months[i];
@@ -1724,18 +1731,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   );
                 }),
                 );
-                if (tableConstraints.maxWidth < 360) {
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 72),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: table,
-                    ),
-                  );
-                }
                 return SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 72),
-                  child: table,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: table,
+                  ),
                 );
               },
             ),
@@ -1762,8 +1763,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final maxCollected = data.fold(1.0, (s, r) => r.collected > s ? r.collected : s);
     final mora = _activeStudents.fold<double>(0, (sum, s) => sum + _getPendingDebt(s.id));
 
+    final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

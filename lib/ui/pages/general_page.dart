@@ -74,7 +74,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     super.initState();
     _load();
     _loadAutoStart();
-    _loadPrinters();
+    if (_isWindows) _loadPrinters();
     _loadBackups();
   }
 
@@ -398,8 +398,29 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final currentUser = ref.watch(authStateProvider);
     final isAdmin = currentUser?.isAdmin ?? false;
 
+    final isWindows = _isWindows;
+    final tabs = <Widget>[
+      const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
+      const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
+      if (isWindows)
+        const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
+      if (isWindows)
+        const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
+      const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
+      if (isAdmin)
+        const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
+    ];
+    final views = <Widget>[
+      _buildGeneralTab(theme, showReceiptPreview: !isWindows),
+      _buildBehaviorTab(theme),
+      if (isWindows) _buildPrinterTab(theme),
+      if (isWindows) _buildWhatsAppTab(theme),
+      _buildBackupTab(theme),
+      if (isAdmin) _buildDangerTab(theme),
+    ];
+
     return DefaultTabController(
-      length: isAdmin ? 6 : 5,
+      length: tabs.length,
       child: Scaffold(
         body: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -412,28 +433,12 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                       tabAlignment: TabAlignment.start,
                       labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                       unselectedLabelStyle: const TextStyle(fontSize: 13),
-                      tabs: [
-                        const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
-                        const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
-                        const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
-                        const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
-                        const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
-                        if (isAdmin) const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
-                      ],
+                      tabs: tabs,
                     ),
                   ),
                   Divider(height: 1, color: theme.dividerColor),
                   Expanded(
-                    child: TabBarView(
-                      children: [
-                        _buildGeneralTab(theme),
-                        _buildBehaviorTab(theme),
-                        _buildPrinterTab(theme),
-                        _buildWhatsAppTab(theme),
-                        _buildBackupTab(theme),
-                        if (isAdmin) _buildDangerTab(theme),
-                      ],
-                    ),
+                    child: TabBarView(children: views),
                   ),
                 ],
               ),
@@ -441,7 +446,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     );
   }
 
-  Widget _buildGeneralTab(ThemeData theme) {
+  Widget _buildGeneralTab(ThemeData theme, {bool showReceiptPreview = false}) {
     return SingleChildScrollView(
       padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
       child: _SettingsCard(
@@ -452,8 +457,10 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             desc: 'Nombre largo y siglas separados por slash',
             child: _Column(
               children: [
-                SizedBox(
-                  width: 220,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: SizedBox(
+                  width: double.infinity,
                   child: TextField(
                     controller: _schoolNameCtrl,
                     decoration: const InputDecoration(
@@ -462,6 +469,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     style: const TextStyle(fontSize: 13),
+                  ),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -545,8 +553,10 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             desc: 'Nombre de quien recibe el pago',
             child: _Column(
               children: [
-                SizedBox(
-                  width: 220,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: SizedBox(
+                  width: double.infinity,
                   child: TextField(
                     controller: _receivedCtrl,
                     decoration: const InputDecoration(
@@ -555,6 +565,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     style: const TextStyle(fontSize: 13),
+                  ),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -566,6 +577,16 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               ],
             ),
           ),
+          if (showReceiptPreview)
+            _buildRow(
+              icon: Icons.receipt_long_outlined,
+              title: 'Vista previa del recibo',
+              desc: 'Así se verá el recibo de cada pago',
+              child: _SmallOutlinedButton(
+                onPressed: _showReceiptPreview,
+                child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
+              ),
+            ),
         ],
       ),
     );
@@ -1303,6 +1324,8 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   bool get _isNarrow => MediaQuery.of(context).size.width < 500;
 
+  bool get _isWindows => !kIsWeb && Platform.isWindows;
+
   Widget _buildRow({
     required IconData icon,
     required String title,
@@ -1583,8 +1606,10 @@ class _PriceInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 140,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 160),
+      child: SizedBox(
+      width: double.infinity,
       child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
@@ -1596,6 +1621,7 @@ class _PriceInput extends StatelessWidget {
           prefixText: 'C\$ ',
           prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
+      ),
       ),
     );
   }

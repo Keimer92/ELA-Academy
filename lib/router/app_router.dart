@@ -219,26 +219,20 @@ class _AppShellState extends ConsumerState<AppShell> {
         ],
       ),
       drawer: Drawer(
-        width: 200,
+        width: 220,
         child: SafeArea(
           child: Column(
             children: [
-              DrawerHeader(
-                decoration: BoxDecoration(color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    _buildAvatar(
-                      initial: currentUser?.username.isNotEmpty == true ? currentUser!.username[0].toUpperCase() : 'U',
-                      size: 52,
-                      large: true,
-                    ),
-                    const SizedBox(height: 10),
                     Text(
                       currentUser?.username ?? 'Usuario',
                       style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       currentUser?.role ?? '',
                       style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
@@ -246,6 +240,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ],
                 ),
               ),
+              Divider(height: 1, color: theme.dividerColor),
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.zero,
