@@ -319,16 +319,22 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
         'Get-CimInstance -Class Win32_Printer | Select-Object -ExpandProperty Name',
       ]);
       if (mounted) {
-        setState(() {
-          _selectedPrinter = saved;
-          if (result.exitCode == 0) {
-            _printers = (result.stdout as String)
+        final detected = result.exitCode == 0
+            ? (result.stdout as String)
                 .trim()
                 .split('\n')
                 .map((l) => l.trim())
                 .where((l) => l.isNotEmpty)
-                .toList();
-          }
+                .toList()
+            : <String>[];
+        final savedName =
+            (saved == null || saved.trim().isEmpty) ? null : saved.trim();
+        if (savedName != null && !detected.contains(savedName)) {
+          detected.insert(0, savedName);
+        }
+        setState(() {
+          _selectedPrinter = savedName;
+          _printers = detected;
           _loadingPrinters = false;
         });
       }
