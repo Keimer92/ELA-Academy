@@ -669,21 +669,45 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       studentName: 'María Fernanda López Gutiérrez',
     );
 
+    final size = MediaQuery.sizeOf(context);
+
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Vista previa del recibo', style: TextStyle(fontSize: 16)),
         contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        content: SingleChildScrollView(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.topCenter,
-            child: ReceiptTemplate(
-              payment: payment,
-              schoolName: schoolName,
-              receivedBy: receivedBy,
-              fineAmount: fineAmount,
-            ),
+        content: SizedBox(
+          width: (size.width - 96).clamp(240.0, 460.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: (size.height - 280).clamp(240.0, 560.0),
+                child: InteractiveViewer(
+                  minScale: 1,
+                  maxScale: 5,
+                  boundaryMargin: const EdgeInsets.all(60),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topCenter,
+                      child: ReceiptTemplate(
+                        payment: payment,
+                        schoolName: schoolName,
+                        receivedBy: receivedBy,
+                        fineAmount: fineAmount,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Pellizca o usa la rueda para hacer zoom',
+                style: TextStyle(
+                    fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+              ),
+            ],
           ),
         ),
         actions: [

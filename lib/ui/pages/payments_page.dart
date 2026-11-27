@@ -680,20 +680,30 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             contentPadding: EdgeInsets.zero,
             content: ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.topCenter,
-                      child: ReceiptTemplate(
-                        payment: p,
-                        schoolName: name,
-                        receivedBy: receivedBy,
-                        fineAmount: fineAmount,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: (MediaQuery.sizeOf(ctx).width - 120).clamp(240.0, 460.0),
+                    height: (MediaQuery.sizeOf(ctx).height * 0.55).clamp(240.0, 560.0),
+                    child: InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 5,
+                      boundaryMargin: const EdgeInsets.all(60),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topCenter,
+                          child: ReceiptTemplate(
+                            payment: p,
+                            schoolName: name,
+                            receivedBy: receivedBy,
+                            fineAmount: fineAmount,
+                          ),
+                        ),
                       ),
                     ),
+                  ),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
@@ -759,8 +769,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         ],
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           );
