@@ -214,7 +214,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 padding: const EdgeInsets.only(right: 4),
                 child: _buildAvatar(
                   username: currentUser.username,
-                  size: 32,
+                  size: 38,
                 ),
               ),
             ),
@@ -455,7 +455,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   children: [
                     _buildAvatar(
                       username: currentUser.username,
-                      size: 28,
+                      size: 36,
                     ),
                     const SizedBox(width: 8),
                     Text(currentUser.username,
@@ -506,7 +506,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 children: [
                   _buildAvatar(
                     username: currentUser.username,
-                    size: 36,
+                    size: 44,
                     large: true,
                   ),
                   const SizedBox(width: 12),

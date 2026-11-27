@@ -264,9 +264,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       if (newLevel != originalLevel && newLevel != null) {
         await updateStudentsLevelByTeacher(t.id, newLevel);
       }
-      if (t.username != null) {
-        await AvatarStore.set(t.username!, result['avatar']);
-      }
+      await AvatarStore.set(t.username ?? t.name, result['avatar']);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -292,7 +290,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final passwordCtrl = TextEditingController();
     String? selectedLevel = initial?.level;
     String? selectedModality = initial?.modality;
-    String? selectedAvatar = AvatarStore.of(initial?.username);
+    String? selectedAvatar = AvatarStore.of(initial?.username ?? initial?.name);
     final formKey = GlobalKey<FormState>();
     final levels = _levels;
     final modalities = _modalities;
