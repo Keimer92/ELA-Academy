@@ -14,6 +14,11 @@ import '../../services/sync_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
 
+const _monthNames = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
 class GeneralPage extends ConsumerStatefulWidget {
   const GeneralPage({super.key});
 
@@ -604,11 +609,66 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     );
   }
 
+  Future<void> _showReceiptPreview() async {
+    final schoolName = _schoolNameCtrl.text.trim().isEmpty
+        ? 'ELA Academy'
+        : _schoolNameCtrl.text.trim();
+    final receivedBy = _receivedCtrl.text.trim().isEmpty
+        ? 'Alder Sandoval'
+        : _receivedCtrl.text.trim();
+    final now = DateTime.now();
+    final payment = PaymentWithStudent(
+      id: 1,
+      studentId: 1,
+      amount: 460,
+      paymentDate: '${now.year}-${now.month.toString().padLeft(2, '0')}'
+          '-${now.day.toString().padLeft(2, '0')}',
+      month: _monthNames[now.month - 1],
+      year: now.year,
+      studentName: 'María Fernanda López Gutiérrez',
+    );
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Vista previa del recibo', style: TextStyle(fontSize: 16)),
+        contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        content: SingleChildScrollView(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topCenter,
+            child: ReceiptTemplate(
+              payment: payment,
+              logoBase64: _logoUrl,
+              schoolName: schoolName,
+              receivedBy: receivedBy,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPrinterTab(ThemeData theme) {
     return SingleChildScrollView(
       padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
       child: _SettingsCard(
         children: [
+          _buildRow(
+            icon: Icons.receipt_long_outlined,
+            title: 'Vista previa del recibo',
+            desc: 'Así se ve el recibo que se imprime y se envía por WhatsApp',
+            child: _SmallOutlinedButton(
+              onPressed: _showReceiptPreview,
+              child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
+            ),
+          ),
           _buildRow(
             icon: Icons.print_outlined,
             title: 'Impresora de Recibos',
