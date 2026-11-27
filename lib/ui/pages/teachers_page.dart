@@ -659,19 +659,23 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
               ),
               const SizedBox(height: 12),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hp),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: _loading
+                child: isMobile
+                    ? (_loading
                         ? const Center(child: CircularProgressIndicator())
                         : filtered.isEmpty
                             ? _buildEmpty()
-                            : isMobile
-                                ? _buildTeacherCardList(theme, filtered)
-                                : _buildTable(theme, filtered),
-                  ),
-                ),
+                            : _buildTeacherCardList(theme, filtered))
+                    : Padding(
+                        padding: EdgeInsets.symmetric(horizontal: hp),
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: _loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : filtered.isEmpty
+                                  ? _buildEmpty()
+                                  : _buildTable(theme, filtered),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -705,15 +709,17 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
 
   Widget _buildTeacherCardList(ThemeData theme, List<TeacherWithCount> items) {
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.zero,
       itemCount: items.length,
       itemBuilder: (context, i) {
         final t = items[i];
         final activeCurso = _activeCursos[t.id];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
+        return Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: theme.dividerColor)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

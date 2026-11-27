@@ -853,26 +853,25 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   // ── Mark View ──
 
   Widget _buildMark(ThemeData theme, List<StudentRecord> filtered, bool isMobile, double hp) {
+    final body = filtered.isEmpty
+        ? const Center(child: Text('No hay estudiantes activos'))
+        : Column(
+            children: [
+              _markHeader(theme, isMobile: isMobile),
+              Divider(height: 1, color: theme.dividerColor),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: filtered.length,
+                  itemExtent: 56,
+                  itemBuilder: (context, i) => _markRow(theme, filtered[i], i, isMobile: isMobile),
+                ),
+              ),
+            ],
+          );
+    if (isMobile) return body;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: hp),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: filtered.isEmpty
-            ? const Center(child: Text('No hay estudiantes activos'))
-            : Column(
-                    children: [
-                      _markHeader(theme, isMobile: isMobile),
-                      Divider(height: 1, color: theme.dividerColor),
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: filtered.length,
-                          itemExtent: 56,
-                          itemBuilder: (context, i) => _markRow(theme, filtered[i], i, isMobile: isMobile),
-                        ),
-                      ),
-                    ],
-                  ),
-      ),
+      child: Card(clipBehavior: Clip.antiAlias, child: body),
     );
   }
 
@@ -1037,13 +1036,15 @@ Future<void> _printReport() async {
       return (present: pres, absent: abs, excused: exc);
     }).toList();
 
+    final isMobile = MediaQuery.of(context).size.width < 600;
     return _reportLoading
         ? const Center(child: CircularProgressIndicator())
         : saturdays.isEmpty || filtered.isEmpty
             ? const Center(child: Text('No hay datos para el reporte'))
             : Padding(
-                padding: EdgeInsets.symmetric(horizontal: hp),
+                padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : hp),
                 child: Card(
+                  margin: isMobile ? EdgeInsets.zero : null,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final columns = <DataColumn>[

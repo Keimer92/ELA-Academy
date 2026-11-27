@@ -124,19 +124,23 @@ class _LevelsPageState extends ConsumerState<LevelsPage> {
               ),
               const SizedBox(height: 12),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hp),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: _loading
+                child: isMobile
+                    ? (_loading
                         ? const Center(child: CircularProgressIndicator())
                         : _levels.isEmpty
                             ? _buildEmpty()
-                            : isMobile
-                                ? _buildLevelCardList(theme)
-                                : _buildTable(theme),
-                  ),
-                ),
+                            : _buildLevelCardList(theme))
+                    : Padding(
+                        padding: EdgeInsets.symmetric(horizontal: hp),
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: _loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : _levels.isEmpty
+                                  ? _buildEmpty()
+                                  : _buildTable(theme),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -170,15 +174,17 @@ class _LevelsPageState extends ConsumerState<LevelsPage> {
 
   Widget _buildLevelCardList(ThemeData theme) {
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.zero,
       itemCount: _levels.length,
       itemBuilder: (context, i) {
         final l = _levels[i];
         final isDef = _isDefault(l.name);
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
+        return Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: theme.dividerColor)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: Row(
               children: [
                 Container(

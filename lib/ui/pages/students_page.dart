@@ -1523,17 +1523,23 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
               const SizedBox(height: 12),
               // Table
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : hp),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: _loading
+                child: isMobile
+                    ? (_loading
                         ? const Center(child: CircularProgressIndicator())
                         : filtered.isEmpty
                             ? _buildEmpty(theme)
-                            : _buildTable(theme, filtered, allSelected, isMobile: useCards),
-                  ),
-                ),
+                            : _buildTable(theme, filtered, allSelected, isMobile: true))
+                    : Padding(
+                        padding: EdgeInsets.symmetric(horizontal: hp),
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: _loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : filtered.isEmpty
+                                  ? _buildEmpty(theme)
+                                  : _buildTable(theme, filtered, allSelected, isMobile: useCards),
+                        ),
+                      ),
               ),
               // Batch action bar
               if (_hasSelection) _buildBatchBar(theme),
@@ -1732,7 +1738,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
   Widget _buildStudentCardList(ThemeData theme, List<StudentRecord> items, bool allSelected) {
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.zero,
       itemCount: items.length,
       itemBuilder: (context, i) {
         final s = items[i];
@@ -1745,10 +1751,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 : Colors.orange;
         final statusLabel = s.status == 'active' ? 'Activo' : s.status == 'graduated' ? 'Graduado' : 'Retirado';
 
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
+        return Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: theme.dividerColor)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

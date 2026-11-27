@@ -1445,11 +1445,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  SPLIT LAYOUT
   // ═══════════════════════════════════════════════════════
 
-  Widget _buildStudentListPanel(ThemeData theme, List<StudentRecord> students, {EdgeInsetsGeometry? margin}) {
-    return Card(
-      margin: margin ?? const EdgeInsets.fromLTRB(24, 0, 8, 24),
-      clipBehavior: Clip.antiAlias,
-      child: students.isEmpty
+  Widget _buildStudentListPanel(ThemeData theme, List<StudentRecord> students, {EdgeInsetsGeometry? margin, bool flat = false}) {
+    final content = students.isEmpty
           ? const Center(child: Text('Sin estudiantes', style: TextStyle(fontSize: 13)))
           : ListView.builder(
               itemCount: students.length,
@@ -1522,7 +1519,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   ),
                 );
               },
-            ),
+            );
+    if (flat) return content;
+    return Card(
+      margin: margin ?? const EdgeInsets.fromLTRB(24, 0, 8, 24),
+      clipBehavior: Clip.antiAlias,
+      child: content,
     );
   }
 
@@ -1532,7 +1534,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         final isMobile = constraints.maxWidth < _phoneBreak;
         if (isMobile) {
           if (_selectedStudentId == null) {
-            return _buildStudentListPanel(theme, students, margin: EdgeInsets.zero);
+            return _buildStudentListPanel(theme, students, flat: true);
           }
           return _buildStudentDetail(theme, _selectedStudentId!, isMobile: true);
         }
@@ -1575,9 +1577,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final totalPaid = _getStudentTotal(studentId);
     final totalFines = _getStudentFines(studentId);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
+    final body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Student header
@@ -1742,8 +1742,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             ),
           ),
         ],
-      ),
-    );
+      );
+    if (isMobile) return body;
+    return Card(clipBehavior: Clip.antiAlias, child: body);
   }
 
   // ═══════════════════════════════════════════════════════

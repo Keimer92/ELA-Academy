@@ -582,17 +582,19 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               ),
               const SizedBox(height: 12),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hp),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: _loading
+                child: isMobile
+                    ? (_loading
                         ? const Center(child: CircularProgressIndicator())
-                        : isMobile
-                            ? _buildContent(theme, currentUser, isMobile: true)
-                            : _buildContent(theme, currentUser),
-                  ),
-                ),
+                        : _buildContent(theme, currentUser, isMobile: true))
+                    : Padding(
+                        padding: EdgeInsets.symmetric(horizontal: hp),
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: _loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : _buildContent(theme, currentUser),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -675,16 +677,18 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
   Widget _buildUserCardList(ThemeData theme, AuthUser? currentUser) {
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.zero,
       itemCount: _users.length,
       itemBuilder: (context, i) {
         final u = _users[i];
         final perms = _userPerms[u.id] ?? const <String>[];
         final isSelf = currentUser?.id == u.id;
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
+        return Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: theme.dividerColor)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

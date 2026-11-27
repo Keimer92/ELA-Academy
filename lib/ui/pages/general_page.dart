@@ -404,8 +404,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
       if (isWindows)
         const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
-      if (isWindows)
-        const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
+      const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
       const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
       if (isAdmin)
         const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
@@ -414,7 +413,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       _buildGeneralTab(theme, showReceiptPreview: !isWindows),
       _buildBehaviorTab(theme),
       if (isWindows) _buildPrinterTab(theme),
-      if (isWindows) _buildWhatsAppTab(theme),
+      _buildWhatsAppTab(theme),
       _buildBackupTab(theme),
       if (isAdmin) _buildDangerTab(theme),
     ];
@@ -448,8 +447,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildGeneralTab(ThemeData theme, {bool showReceiptPreview = false}) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
       child: _SettingsCard(
+        flat: _isNarrow,
         children: [
           _buildRow(
             icon: Icons.school_outlined,
@@ -594,8 +594,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildBehaviorTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
       child: _SettingsCard(
+        flat: _isNarrow,
         children: [
           _buildRow(
             icon: Icons.calendar_view_month_outlined,
@@ -683,8 +684,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildPrinterTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
       child: _SettingsCard(
+        flat: _isNarrow,
         children: [
           _buildRow(
             icon: Icons.receipt_long_outlined,
@@ -748,8 +750,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildWhatsAppTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
       child: _SettingsCard(
+        flat: _isNarrow,
         children: [
           _buildRow(
             icon: Icons.message_outlined,
@@ -851,11 +854,12 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildBackupTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SettingsCard(
+            flat: _isNarrow,
             children: [
               Padding(
                 padding: const EdgeInsets.only(bottom: 18),
@@ -901,6 +905,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           ),
           const SizedBox(height: 16),
           _SettingsCard(
+            flat: _isNarrow,
             children: [
               Padding(
                 padding: const EdgeInsets.only(bottom: 18),
@@ -943,6 +948,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           ),
           const SizedBox(height: 16),
           _SettingsCard(
+            flat: _isNarrow,
             children: [
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -1229,7 +1235,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildDangerTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
       child: Card(
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1405,11 +1411,38 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
 class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
-  const _SettingsCard({required this.children});
+  final bool flat;
+  const _SettingsCard({required this.children, this.flat = false});
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    final body = Column(
+      children: List.generate(children.length, (i) {
+        return Column(
+          children: [
+            if (i > 0)
+              Padding(
+                padding: EdgeInsets.only(left: flat ? 12 : 74),
+                child: Divider(height: 1, color: t.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+              ),
+            children[i],
+          ],
+        );
+      }),
+    );
+    if (flat) {
+      return Container(
+        decoration: BoxDecoration(
+          color: t.colorScheme.surface,
+          border: Border(
+            top: BorderSide(color: t.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+            bottom: BorderSide(color: t.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          ),
+        ),
+        child: body,
+      );
+    }
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -1418,20 +1451,7 @@ class _SettingsCard extends StatelessWidget {
       ),
       color: t.colorScheme.surface,
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: List.generate(children.length, (i) {
-          return Column(
-            children: [
-              if (i > 0)
-                Padding(
-                  padding: const EdgeInsets.only(left: 74),
-                  child: Divider(height: 1, color: t.colorScheme.outlineVariant.withValues(alpha: 0.4)),
-                ),
-              children[i],
-            ],
-          );
-        }),
-      ),
+      child: body,
     );
   }
 }
