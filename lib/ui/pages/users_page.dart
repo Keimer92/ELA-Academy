@@ -403,7 +403,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     final isIndependent = user.teacherName == null;
     String? selectedAvatar = AvatarStore.of(user.username ?? user.name);
 
-    final result = await showDialog<Map<String, String>>(
+    final result = await showDialog<Map<String, String?>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
