@@ -368,21 +368,21 @@ class _ReceiptCard extends StatelessWidget {
           border: Border.all(color: Colors.black, width: 3),
           borderRadius: BorderRadius.circular(18),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             _buildField('Recibí de:', student),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             _buildAmountField(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             _buildField('Por concepto de:', concept),
-            const SizedBox(height: 28),
+            const SizedBox(height: 32),
             _buildSignatures(),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             _buildNotice(),
           ],
         ),
@@ -395,27 +395,27 @@ class _ReceiptCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 172,
+          width: 210,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
                 'RECIBO',
                 style: TextStyle(
-                  fontSize: 38,
+                  fontSize: 50,
                   fontWeight: FontWeight.w900,
                   fontStyle: FontStyle.italic,
-                  letterSpacing: -1.6,
+                  letterSpacing: -2,
                   height: 1,
                   color: _navy,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               _buildDateBox(),
             ],
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -423,20 +423,20 @@ class _ReceiptCard extends StatelessWidget {
               children: [
                 Text(schoolName,
                     textAlign: TextAlign.center,
-                    style: _schoolFont.copyWith(fontSize: 21)),
+                    style: _schoolFont.copyWith(fontSize: 24)),
                 if (city.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                    padding: const EdgeInsets.only(top: 3),
                     child: Text(city,
                         textAlign: TextAlign.center,
-                        style: _schoolFont.copyWith(fontSize: 16)),
+                        style: _schoolFont.copyWith(fontSize: 19)),
                   ),
               ],
             ),
           ),
         ),
-        const SizedBox(width: 6),
-        SizedBox(width: 70, child: _buildLogo()),
+        const SizedBox(width: 8),
+        SizedBox(width: 74, child: _buildLogo()),
       ],
     );
   }
@@ -465,19 +465,19 @@ class _ReceiptCard extends StatelessWidget {
                   label,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 8,
+                    fontSize: 11,
                     fontWeight: FontWeight.w900,
                     fontStyle: FontStyle.italic,
-                    letterSpacing: 0.4,
+                    letterSpacing: 0.5,
                     color: _navy,
                   ),
                 ),
               ),
               SizedBox(
-                height: 22,
+                height: 30,
                 child: Center(
                   child: Text(value,
-                      style: const TextStyle(fontSize: 11, color: Colors.black87)),
+                      style: const TextStyle(fontSize: 15, color: Colors.black87)),
                 ),
               ),
             ],
@@ -510,17 +510,17 @@ class _ReceiptCard extends StatelessWidget {
       try {
         return Image.memory(
           base64Decode(raw),
-          width: 64,
-          height: 64,
+          width: 72,
+          height: 72,
           fit: BoxFit.contain,
           errorBuilder: (_, _, _) =>
-              const Icon(Icons.school, size: 40, color: _navy),
+              const Icon(Icons.school, size: 44, color: _navy),
         );
       } catch (_) {
-        return const Icon(Icons.school, size: 40, color: _navy);
+        return const Icon(Icons.school, size: 44, color: _navy);
       }
     }
-    return const Icon(Icons.school, size: 44, color: _navy);
+    return const Icon(Icons.school, size: 46, color: _navy);
   }
 
   Widget _buildField(String label, String value) {
@@ -528,20 +528,20 @@ class _ReceiptCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(label,
-            style: const TextStyle(fontSize: 19, fontStyle: FontStyle.italic, height: 1)),
-        const SizedBox(width: 8),
+            style: const TextStyle(fontSize: 25, fontStyle: FontStyle.italic, height: 1)),
+        const SizedBox(width: 10),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.only(left: 4, right: 4, bottom: 2),
+            padding: const EdgeInsets.only(left: 6, right: 6, bottom: 3),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Colors.black87, width: 1.4)),
+              border: Border(bottom: BorderSide(color: Colors.black87, width: 1.8)),
             ),
             child: Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w600, height: 1.3),
+                  fontSize: 17, fontWeight: FontWeight.w600, height: 1.3),
             ),
           ),
         ),
@@ -554,20 +554,20 @@ class _ReceiptCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         const Text('La suma de:',
-            style: TextStyle(fontSize: 19, fontStyle: FontStyle.italic, height: 1)),
-        const SizedBox(width: 8),
+            style: TextStyle(fontSize: 25, fontStyle: FontStyle.italic, height: 1)),
+        const SizedBox(width: 10),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.only(left: 4, right: 4, bottom: 2),
+            padding: const EdgeInsets.only(left: 6, right: 6, bottom: 3),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Colors.black87, width: 1.4)),
+              border: Border(bottom: BorderSide(color: Colors.black87, width: 1.8)),
             ),
             child: Text(
               'C\$ ${_moneyShort(amount)} córdobas.',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 19, fontWeight: FontWeight.w700, height: 1.3),
+                  fontSize: 22, fontWeight: FontWeight.w700, height: 1.3),
             ),
           ),
         ),
@@ -580,30 +580,30 @@ class _ReceiptCard extends StatelessWidget {
       return Expanded(
         child: Column(
           children: [
-            Container(height: 1.4, color: Colors.black87),
-            const SizedBox(height: 4),
+            Container(height: 2, color: Colors.black87),
+            const SizedBox(height: 6),
             Text(
               who,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 8, fontStyle: FontStyle.italic, color: Colors.black54),
+                  fontSize: 9, fontStyle: FontStyle.italic, color: Colors.black54),
             ),
             const SizedBox(height: 1),
             Text(role,
                 style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: _navy)),
+                    fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
           ],
         ),
       );
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 26),
+      padding: const EdgeInsets.symmetric(horizontal: 28),
       child: Row(
         children: [
           signature(receivedBy, 'Recibí conforme'),
-          const SizedBox(width: 56),
+          const SizedBox(width: 70),
           signature(deliveredBy, 'Entregué conforme'),
         ],
       ),
@@ -618,10 +618,10 @@ class _ReceiptCard extends StatelessWidget {
       'aplicará una multa de C\$50 córdobas por cada Sábado de retraso.”',
       textAlign: TextAlign.justify,
       style: TextStyle(
-        fontSize: 9.5,
+        fontSize: 17,
         fontWeight: FontWeight.w700,
         color: _noticeRed,
-        height: 1.35,
+        height: 1.38,
       ),
     );
   }
