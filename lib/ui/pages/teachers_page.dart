@@ -132,19 +132,22 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   }
 
   Future<void> _showCredentialsModal(
-      String teacherName, String username, String password, bool generated) async {
+      String teacherName, String username, String password, bool generated,
+      {bool isReset = false}) async {
     await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Usuario creado'),
+        title: Text(isReset ? 'Contraseña restablecida' : 'Usuario creado'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(generated
-                ? 'Se ha creado un usuario Staff para $teacherName.\nSe generó esta contraseña automática:'
-                : 'Se ha creado un usuario Staff para $teacherName.\nEstos son sus datos de acceso:'),
+            Text(isReset
+                ? 'Se generó una nueva contraseña para $teacherName:'
+                : generated
+                    ? 'Se ha creado un usuario Staff para $teacherName.\nSe generó esta contraseña segura:'
+                    : 'Se ha creado un usuario Staff para $teacherName.\nEstos son sus datos de acceso:'),
             const SizedBox(height: 16),
             Container(
               width: double.infinity,
@@ -210,6 +213,34 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _resetPassword(TeacherWithCount t) async {
+    final ok = await ConfirmDialog.show(
+      context,
+      title: 'Restablecer contraseña',
+      message: '¿Generar una nueva contraseña para ${t.name}?\n\n'
+          'La contraseña actual dejará de funcionar.',
+    );
+    if (ok != true) return;
+    final result = await resetTeacherPassword(t.id);
+    if (!mounted) return;
+    if (result == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Este profesor no tiene un usuario activo'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    await _showCredentialsModal(
+      t.name,
+      result.username,
+      result.password,
+      result.passwordGenerated,
+      isReset: true,
     );
   }
 
@@ -426,7 +457,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Se creará un usuario Staff. Déjalo vacío para generar una contraseña automática.',
+                      'Se creará un usuario Staff. Si dejas la contraseña vacía, se generará una segura.',
                       style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),
@@ -436,6 +467,11 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         labelText: 'Contraseña inicial (opcional)',
                         prefixIcon: Icon(Icons.key_outlined, size: 20),
                       ),
+                      validator: (v) {
+                        final value = v?.trim() ?? '';
+                        if (value.isEmpty) return null;
+                        return value.length < 6 ? 'Mínimo 6 caracteres' : null;
+                      },
                     ),
                   ],
                 ],
@@ -727,6 +763,12 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     IconButton(
+                      icon: const Icon(Icons.key_outlined, size: 18),
+                      tooltip: 'Restablecer contraseña',
+                      onPressed: () => _resetPassword(t),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
                       icon: const Icon(Icons.menu_book_outlined, size: 18),
                       tooltip: 'Cursos',
                       onPressed: () => _showCursos(t),
@@ -855,6 +897,11 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         style: TextStyle(fontSize: 12, color: t.address != null ? null : theme.colorScheme.onSurface.withAlpha(80)))),
                     DataCell(Row(
                       children: [
+                        IconButton(
+                          icon: const Icon(Icons.key_outlined, size: 18),
+                          tooltip: 'Restablecer contraseña',
+                          onPressed: () => _resetPassword(t),
+                        ),
                         IconButton(
                           icon: const Icon(Icons.menu_book_outlined, size: 18),
                           tooltip: 'Cursos',

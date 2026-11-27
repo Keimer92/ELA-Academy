@@ -149,17 +149,27 @@ Future<void> initAuth() async {
   // Auto-create user accounts for teachers without one
   try {
     final rows = d.select(
-      'SELECT t.id, t.name FROM teacher t '
+      'SELECT t.id, t.name, t.sync_id FROM teacher t '
       'LEFT JOIN users u ON u.username = t.name OR u.teacher_id = t.id '
       'WHERE u.id IS NULL',
     );
     for (final r in rows) {
       final name = r['name'] as String;
-      final defaultHash = sha256Hex(name);
       d.execute(
-        'INSERT INTO users (name, username, role, password_hash, permissions, teacher_id, sync_id, updated_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [name, name, 'Staff', defaultHash, '["students"]', r['id'] as int, newSyncId(), now()],
+        'INSERT INTO users (name, username, role, password_hash, permissions, '
+        'teacher_id, teacher_sync_id, sync_id, updated_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          name,
+          uniqueUsername(d, name),
+          'Staff',
+          sha256Hex(generateRandomPassword()),
+          '[]',
+          r['id'] as int,
+          r['sync_id'] as String?,
+          newSyncId(),
+          now(),
+        ],
       );
     }
   } catch (_) {}
@@ -252,6 +262,28 @@ Future<void> initAuth() async {
       }
     }
   }
+
+  // Enforce one user per teacher: remove duplicates, then add the unique index
+  try {
+    final dupRows = d.select(
+      'SELECT id, sync_id FROM users WHERE teacher_id IS NOT NULL '
+      'AND id NOT IN (SELECT MIN(id) FROM users WHERE teacher_id IS NOT NULL GROUP BY teacher_id)',
+    );
+    for (final r in dupRows) {
+      final syncId = r['sync_id'] as String?;
+      if (syncId != null && syncId.isNotEmpty) {
+        d.execute(
+          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+          ['users', syncId, now()],
+        );
+      }
+      d.execute('DELETE FROM users WHERE id = ?', [r['id'] as int]);
+    }
+    d.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_teacher_id '
+      'ON users(teacher_id) WHERE teacher_id IS NOT NULL',
+    );
+  } catch (_) {}
 }
 
 Future<List<String>> _resolveStaffPermissions(String? raw) async {

@@ -19,7 +19,7 @@ const String kDefaultAdminSyncId = '00000000-0000-4000-8000-000000000001';
 
 String sha256Hex(String input) => sha256.convert(utf8.encode(input)).toString();
 
-String generateRandomPassword({int length = 8}) {
+String generateRandomPassword({int length = 12}) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
   final random = dart_math.Random.secure();
   return List.generate(
@@ -309,6 +309,7 @@ class TeacherWithCount {
   final String? deletedAt;
   final String? role;
   final String? permissions;
+  final String? username;
   final int studentCount;
   TeacherWithCount({
     required this.id,
@@ -324,6 +325,7 @@ class TeacherWithCount {
     this.deletedAt,
     this.role,
     this.permissions,
+    this.username,
     this.studentCount = 0,
   });
 }
@@ -580,7 +582,7 @@ Future<List<TeacherWithCount>> getTeachers() async {
   final d = await getDb();
   return d
       .select(
-        'SELECT t.*, u.role, u.permissions, COALESCE(s.cnt, 0) as student_count '
+        'SELECT t.*, u.role, u.permissions, u.username, COALESCE(s.cnt, 0) as student_count '
         'FROM teacher t '
         'LEFT JOIN users u ON u.teacher_id = t.id '
         '  OR (u.teacher_id IS NULL AND u.username = t.name) '
@@ -604,6 +606,7 @@ Future<List<TeacherWithCount>> getTeachers() async {
           deletedAt: r['deleted_at'] as String?,
           role: r['role'] as String?,
           permissions: r['permissions'] as String?,
+          username: r['username'] as String?,
           studentCount: (r['student_count'] as num).toInt(),
         );
       })
@@ -664,7 +667,7 @@ String _slugifyUsername(String input) {
   return slug.isEmpty ? 'profesor' : slug;
 }
 
-String _uniqueUsername(Database d, String name, {int? excludeId}) {
+String uniqueUsername(Database d, String name, {int? excludeId}) {
   bool taken(String candidate) {
     final rows = d.select(
       'SELECT id FROM users WHERE username = ? LIMIT 1',
@@ -702,7 +705,7 @@ Future<CreatedTeacher> createTeacherWithUser({
   final d = await getDb();
   final ts = now();
   final trimmedName = name.trim();
-  final username = _uniqueUsername(d, trimmedName);
+  final username = uniqueUsername(d, trimmedName);
   final generated = initialPassword == null || initialPassword.isEmpty;
   final plainPassword = generated ? generateRandomPassword() : initialPassword;
 
@@ -764,6 +767,34 @@ Future<CreatedTeacher> createTeacherWithUser({
   }
 }
 
+/// Genera una contraseña nueva para el usuario del profesor.
+/// Devuelve null si el profesor no tiene usuario activo.
+Future<CreatedTeacher?> resetTeacherPassword(int teacherId) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT id, name, username FROM users WHERE teacher_id = ? AND deleted_at IS NULL LIMIT 1',
+    [teacherId],
+  );
+  if (rows.isEmpty) return null;
+  final row = rows.first;
+  final password = generateRandomPassword();
+  d.execute('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+    sha256Hex(password),
+    now(),
+    row['id'] as int,
+  ]);
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return CreatedTeacher(
+    teacherId: teacherId,
+    username: row['username'] as String? ?? row['name'] as String,
+    password: password,
+    passwordGenerated: true,
+  );
+}
+
 Future<void> updateTeacher(
   int id, {
   required String name,
@@ -790,7 +821,7 @@ Future<void> updateTeacher(
       final userId = userRows.first['id'] as int;
       d.execute(
         'UPDATE users SET name = ?, username = ?, updated_at = ? WHERE id = ?',
-        [name, _uniqueUsername(d, name, excludeId: userId), now(), userId],
+        [name, uniqueUsername(d, name, excludeId: userId), now(), userId],
       );
     }
   }
