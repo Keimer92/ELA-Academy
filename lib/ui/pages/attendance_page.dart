@@ -274,6 +274,20 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     });
   }
 
+  void _markAllPresent() {
+    setState(() {
+      for (final s in _filteredStudents) {
+        _attendanceMap[s.id] = 'present';
+        final orig = _originalMap[s.id] ?? '';
+        if (orig == 'present') {
+          _dirtyIds.remove(s.id);
+        } else {
+          _dirtyIds.add(s.id);
+        }
+      }
+    });
+  }
+
   Future<void> _saveAll() async {
     for (final s in _filteredStudents) {
       if (!_dirtyIds.contains(s.id)) continue;
@@ -473,6 +487,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                         _statChip(const Color(0xFFef4444), 'A', absent),
                         _statChip(const Color(0xFF3b82f6), 'J', excused),
                         if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
+                        OutlinedButton.icon(
+                          onPressed: filtered.isEmpty ? null : _markAllPresent,
+                          icon: const Icon(Icons.done_all, size: 16),
+                          label: const Text('Todos P', style: TextStyle(fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                        ),
                         FilledButton(
                           onPressed: dirtyCount > 0 ? _saveAll : null,
                           style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
@@ -494,16 +516,25 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
               ],
             )
           else
-            Row(
+            Wrap(
               spacing: 10,
-              crossAxisAlignment: CrossAxisAlignment.center,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _modeToggle(theme),
                 if (!_reportMode) ...[
                   _datePicker(theme),
-                  Expanded(child: _searchField(theme, filtered)),
+                  SizedBox(width: 240, child: _searchField(theme, filtered)),
                   _studentCountChip(theme, filtered),
                   if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
+                  OutlinedButton.icon(
+                    onPressed: filtered.isEmpty ? null : _markAllPresent,
+                    icon: const Icon(Icons.done_all, size: 16),
+                    label: const Text('Todos presentes', style: TextStyle(fontSize: 12)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                  ),
                   FilledButton(
                     onPressed: dirtyCount > 0 ? _saveAll : null,
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
@@ -561,7 +592,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     return InkWell(
       onTap: () => _toggleReport(label == 'Reporte'),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 40),
         decoration: BoxDecoration(
           color: active ? theme.colorScheme.primary : null,
           borderRadius: BorderRadius.circular(6),
@@ -852,7 +884,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           if (!isMobile) Expanded(flex: 2, child: cCurso),
           if (!isMobile) Expanded(flex: 2, child: cNivel),
           if (!isMobile) Expanded(flex: 2, child: cModalidad),
-          SizedBox(width: isMobile ? 130 : 250, child: cAsist),
+          SizedBox(width: isMobile ? 132 : 280, child: cAsist),
         ],
       ),
     );
@@ -940,7 +972,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       onTap: () => _setStatus(studentId, status),
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 12, vertical: isMobile ? 5 : 6),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 10, vertical: isMobile ? 8 : 6),
+        constraints: BoxConstraints(minHeight: isMobile ? 38 : 34),
         decoration: BoxDecoration(
           color: active ? color.withAlpha(30) : null,
           border: Border.all(color: active ? color : Colors.grey.shade300),
@@ -1018,7 +1051,11 @@ Future<void> _printReport() async {
                       ];
                       final summaryRow = DataRow(
                         cells: [
-                          const DataCell(SizedBox(width: 180, child: Text(''))),
+                          const DataCell(SizedBox(
+                            width: 180,
+                            child: Text('Total del día',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                          )),
                           ...dayTotals.map((t) => DataCell(Text(
                             '${t.present}/${t.absent}/${t.excused}',
                             style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
@@ -1068,42 +1105,17 @@ Future<void> _printReport() async {
                       }).toList();
 
                       return SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            DataTable(
-                              showCheckboxColumn: false,
-                              columnSpacing: 4,
-                              headingRowHeight: 48,
-                              dataRowMinHeight: 0,
-                              dataRowMaxHeight: 0,
-                              columns: columns,
-                              rows: const [],
-                            ),
-                            DataTable(
-                              showCheckboxColumn: false,
-                              columnSpacing: 4,
-                              headingRowHeight: 0,
-                              dataRowMinHeight: 40,
-                              dataRowMaxHeight: 40,
-                              columns: columns,
-                              rows: [summaryRow],
-                            ),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                child: DataTable(
-                                  showCheckboxColumn: false,
-                                  columnSpacing: 4,
-                                  headingRowHeight: 0,
-                                  dataRowMinHeight: 40,
-                                  dataRowMaxHeight: 40,
-                                  columns: columns,
-                                  rows: studentRows,
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            showCheckboxColumn: false,
+                            columnSpacing: 4,
+                            headingRowHeight: 44,
+                            dataRowMinHeight: 40,
+                            dataRowMaxHeight: 40,
+                            columns: columns,
+                            rows: [summaryRow, ...studentRows],
+                          ),
                         ),
                       );
                     },

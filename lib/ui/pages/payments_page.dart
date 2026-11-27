@@ -323,6 +323,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return total;
   }
 
+  double _sumStudentDebt(List<StudentRecord> students) {
+    double total = 0;
+    for (final s in students) {
+      total += _getPendingDebt(s.id);
+    }
+    return total;
+  }
+
   int _getUnpaidCount(int studentId) {
     final now = DateTime.now();
     final late = (now.day / 7).ceil() > 2;
@@ -1056,6 +1064,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final students = _filteredStudents;
     final paymentsTotal = _viewMode == 'grid' ? _sumStudentTotals(students) : 0.0;
     final finesTotal = _viewMode == 'grid' ? _sumStudentFines(students) : 0.0;
+    final moraTotal = _viewMode == 'grid' ? _sumStudentDebt(students) : 0.0;
     final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
     final selected = _selectedStudentId == null
         ? null
@@ -1085,7 +1094,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           : null,
       body: Column(
         children: [
-          _buildToolbar(theme, students.length, paymentsTotal, finesTotal),
+          _buildToolbar(theme, students.length, paymentsTotal, finesTotal, moraTotal),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -1104,7 +1113,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return null;
   }
 
-  Widget _buildToolbar(ThemeData theme, int studentCount, double paymentsTotal, double finesTotal) {
+  Widget _buildToolbar(ThemeData theme, int studentCount, double paymentsTotal, double finesTotal, double moraTotal) {
     final width = MediaQuery.of(context).size.width;
     final isPhone = width < _phoneBreak;
     final hastaDropdown = _filterDropdown<int>(
@@ -1180,6 +1189,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           label: 'Total general',
           value: _money(paymentsTotal + finesTotal),
           color: Colors.blue),
+      _statBadge(theme,
+          icon: Icons.schedule,
+          label: 'Total mora',
+          value: _money(moraTotal),
+          color: Colors.red),
     ];
 
     return Padding(
@@ -1750,6 +1764,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       paymentCount: data.fold(0, (s, r) => s + r.paymentCount),
     );
     final maxCollected = data.fold(1.0, (s, r) => r.collected > s ? r.collected : s);
+    final mora = _activeStudents.fold<double>(0, (sum, s) => sum + _getPendingDebt(s.id));
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -1765,6 +1780,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments_outlined, Colors.green),
                 _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, Colors.orange),
                 _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.calculate_outlined, Colors.indigo),
+                _earningsCard(theme, 'Total Mora', _money(mora, decimals: true), Icons.schedule, Colors.red),
                 _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart_outlined, Colors.red),
                 _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up_rounded, totals.net >= 0 ? Colors.green : Colors.red),
               ];
