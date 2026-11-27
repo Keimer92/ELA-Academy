@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../database/database.dart';
+import 'd1_defaults.dart';
 
 /// Se activa mientras se aplican filas remotas del pull para que markDirty
 /// (registrado en dataChangeCallbacks) no reprograme otro sync en bucle.
@@ -142,7 +143,8 @@ class D1Config {
     if (url != null && url.isNotEmpty && key != null && key.isNotEmpty) return true;
     const fromDefineUrl = String.fromEnvironment('D1_WORKER_URL', defaultValue: '');
     const fromDefineKey = String.fromEnvironment('D1_SCHOOL_KEY', defaultValue: '');
-    return fromDefineUrl.isNotEmpty && fromDefineKey.isNotEmpty;
+    if (fromDefineUrl.isNotEmpty && fromDefineKey.isNotEmpty) return true;
+    return D1Defaults.isComplete;
   }
 
   static Future<void> configure(String url, String key) async {
@@ -155,6 +157,7 @@ class D1Config {
     if (fromDefine.isNotEmpty) return fromDefine;
     final v = await getSetting(_settingsUrlKey);
     if (v != null && v.isNotEmpty) return v;
+    if (D1Defaults.workerUrl.isNotEmpty) return D1Defaults.workerUrl;
     throw StateError('URL del worker no configurada.');
   }
 
@@ -163,6 +166,7 @@ class D1Config {
     if (fromDefine.isNotEmpty) return fromDefine;
     final v = await getSetting(_settingsKeyKey);
     if (v != null && v.isNotEmpty) return v;
+    if (D1Defaults.schoolKey.isNotEmpty) return D1Defaults.schoolKey;
     throw StateError('Clave de sincronización no configurada.');
   }
 
