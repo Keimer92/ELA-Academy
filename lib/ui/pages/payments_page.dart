@@ -662,7 +662,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
   Future<void> _showReceiptDialog(PaymentWithStudent p) async {
     final schoolName = await getSetting('school_name');
-    final logoStr = await getSetting('logo');
     final receivedByVal = await getSetting('received_by');
     final name = schoolName ?? 'ELA Academy';
     final receivedBy = receivedByVal ?? 'Alder Sandoval';

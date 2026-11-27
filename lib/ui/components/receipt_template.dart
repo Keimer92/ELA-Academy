@@ -639,10 +639,12 @@ class ReceiptRenderer {
     final key = GlobalKey();
     final completer = Completer<Uint8List>();
 
-    await precacheImage(
-      const AssetImage('assets/receipt/ela_emblem.png'),
-      _overlay!.context,
-    );
+    try {
+      await precacheImage(
+        const AssetImage('assets/receipt/ela_emblem.png'),
+        _overlay!.context,
+      );
+    } catch (_) {}
 
     final entry = OverlayEntry(
       builder: (_) => Positioned(
