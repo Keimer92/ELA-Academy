@@ -791,10 +791,18 @@ class _UsersPageState extends ConsumerState<UsersPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-          child: Text('👤 ${_users.length} usuario${_users.length != 1 ? 's' : ''}',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(180))),
+          child: Row(
+            children: [
+              Icon(Icons.people_outline, size: 16, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text('${_users.length} usuario${_users.length != 1 ? 's' : ''}',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(180))),
+            ],
+          ),
         ),
-        DataTable(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
           showCheckboxColumn: false,
           columnSpacing: 24,
           headingRowHeight: 48,
@@ -865,7 +873,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('👨‍🏫', style: TextStyle(fontSize: 12)),
+                            Icon(Icons.school_outlined, size: 13, color: theme.colorScheme.onSurfaceVariant),
                             const SizedBox(width: 4),
                             Text(u.teacherName!, style: const TextStyle(fontSize: 12)),
                           ],
@@ -897,6 +905,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               )),
             ]);
           }).toList(),
+          ),
         ),
       ],
     );

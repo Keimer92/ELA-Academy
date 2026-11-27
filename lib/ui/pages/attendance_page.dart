@@ -821,7 +821,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         border: Border.all(color: theme.dividerColor),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text('👥 ${filtered.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.people_outline, size: 15, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 5),
+          Text('${filtered.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+        ],
+      ),
     );
   }
 
@@ -832,7 +839,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text('✏️ $dirtyCount', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.edit_outlined, size: 15, color: theme.colorScheme.primary),
+          const SizedBox(width: 5),
+          Text('$dirtyCount', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
+        ],
+      ),
     );
   }
 

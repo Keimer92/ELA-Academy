@@ -681,13 +681,23 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   }
 
   Widget _buildEmpty() {
+    final theme = Theme.of(context);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('👨‍🏫', style: TextStyle(fontSize: 40)),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(Icons.school_outlined, size: 30, color: theme.colorScheme.primary),
+          ),
           const SizedBox(height: 16),
-          Text(_query.isNotEmpty ? 'No se encontraron profesores' : 'No hay profesores registrados'),
+          Text(_query.isNotEmpty ? 'No se encontraron profesores' : 'No hay profesores registrados',
+              style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150))),
         ],
       ),
     );
@@ -819,7 +829,9 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            child: DataTable(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
               showCheckboxColumn: false,
               columnSpacing: 16,
               headingRowHeight: 48,
@@ -921,6 +933,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                   ],
                 );
               }).toList(),
+              ),
             ),
           ),
         ),

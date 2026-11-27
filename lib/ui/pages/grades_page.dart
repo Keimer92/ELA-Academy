@@ -722,6 +722,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
+        final isCompact = constraints.maxWidth < 1120;
         final hp = isMobile ? 12.0 : 24.0;
 
         return Scaffold(
@@ -733,7 +734,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               // Toolbar + filters
               Padding(
                 padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 20, hp, 0),
-                child: isMobile
+                child: isCompact
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -753,10 +754,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                               child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                             ),
                             if (defaultTargetPlatform == TargetPlatform.windows)
-                              FilledButton.tonal(
+                              FilledButton.tonalIcon(
                                 onPressed: _handleCertClick,
                                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                                child: const Text('🎓 Certificados', style: TextStyle(fontSize: 13)),
+                                icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+                                label: const Text('Certificados', style: TextStyle(fontSize: 13)),
                               ),
                             InkWell(
                               onTap: () {
@@ -800,10 +802,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                           child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                         ),
                         if (defaultTargetPlatform == TargetPlatform.windows)
-                          FilledButton.tonal(
+                          FilledButton.tonalIcon(
                             onPressed: _handleCertClick,
                             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                            child: const Text('🎓 Certificados', style: TextStyle(fontSize: 13)),
+                            icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+                            label: const Text('Certificados', style: TextStyle(fontSize: 13)),
                           ),
                         ..._buildFilterDropdowns(theme, false),
                       ],
@@ -850,7 +853,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           ),
         ],
       ),
-              if (isMobile && _searchExpanded)
+              if (isCompact && _searchExpanded)
                 Positioned(
                   top: 0, left: 0, right: 0,
                   child: Material(
@@ -933,8 +936,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         color: Colors.blue.shade50,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text('👥 ${filtered.length}',
-          style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.people_outline, size: 15, color: Colors.blue.shade700),
+          const SizedBox(width: 5),
+          Text('${filtered.length}',
+              style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
+        ],
+      ),
     );
   }
 
@@ -945,8 +955,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         color: Colors.green.shade50,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text('✓ $filledCells/$totalCells',
-          style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_circle_outline, size: 15, color: Colors.green.shade700),
+          const SizedBox(width: 5),
+          Text('$filledCells/$totalCells',
+              style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
+        ],
+      ),
     );
   }
 
@@ -958,8 +975,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         border: Border.all(color: Colors.red.shade300),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text('⚠️ $errorCount inválida${errorCount != 1 ? "s" : ""}',
-          style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.error_outline, size: 15, color: Colors.red.shade700),
+          const SizedBox(width: 5),
+          Text('$errorCount inválida${errorCount != 1 ? "s" : ""}',
+              style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
+        ],
+      ),
     );
   }
 
@@ -971,8 +995,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.3)),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text('✏️ $dirtyCount cambio${dirtyCount != 1 ? "s" : ""}',
-          style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600, fontSize: 13)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.edit_outlined, size: 15, color: theme.colorScheme.primary),
+          const SizedBox(width: 5),
+          Text('$dirtyCount cambio${dirtyCount != 1 ? "s" : ""}',
+              style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600, fontSize: 13)),
+        ],
+      ),
     );
   }
 

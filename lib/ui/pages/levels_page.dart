@@ -146,13 +146,23 @@ class _LevelsPageState extends ConsumerState<LevelsPage> {
   }
 
   Widget _buildEmpty() {
-    return const Center(
+    final theme = Theme.of(context);
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('📚', style: TextStyle(fontSize: 40)),
-          SizedBox(height: 16),
-          Text('No hay niveles registrados'),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(Icons.layers_outlined, size: 30, color: theme.colorScheme.primary),
+          ),
+          const SizedBox(height: 16),
+          Text('No hay niveles registrados',
+              style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150))),
         ],
       ),
     );

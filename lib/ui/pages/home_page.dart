@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
@@ -115,10 +116,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                         physics: const NeverScrollableScrollPhysics(),
                         shrinkWrap: true,
                         children: [
-                          _statCard(theme, 'Estudiantes', _studentCount, Icons.people, Colors.blue, isMobile),
-                          _statCard(theme, 'Profesores', _teacherCount, Icons.school, Colors.green, isMobile),
-                          _statCard(theme, 'Niveles', _levelCount, Icons.layers, Colors.orange, isMobile),
-                          _statCard(theme, 'Pagos', _paymentCount, Icons.payments, Colors.purple, isMobile),
+                          _statCard(theme, 'Estudiantes', _studentCount, Icons.people, Colors.blue, isMobile,
+                              onTap: user?.hasPageAccess('students') == true ? () => context.go('/students') : null),
+                          _statCard(theme, 'Profesores', _teacherCount, Icons.school, Colors.green, isMobile,
+                              onTap: user?.hasPageAccess('teachers') == true ? () => context.go('/teachers') : null),
+                          _statCard(theme, 'Niveles', _levelCount, Icons.layers, Colors.orange, isMobile,
+                              onTap: user?.hasPageAccess('levels') == true ? () => context.go('/levels') : null),
+                          _statCard(theme, 'Pagos', _paymentCount, Icons.payments, Colors.purple, isMobile,
+                              onTap: user?.hasPageAccess('payments') == true ? () => context.go('/payments') : null),
                         ],
                       );
                     },
@@ -138,51 +143,62 @@ class _HomePageState extends ConsumerState<HomePage> {
     return 'Buenas noches';
   }
 
-  Widget _statCard(ThemeData theme, String label, int count, IconData icon, MaterialColor color, bool isMobile) {
+  Widget _statCard(ThemeData theme, String label, int count, IconData icon, MaterialColor color, bool isMobile,
+      {VoidCallback? onTap}) {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [color.withAlpha(20), theme.colorScheme.surface],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [color.withAlpha(20), theme.colorScheme.surface],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(isMobile ? 14 : 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: isMobile ? 36 : 44,
-                height: isMobile ? 36 : 44,
-                decoration: BoxDecoration(
-                  color: color.withAlpha(30),
-                  borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: EdgeInsets.all(isMobile ? 14 : 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: isMobile ? 36 : 44,
+                      height: isMobile ? 36 : 44,
+                      decoration: BoxDecoration(
+                        color: color.withAlpha(30),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(icon, color: color.shade600, size: isMobile ? 18 : 22),
+                    ),
+                    const Spacer(),
+                    if (onTap != null)
+                      Icon(Icons.arrow_forward, size: 14, color: theme.colorScheme.onSurface.withAlpha(80)),
+                  ],
                 ),
-                child: Icon(icon, color: color.shade600, size: isMobile ? 18 : 22),
-              ),
-              const Spacer(),
-              Text(
-                '$count',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  fontSize: isMobile ? 24 : 32,
-                  height: 1.1,
+                const Spacer(),
+                Text(
+                  '$count',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    fontSize: isMobile ? 24 : 32,
+                    height: 1.1,
+                  ),
                 ),
-              ),
-              SizedBox(height: isMobile ? 2 : 4),
-              Text(
-                label,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurface.withAlpha(150),
-                  fontSize: isMobile ? 12 : 13,
+                SizedBox(height: isMobile ? 2 : 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface.withAlpha(150),
+                    fontSize: isMobile ? 12 : 13,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

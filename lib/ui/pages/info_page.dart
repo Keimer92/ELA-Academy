@@ -7,9 +7,10 @@ class InfoPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 40, vertical: isMobile ? 20 : 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -49,8 +50,8 @@ class InfoPage extends ConsumerWidget {
                               fontWeight: FontWeight.w600)),
                     ),
                     const SizedBox(height: 16),
-                    SizedBox(
-                      width: 480,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
                       child: Text(
                         'Sistema de gestión escolar integral. Administración de estudiantes, '
                         'profesores, niveles, pagos, asistencia y calificaciones.',

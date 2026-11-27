@@ -431,7 +431,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildGeneralTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
       child: _SettingsCard(
         children: [
           _buildRow(
@@ -561,7 +561,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildBehaviorTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
       child: _SettingsCard(
         children: [
           _buildRow(
@@ -605,7 +605,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildPrinterTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
       child: _SettingsCard(
         children: [
           _buildRow(
@@ -658,7 +658,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Widget _buildWhatsAppTab(ThemeData theme) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 16 : 40, vertical: 32),
       child: _SettingsCard(
         children: [
           _buildRow(

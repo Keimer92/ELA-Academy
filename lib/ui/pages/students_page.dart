@@ -1388,6 +1388,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
+        final isCompact = constraints.maxWidth < 1180;
+        final useCards = constraints.maxWidth < 780;
         final hp = isMobile ? 12.0 : 24.0;
 
         return Scaffold(
@@ -1396,7 +1398,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
               // Filters bar
               Padding(
                 padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 24, hp, 0),
-                child: isMobile
+                child: isCompact
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1529,7 +1531,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         ? const Center(child: CircularProgressIndicator())
                         : filtered.isEmpty
                             ? _buildEmpty(theme)
-                            : _buildTable(theme, filtered, allSelected, isMobile: isMobile),
+                            : _buildTable(theme, filtered, allSelected, isMobile: useCards),
                   ),
                 ),
               ),
@@ -1667,8 +1669,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('👤', style: TextStyle(fontSize: 40)),
-          const SizedBox(height: 12),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(Icons.people_outline, size: 30, color: theme.colorScheme.primary),
+          ),
+          const SizedBox(height: 16),
           Text('No hay estudiantes', style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurface.withAlpha(120))),
           const SizedBox(height: 16),
           FilledButton.icon(
