@@ -262,6 +262,28 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         );
         return;
       }
+      final cursoCount = await countActiveCursosForTeacher(teacherId);
+      if (cursoCount > 0) {
+        if (!mounted) return;
+        await showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('No se puede eliminar'),
+            content: Text(
+              'El usuario "${u.name}" está vinculado al profesor ${u.teacherName ?? u.name}, '
+              'que tiene $cursoCount curso${cursoCount != 1 ? 's' : ''} activo${cursoCount != 1 ? 's' : ''}.\n\n'
+              'Cierra o elimina sus cursos (Profesores → Cursos) antes de eliminar.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Entendido'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
     }
     if (!mounted) return;
     final ok = await ConfirmDialog.show(

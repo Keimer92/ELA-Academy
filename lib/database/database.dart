@@ -901,6 +901,15 @@ Future<int> countStudentsForTeacher(int teacherId) async {
   return (rows.first['c'] as num).toInt();
 }
 
+Future<int> countActiveCursosForTeacher(int teacherId) async {
+  final d = await getDb();
+  final rows = d.select(
+    "SELECT COUNT(*) AS c FROM curso WHERE teacher_id = ? AND status = 'active'",
+    [teacherId],
+  );
+  return (rows.first['c'] as num).toInt();
+}
+
 Future<void> updateTeachersPermissions(int id, String permissions) async {
   final d = await getDb();
   d.execute('UPDATE teacher SET permissions = ?, updated_at = ? WHERE id = ?', [
