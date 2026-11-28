@@ -325,8 +325,10 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
     final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+      builder: (ctx) => _ControllerDisposer(
+        controllers: [nameCtrl, passwordCtrl],
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
           title: Text(existing == null ? 'Nuevo Usuario' : 'Editar Usuario'),
           content: SizedBox(
             width: 400,
@@ -445,6 +447,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               child: const Text('Guardar'),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -466,8 +469,10 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
     final result = await showDialog<Map<String, String?>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+      builder: (ctx) => _ControllerDisposer(
+        controllers: [nameCtrl, usernameCtrl, passwordCtrl],
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
           title: Text('Permisos: ${user.name}'),
           content: SizedBox(
             width: 400,
@@ -632,6 +637,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               child: const Text('Guardar'),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -1043,4 +1049,27 @@ class _UsersPageState extends ConsumerState<UsersPage> {
           )),
     );
   }
+}
+
+class _ControllerDisposer extends StatefulWidget {
+  const _ControllerDisposer({required this.controllers, required this.child});
+
+  final List<TextEditingController> controllers;
+  final Widget child;
+
+  @override
+  State<_ControllerDisposer> createState() => _ControllerDisposerState();
+}
+
+class _ControllerDisposerState extends State<_ControllerDisposer> {
+  @override
+  void dispose() {
+    for (final c in widget.controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
