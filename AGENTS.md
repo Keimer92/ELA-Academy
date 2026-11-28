@@ -49,7 +49,7 @@
 | `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |
 | `lib/services/sync_provider.dart` | SyncStateNotifier (StateNotifier), debounced auto-sync, full sync logic |
 | `lib/services/d1_sync.dart` | D1 client + `D1SyncEngine` (push/pull, cursores, tombstones, FKs por `sync_id`) + `D1Config` sobre la tabla local `d1_config` |
-| `lib/services/d1_defaults.dart` | URL pública del worker de la instancia kit-d1. **Nunca** la `schoolKey` |
+| `lib/services/d1_defaults.dart` | Conexión por defecto de la instancia kit-d1: URL del worker + clave del tenant (embebida, rotable) |
 | `lib/ui/pages/cloud_setup_page.dart` | Conexión al worker: importar `.key`, prueba y primera sincronización |
 | `lib/services/certificate_service.dart` | PPTX template → PDF/PNG via PowerPoint COM (PowerShell); per-student slide cloning + placeholder replacement |
 | `lib/services/backup_service.dart` | Respaldo manual (`VACUUM INTO`) a `Documents/ELA Academy/Backups` + importación selectiva de tablas desde un `.db` externo |
@@ -238,25 +238,25 @@ La tarjeta **Windows Build** ofrece tres subcards:
 
 ## Credenciales de la nube (D1) — regla de seguridad
 
-**La clave de sincronización (`schoolKey`) nunca se compila dentro de la app.** Es la credencial del tenant: quien la tiene entra al namespace sin otra verificación. Un APK/exe es un archivo extraíble, así que embeberla equivale a publicarla y además la vuelve irreemplazable.
+**La app lleva la clave del tenant embebida en `lib/services/d1_defaults.dart`** para que ningún usuario tenga que configurarla (decisión del dueño del proyecto: distribución privada, una sola escuela). Consecuencia aceptada: la clave es extraíble del APK/exe, así que **rotarla es la única mitigación** si el binario se filtra.
 
 | Pieza | Dónde vive | ¿Viaja al servidor? |
 |---|---|---|
 | `workerUrl` (pública) | `lib/services/d1_defaults.dart` + `d1_config` | No (solo se usa como destino) |
-| `schoolKey` (secreta) | tabla local `d1_config` (id = 1) | **No** |
+| `schoolKey` (secreta) | `d1_defaults.dart` (default) y `d1_config` (si se importó un `.key`) | **No** |
 | `device_id`, cursores push/pull | tabla local `d1_config` | No |
 
 - `d1_config` **no está en el manifiesto de sync** (`d1Tables` en `d1_sync.dart`) ni en `_localOnlySettings`: simplemente no se envía nunca. No la añadas a `d1Tables`.
 - Los settings legacy `d1_worker_url`/`d1_school_key`/`d1_device_id`/`d1_pull_cursor`/`d1_push_cursor` se migran a `d1_config` al arrancar (`_migrateD1Config()` en `database.dart`) y se **borran** de `settings` para que no se suban. Siguen en `_localOnlySettings` como red de seguridad si alguna fila vieja reaparece.
-- Prioridad de resolución (`D1Config`): `--dart-define=D1_WORKER_URL/D1_SCHOOL_KEY` → `d1_config` → `D1Defaults` (solo URL). `isConfigured()` es verdadero si hay URL + clave en `d1_config`, si vienen por define, o si `D1Defaults` trae ambas (hoy no, a propósito).
-- Entrega de la clave al dispositivo, en orden de preferencia:
-  1. **Archivo `.key`** — JSON `{ "workerUrl": "...", "schoolKey": "..." }`, importado desde *Configuración → Conexión a la nube → Importar archivo .key* (`_importKey()` en `cloud_setup_page.dart`, vía `FilePicker`).
-  2. **Manual** en la misma pantalla.
-  3. **Build**: `flutter build ... --dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...` (útil solo para builds internos).
-- **Rotación / revocación** (lado kit-d1, no en este repo): cada dispositivo debería recibir su propia clave con
-  `node generate-key.mjs --dir <instancia> --nueva`. El worker valida contra el KV `SCHOOL_ROUTING` (`engine.ts` → `env.SCHOOL_ROUTING.get(schoolKey)`), así que revocar un equipo = borrar esa entrada del KV; los demás siguen sincronizando.
-- **Respaldos**: `VACUUM INTO` copia el archivo completo, incluida `d1_config`. Un backup exportado contiene la clave — trátalo como secreto y no lo compartas. La importación selectiva de tablas no toca `d1_config` (no está en su mapa), así que importar un `.db` ajeno no roba ni pisa la identidad de nube del equipo.
-- Nunca escribas la clave en el repo, en `d1_defaults.dart`, en un comentario, en un log ni en un mensaje de commit.
+- Prioridad de resolución (`D1Config`): `--dart-define=D1_WORKER_URL/D1_SCHOOL_KEY` → `d1_config` → `D1Defaults`. O sea, un `.key` importado manda sobre lo embebido; así se puede dar una clave distinta a un equipo sin tocar el código.
+- Entrega de la clave, en orden de preferencia:
+  1. **Embebida** (`D1Defaults.schoolKey`) — caso normal, cero configuración.
+  2. **Archivo `.key`** — JSON `{ "workerUrl": "...", "schoolKey": "..." }`, importado desde *Configuración → Conexión a la nube → Importar archivo .key* (`_importKey()` en `cloud_setup_page.dart`, vía `FilePicker`). Útil para dar a un equipo una clave propia.
+  3. **Manual** en la misma pantalla.
+  4. **Build**: `flutter build ... --dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...`.
+- **Rotación / revocación** (lado kit-d1): `node generate-key.mjs --dir <instancia> --nueva` emite otra clave y la registra en el KV `SCHOOL_ROUTING`; el worker valida con `env.SCHOOL_ROUTING.get(schoolKey)` (`engine.ts`). Borrar una entrada del KV revoca ese equipo. Tras rotar, actualiza `D1Defaults.schoolKey` y vuelve a compilar.
+- **Respaldos**: `VACUUM INTO` copia el archivo completo, incluida `d1_config`. Un backup exportado puede contener la clave — trátalo como secreto. La importación selectiva de tablas no toca `d1_config` (no está en su mapa), así que importar un `.db` ajeno no roba ni pisa la identidad de nube del equipo.
+- No subas la clave a un log, a un mensaje de commit ni a la documentación. Si algún día se distribuye fuera de la escuela, vuelve al esquema sin clave embebida (`.key` + clave por dispositivo).
 
 ## Historial de cursos (`student_curso_history`)
 
@@ -335,7 +335,7 @@ class _XxxPageState extends ConsumerState<XxxPage> {
 - Certificate button hidden on Android (Windows-only feature)
 - WhatsApp pending auto-send: `_processPendingPayments()` en cola al conectarse
 - WhatsApp engine etajado por Compass Go en `whatsapp_engine/` (`index.js` single-file + `node.exe`), instalado junto al exe por CMake
-- D1 config se lee de `--dart-define` (`D1_WORKER_URL`/`D1_SCHOOL_KEY`), de la tabla local `d1_config` o, para la URL, de `D1Defaults`. La clave nunca se compila
+- D1 config se lee de `--dart-define` (`D1_WORKER_URL`/`D1_SCHOOL_KEY`), de la tabla local `d1_config` o de `D1Defaults` (URL + clave embebidas). Un `.key` importado manda sobre lo embebido
 - DataTable horizontal scroll removed from all pages (tables fill full card width)
 - Cursos dialog auto-populates form on first open (matches edit mode)
 - Cursos: el nombre se autogenera como `Curso <inicio> - <fin>` y se sincroniza al cambiar los años (deja de autogenerarse si el usuario lo edita); la matrícula es explícita vía `_showEnrollPicker` / `setStudentCurso` (crear curso o botón "Matricular" por curso), ya no se asigna en bloque al activar
