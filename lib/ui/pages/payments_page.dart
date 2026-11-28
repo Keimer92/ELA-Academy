@@ -1431,7 +1431,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 return InkWell(
                   onTap: () => setState(() => _selectedStudentId = s.id),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                     decoration: BoxDecoration(
                       color: selected ? theme.colorScheme.primaryContainer : null,
                       border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(60))),
@@ -1439,16 +1439,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     child: Row(
                       children: [
                         Container(
-                          width: 36, height: 36,
+                          width: 34, height: 34,
                           decoration: BoxDecoration(
                             color: selected ? theme.colorScheme.primary : theme.colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(17),
                           ),
                           child: Center(
                             child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 14,
+                                  fontSize: 13,
                                   color: selected ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
                                 )),
                           ),
@@ -1457,36 +1457,53 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                              Text(s.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                  overflow: TextOverflow.ellipsis),
                               Text(
                                 _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '',
                                 style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120)),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ),
                         ),
-                        if (unpaid > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.red.shade50,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text('$unpaid', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade700)),
-                          ),
                         const SizedBox(width: 6),
-                        Text(_money(total), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.green.shade700)),
-                        if (unpaid > 0)
-                          IconButton(
-                            icon: const Icon(Icons.payments_outlined, size: 18),
-                            tooltip: 'Cobrar',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _openPaymentModal(
-                              s,
-                              defaultMonthIdx: _firstPendingMonthIdx(s.id),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_money(total),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.green.shade700)),
+                            Text(
+                              unpaid > 0 ? '$unpaid pend.' : 'Al día',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: unpaid > 0 ? FontWeight.w700 : FontWeight.w500,
+                                color: unpaid > 0 ? Colors.red.shade700 : theme.colorScheme.onSurface.withAlpha(140),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (unpaid > 0) ...[
+                          const SizedBox(width: 2),
+                          SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: IconButton(
+                              icon: const Icon(Icons.payments_outlined, size: 16),
+                              tooltip: 'Cobrar',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                              onPressed: () => _openPaymentModal(
+                                s,
+                                defaultMonthIdx: _firstPendingMonthIdx(s.id),
+                              ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -2099,7 +2116,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               return InkWell(
                 onTap: () => setState(() => _selectedStudentId = s.id),
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                   decoration: BoxDecoration(
                     color: selected ? theme.colorScheme.primaryContainer : null,
                     border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(60))),
@@ -2107,18 +2124,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   child: Row(
                     children: [
                       Container(
-                        width: 36,
-                        height: 36,
+                        width: 34,
+                        height: 34,
                         decoration: BoxDecoration(
                           color: selected ? theme.colorScheme.primary : Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(17),
                         ),
                         child: Center(
                           child: Text(
                             s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                              fontSize: 13,
                               color: selected ? theme.colorScheme.onPrimary : Colors.red.shade700,
                             ),
                           ),
