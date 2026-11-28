@@ -1120,9 +1120,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           _viewTab('grid', 'Pagos', isPhone),
           const SizedBox(width: 4),
-          _viewTab('earnings', 'Ganancias', isPhone),
-          const SizedBox(width: 4),
           _viewTab('pending', 'Pendientes', isPhone),
+          const SizedBox(width: 4),
+          _viewTab('earnings', 'Ganancias', isPhone),
         ],
       ),
     );
@@ -1958,8 +1958,29 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  PENDING VIEW
   // ═══════════════════════════════════════════════════════
 
-  Widget _buildPending(ThemeData theme) {
-    final pendingStudents = _activeStudents.where((s) {
+  // ═══════════════════════════════════════════════════════
+  //  PENDING (split layout)
+  // ═══════════════════════════════════════════════════════
+
+  List<({int index, String month, double amount, double fine})> _pendingMonthsFor(int studentId) {
+    final now = DateTime.now();
+    final late = (now.day / 7).ceil() > 2;
+    final out = <({int index, String month, double amount, double fine})>[];
+    for (int i = 0; i <= now.month - 1 && i < 12; i++) {
+      if (_monthStatus(studentId, i) != 'unpaid') continue;
+      if (i == now.month - 1 && !late) continue;
+      out.add((
+        index: i,
+        month: _months[i],
+        amount: _monthlyPrice,
+        fine: _getFineForMonth(i, _year),
+      ));
+    }
+    return out;
+  }
+
+  List<StudentRecord> _pendingStudents() {
+    return _activeStudents.where((s) {
       if (_filterTeacher != null && s.teacherId != _filterTeacher) return false;
       if (_filterCurso != null && s.cursoId != _filterCurso) return false;
       if (_query.isNotEmpty && !s.name.toLowerCase().contains(_query.toLowerCase())) return false;
@@ -1967,18 +1988,19 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       if (_pendingFilter == 4) return count > 3;
       return count == _pendingFilter;
     }).toList();
+  }
 
-    final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
+  Widget _buildPending(ThemeData theme) {
+    final pendingStudents = _pendingStudents();
+    final isPhone = MediaQuery.sizeOf(context).width < _phoneBreak;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(isPhone ? 0 : 24, 0, isPhone ? 0 : 24, isPhone ? 12 : 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Filter tabs
-          SingleChildScrollView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, 0),
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: isPhone ? 12 : 0),
             child: Row(
               children: [
                 _pendingTab('1 mes', 1),
@@ -1991,195 +2013,379 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 const SizedBox(width: 16),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text('👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''}',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withAlpha(180))),
+                  child: Text(
+                    '👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface.withAlpha(180),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          // List
-          Expanded(
-            child: pendingStudents.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.check_circle, size: 48, color: Colors.green),
-                        const SizedBox(height: 12),
-                        Text('No hay estudiantes con este nivel de retraso',
-                            style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120))),
-                      ],
-                    ),
-                  )
-                : isPhone
-                    ? _buildPendingCards(theme, pendingStudents)
-                    : Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: LayoutBuilder(
-                          builder: (context, tableConstraints) {
-                            final table = DataTable(
-                              showCheckboxColumn: false,
-                              columnSpacing: 16,
-                              headingRowHeight: 44,
-                              dataRowMinHeight: 48,
-                              columns: const [
-                                DataColumn(label: SizedBox(width: 30, child: Text('#', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                                DataColumn(label: SizedBox(width: 180, child: Text('Estudiante', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                                DataColumn(label: SizedBox(width: 120, child: Text('Profesor', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                                DataColumn(label: SizedBox(width: 70, child: Text('Atraso', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                                DataColumn(label: SizedBox(width: 100, child: Text('Adeudado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                                DataColumn(label: SizedBox(width: 130, child: Text('Acción', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                              ],
-                              rows: pendingStudents.asMap().entries.map((entry) {
-                                final i = entry.key;
-                                final s = entry.value;
-                                final unpaid = _getUnpaidCount(s.id);
-                                final debt = _getPendingDebt(s.id);
-                                return DataRow(
-                                  cells: [
-                                    DataCell(Text('${i + 1}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120)))),
-                                    DataCell(Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 32, height: 32,
-                                          decoration: BoxDecoration(
-                                            color: Colors.red.shade50,
-                                            borderRadius: BorderRadius.circular(16),
-                                          ),
-                                          child: Center(
-                                            child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
-                                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700)),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                      ],
-                                    )),
-                                    DataCell(Text(
-                                      _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '—',
-                                      style: const TextStyle(fontSize: 12),
-                                    )),
-                                    DataCell(Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: Colors.red.shade50,
-                                        borderRadius: BorderRadius.circular(10),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isMobile = constraints.maxWidth < _phoneBreak;
+              final selected = _selectedStudentId;
+              if (isMobile) {
+                if (selected == null) {
+                  return _buildPendingList(theme, pendingStudents, flat: true);
+                }
+                return _buildPendingDetail(theme, selected, isMobile: true);
+              }
+              final listWidth = constraints.maxWidth < _compactBreak ? 300.0 : 340.0;
+              return Row(
+                children: [
+                  SizedBox(
+                    width: listWidth,
+                    child: _buildPendingList(theme, pendingStudents),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 24, 24),
+                      child: selected == null
+                          ? Card(
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '👈',
+                                      style: TextStyle(
+                                        fontSize: 40,
+                                        color: theme.colorScheme.onSurface.withAlpha(80),
                                       ),
-                                      child: Text('$unpaid mes${unpaid != 1 ? 'es' : ''}',
-                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade700)),
-                                    )),
-                                    DataCell(Text(_money(debt, decimals: true),
-                                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700))),
-                                    DataCell(Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        FilledButton.tonal(
-                                          onPressed: () => _openPaymentModal(s,
-                                              defaultMonthIdx: _firstPendingMonthIdx(s.id)),
-                                          child: const Text('Pagar', style: TextStyle(fontSize: 12)),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.done_all, size: 18),
-                                          tooltip: 'Cobrar todos los meses pendientes',
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: () => _openPaymentModal(s, allPending: true),
-                                        ),
-                                      ],
-                                    )),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Selecciona un estudiante',
+                                      style: TextStyle(
+                                        color: theme.colorScheme.onSurface.withAlpha(120),
+                                      ),
+                                    ),
                                   ],
-                                );
-                              }).toList(),
-                            );
-                            if (tableConstraints.maxWidth < 680) {
-                              return SingleChildScrollView(
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: table,
                                 ),
-                              );
-                            }
-                            return SingleChildScrollView(child: table);
-                          },
-                        ),
-                      ),
+                              ),
+                            )
+                          : _buildPendingDetail(theme, selected),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildPendingCards(ThemeData theme, List<StudentRecord> students) {
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 80),
-      itemCount: students.length,
-      itemBuilder: (_, i) {
-        final s = students[i];
-        final unpaid = _getUnpaidCount(s.id);
-        final debt = _getPendingDebt(s.id);
-        final teacherName = _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '';
-        return Container(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-            child: Row(
+  Widget _buildPendingList(ThemeData theme, List<StudentRecord> students, {bool flat = false}) {
+    final content = students.isEmpty
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 38, height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(19),
-                  ),
-                  child: Center(
-                    child: Text(s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.red.shade700)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                      Text(
-                        '$unpaid mes${unpaid != 1 ? 'es' : ''}${teacherName.isNotEmpty ? ' · $teacherName' : ''}',
-                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(140)),
-                      ),
-                      Text(_money(debt, decimals: true),
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.red.shade700)),
-                    ],
-                  ),
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    FilledButton.tonal(
-                      onPressed: () => _openPaymentModal(s, defaultMonthIdx: _firstPendingMonthIdx(s.id)),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      ),
-                      child: const Text('Pagar', style: TextStyle(fontSize: 12)),
-                    ),
-                    TextButton(
-                      onPressed: () => _openPaymentModal(s, allPending: true),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      ),
-                      child: const Text('Cobrar todo', style: TextStyle(fontSize: 11)),
-                    ),
-                  ],
+                const Icon(Icons.check_circle, size: 44, color: Colors.green),
+                const SizedBox(height: 10),
+                Text(
+                  'No hay estudiantes con este nivel de retraso',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120)),
                 ),
               ],
             ),
-          ),
-        );
-      },
+          )
+        : ListView.builder(
+            padding: const EdgeInsets.only(bottom: 24),
+            itemCount: students.length,
+            itemBuilder: (_, i) {
+              final s = students[i];
+              final selected = s.id == _selectedStudentId;
+              final pending = _pendingMonthsFor(s.id);
+              final months = pending.length;
+              final debt = pending.fold<double>(0, (a, m) => a + m.amount + m.fine);
+              final teacherName =
+                  _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '';
+              return InkWell(
+                onTap: () => setState(() => _selectedStudentId = s.id),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                  decoration: BoxDecoration(
+                    color: selected ? theme.colorScheme.primaryContainer : null,
+                    border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(60))),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: selected ? theme.colorScheme.primary : Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Center(
+                          child: Text(
+                            s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: selected ? theme.colorScheme.onPrimary : Colors.red.shade700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.name,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              teacherName.isNotEmpty
+                                  ? teacherName
+                                  : '$months mes${months != 1 ? 'es' : ''}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: theme.colorScheme.onSurface.withAlpha(120),
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            _money(debt, decimals: true),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                          Text(
+                            '$months mes${months != 1 ? 'es' : ''}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: theme.colorScheme.onSurface.withAlpha(140),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+    if (flat) return content;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(24, 0, 8, 24),
+      clipBehavior: Clip.antiAlias,
+      child: content,
     );
+  }
+
+  Widget _buildPendingDetail(ThemeData theme, int studentId, {bool isMobile = false}) {
+    final student = _activeStudents.firstWhereOrNull((s) => s.id == studentId);
+    if (student == null) return const SizedBox();
+    final months = _pendingMonthsFor(studentId);
+    final total = months.fold<double>(0, (a, m) => a + m.amount + m.fine);
+    final fines = months.fold<double>(0, (a, m) => a + m.fine);
+    final teacherName = _teachers.firstWhereOrNull((t) => t.id == student.teacherId)?.name ?? '';
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primaryContainer.withAlpha(60),
+            border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(80))),
+          ),
+          child: Row(
+            children: [
+              if (isMobile)
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => setState(() => _selectedStudentId = null),
+                  tooltip: 'Volver a la lista',
+                ),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Center(
+                  child: Text(
+                    student.name.isNotEmpty ? student.name[0].toUpperCase() : '?',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      color: theme.colorScheme.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      student.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                    if (teacherName.isNotEmpty)
+                      Text(
+                        teacherName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withAlpha(150),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _money(total, decimals: true),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: Colors.red.shade700,
+                    ),
+                  ),
+                  Text(
+                    '${months.length} mes${months.length != 1 ? 'es' : ''} pendiente${months.length != 1 ? 's' : ''}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurface.withAlpha(150),
+                    ),
+                  ),
+                  if (fines > 0)
+                    Text(
+                      'Incluye ${_money(fines, decimals: true)} de multas',
+                      style: TextStyle(fontSize: 10, color: Colors.orange.shade700),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: months.isEmpty
+              ? Center(
+                  child: Text(
+                    'Sin meses pendientes con este filtro',
+                    style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120)),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  itemCount: months.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final m = months[i];
+                    return Container(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: theme.dividerColor.withAlpha(80)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.radio_button_unchecked, size: 16, color: Colors.red.shade300),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${m.month} $_year',
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                ),
+                                Text(
+                                  m.fine > 0
+                                      ? 'Mensualidad ${_money(m.amount, decimals: true)} · multa ${_money(m.fine, decimals: true)}'
+                                      : 'Mensualidad ${_money(m.amount, decimals: true)}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: m.fine > 0
+                                        ? Colors.orange.shade700
+                                        : theme.colorScheme.onSurface.withAlpha(140),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            _money(m.amount + m.fine, decimals: true),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(
+                            onPressed: () => _openPaymentModal(student, defaultMonthIdx: m.index),
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            ),
+                            child: const Text('Pagar', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: theme.dividerColor)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Total pendiente: ${_money(total, decimals: true)}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: months.isEmpty ? null : () => _openPaymentModal(student, allPending: true),
+                icon: const Icon(Icons.done_all, size: 16),
+                label: const Text('Cobrar todos', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (isMobile) {
+      return Container(color: theme.colorScheme.surface, child: body);
+    }
+    return Card(clipBehavior: Clip.antiAlias, child: body);
   }
 
   Widget _pendingTab(String label, int filter) {

@@ -58,7 +58,7 @@
 | `lib/router/app_router.dart` | GoRouter routes, _RouterNotifier, AppShell |
 | `lib/ui/themes/app_theme.dart` | 9 acentos macOS (`blue`…`slate`), fondos neutros, textTheme + todos los component themes |
 | `lib/ui/themes/theme_provider.dart` | `themeModeProvider` (default `system`), `activeThemeProvider` (default `blue`), `parseThemeMode`, aliases legacy |
-| `lib/ui/pages/payments_page.dart` | Full Tauri parity — SplitLayout, ~2100 lines |
+| `lib/ui/pages/payments_page.dart` | Full Tauri parity — pestañas Pagos · Pendientes · Ganancias; Pagos y Pendientes usan SplitLayout (lista de estudiantes a la izquierda, detalle a la derecha) |
 | `whatsapp_engine/index.js` | **Generado por Compass** — bundle single-file del motor canónico (gitignored) |
 | `whatsapp_engine/node.exe` | **Generado por Compass** — sidecar Node del motor (gitignored) |
 | `use-whatsapp-engine` | Marcador (vacío) que le dice a Compass que el proyecto usa el motor |
