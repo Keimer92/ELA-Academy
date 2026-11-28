@@ -128,8 +128,15 @@ Future<void> initAuth() async {
   // Drop legacy access_key column
   try { d.execute('ALTER TABLE users DROP COLUMN access_key'); } catch (_) {}
 
-  // Remove legacy admin-default
-  try { d.execute("DELETE FROM users WHERE sync_id = 'admin-default'"); } catch (_) {}
+  // Remove legacy admin-default (tombstone so the server doesn't resurrect it)
+  try {
+    d.execute(
+      "INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) "
+      "SELECT 'users', sync_id, ? FROM users WHERE sync_id = 'admin-default'",
+      [now()],
+    );
+    d.execute("DELETE FROM users WHERE sync_id = 'admin-default'");
+  } catch (_) {}
 
   // Ensure default Admin user always exists (fixed UUID, empty password)
   try {

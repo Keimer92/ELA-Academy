@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/sync_provider.dart';
@@ -72,14 +71,6 @@ class _SyncHistoryDialog extends ConsumerWidget {
         child: _body(context, theme, state),
       ),
       actions: [
-        TextButton.icon(
-          onPressed: () {
-            Navigator.of(context).pop();
-            context.go('/cloud-setup');
-          },
-          icon: const Icon(Icons.cloud_outlined, size: 16),
-          label: const Text('Conexión'),
-        ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cerrar'),
@@ -114,14 +105,6 @@ Widget _actionsBar(BuildContext context, WidgetRef ref, SyncState state) {
         runSpacing: 8,
         alignment: WrapAlignment.end,
         children: [
-          TextButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop();
-              context.go('/cloud-setup');
-            },
-            icon: const Icon(Icons.cloud_outlined, size: 16),
-            label: const Text('Conexión', style: TextStyle(fontSize: 12)),
-          ),
           TextButton(
             onPressed: () => Navigator.of(context).maybePop(),
             child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
