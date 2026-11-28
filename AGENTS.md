@@ -28,6 +28,9 @@
 - CRUD pages: ConsumerStatefulWidget, DataTable inside Card (full width, no horizontal scroll), AlertDialog forms
 - **Android: páginas edge-to-edge.** En móvil (`width < 600`) la página ocupa toda la pantalla: sin `Card` contenedor, sin padding lateral (máx. 12 px solo en barras de filtros/toolbar) y sin márgenes. Las filas van planas sobre el fondo del `Scaffold` con `Border(bottom: BorderSide(color: dividerColor))`, como `grades_page.dart` (`_buildMobileGradeList`). El `Card` con esquinas redondeadas y el padding de 24 px son solo para escritorio. Aplica a todas las páginas y a todas sus vistas (p. ej. en Pagos: lista, detalle, Ganancias y Pendientes)
 - **Buscador en móvil: `SearchOverlayButton`** (`lib/ui/components/search_overlay_button.dart`). No se usa un `TextField` inline en móvil: es una lupa de 40×40 que se coloca dentro de una fila/Wrap que ya existe y al pulsarla abre una barra superpuesta (OverlayEntry) con el campo enfocado. El `TextField` ancho se mantiene solo en escritorio
+- **Teléfonos con código de país.** En los modales de estudiante y de profesor el teléfono se captura con `CountryPhoneField` (`lib/ui/components/country_phone_field.dart`): selector de país con bandera (`assets/flags/*.svg` vía `SvgPicture`) + código de marcado, **Nicaragua (`+505`) por defecto**. El valor se guarda normalizado como `+<código><número>` (`composePhone`), que es exactamente lo que WhatsApp necesita para enviar recibos; al editar se separa con `countryFromPhone`/`phoneLocalPart`. La lista de países es `kCountries` en ese archivo (agregar uno = una entrada + el SVG en `assets/flags/`)
+- **Avatar obligatorio al crear/editar profesor.** `_showFormDialog` de `teachers_page.dart` valida `selectedAvatar` aparte del `Form` (`avatarError`) y `showAvatarPicker(..., allowClear: false)` para que no se pueda quitar
+- **Nuevo Profesor crea la cuenta con rol elegible.** El modal incluye el selector "Tipo de cuenta" (`Staff` por defecto / `Administrador`) que viaja como `role` a `createTeacherWithUser()`. Los roles válidos son solo `Administrador` y `Staff` (CHECK en el esquema)
 - Auth: `authStateProvider` (StateProvider<AuthUser?>) via Riverpod
 - Router: `appRouterProvider` (Provider<GoRouter>) with `_RouterNotifier` + `refreshListenable`
 - DB: synchronous-style `getDb()` (returns a wrapper around sqlite3.Database), no async ORM
@@ -46,6 +49,7 @@
 | `lib/services/auth_provider.dart` | authStateProvider, authInitProvider |
 | `lib/services/avatar_store.dart` | Avatares de usuario/profesor: caché en memoria + `settings` key `avatar_<username>` (sincroniza) |
 | `lib/ui/components/user_avatar.dart` | `UserAvatar` (imagen o inicial) + `showAvatarPicker` (grid de `assets/avatars/`) |
+| `lib/ui/components/country_phone_field.dart` | `CountryPhoneField` (bandera + código de país, Nicaragua por defecto), `kCountries`, `composePhone` / `countryFromPhone` / `phoneLocalPart` — teléfonos normalizados a `+<código><número>` para WhatsApp |
 | `lib/ui/components/brand_icons.dart` | `CloudflareIcon` / `WhatsAppIcon` (SVG de `assets/brand/`, tintados con `colorFilter`) + `kCloudflareOrange` / `kWhatsAppGreen` |
 | `lib/services/whatsapp_service.dart` | Node.js process manager for WhatsApp |
 | `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |

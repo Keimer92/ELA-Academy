@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/database.dart';
 import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
+import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
 import '../components/user_avatar.dart';
 
@@ -97,6 +98,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         startYear: int.tryParse(result['cursoStart'] ?? ''),
         endYear: int.tryParse(result['cursoEnd'] ?? ''),
         initialPassword: result['password'],
+        role: result['role'] ?? 'Staff',
       );
       if (mounted) {
         await _showCredentialsModal(
@@ -104,6 +106,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           created.username,
           created.password,
           created.passwordGenerated,
+          role: result['role'] ?? 'Staff',
         );
       }
       await AvatarStore.set(created.username, result['avatar']);
@@ -137,7 +140,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
 
   Future<void> _showCredentialsModal(
       String teacherName, String username, String password, bool generated,
-      {bool isReset = false}) async {
+      {bool isReset = false, String role = 'Staff'}) async {
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -150,8 +153,8 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
             Text(isReset
                 ? 'Se generó una nueva contraseña para $teacherName:'
                 : generated
-                    ? 'Se ha creado un usuario Staff para $teacherName.\nSe generó esta contraseña segura:'
-                    : 'Se ha creado un usuario Staff para $teacherName.\nEstos son sus datos de acceso:'),
+                    ? 'Se ha creado un usuario $role para $teacherName.\nSe generó esta contraseña segura:'
+                    : 'Se ha creado un usuario $role para $teacherName.\nEstos son sus datos de acceso:'),
             const SizedBox(height: 16),
             Container(
               width: double.infinity,
@@ -290,7 +293,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   Future<Map<String, String?>?> _showFormDialog(TeacherWithCount? initial) async {
     final nameCtrl = TextEditingController(text: initial?.name ?? '');
     final emailCtrl = TextEditingController(text: initial?.email ?? '');
-    final phoneCtrl = TextEditingController(text: initial?.phone ?? '');
+    final phoneCtrl = TextEditingController(text: phoneLocalPart(initial?.phone));
     final addressCtrl = TextEditingController(text: initial?.address ?? '');
     final cursoNameCtrl = TextEditingController();
     final cursoStartCtrl = TextEditingController();
@@ -298,7 +301,10 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final passwordCtrl = TextEditingController();
     String? selectedLevel = initial?.level;
     String? selectedModality = initial?.modality;
+    Country selectedCountry = countryFromPhone(initial?.phone);
     String? selectedAvatar = AvatarStore.of(initial?.username ?? initial?.name);
+    String selectedRole = 'Staff';
+    String? avatarError;
     final formKey = GlobalKey<FormState>();
     final levels = _levels;
     final modalities = _modalities;
@@ -355,9 +361,14 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                       if (selectedAvatar == null)
                         CircleAvatar(
                           radius: 26,
-                          backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
+                          backgroundColor: avatarError == null
+                              ? Theme.of(ctx).colorScheme.primaryContainer
+                              : Theme.of(ctx).colorScheme.errorContainer,
                           child: Icon(Icons.person_outline,
-                              size: 26, color: Theme.of(ctx).colorScheme.primary),
+                              size: 26,
+                              color: avatarError == null
+                                  ? Theme.of(ctx).colorScheme.primary
+                                  : Theme.of(ctx).colorScheme.error),
                         )
                       else
                         ClipOval(
@@ -367,9 +378,13 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () async {
-                            final picked = await showAvatarPicker(ctx, current: selectedAvatar);
+                            final picked = await showAvatarPicker(ctx,
+                                current: selectedAvatar, allowClear: false);
                             if (picked == null) return;
-                            setDialogState(() => selectedAvatar = picked.isEmpty ? null : picked);
+                            setDialogState(() {
+                              selectedAvatar = picked.isEmpty ? null : picked;
+                              if (selectedAvatar != null) avatarError = null;
+                            });
                           },
                           icon: const Icon(Icons.face_retouching_natural, size: 18),
                           label: Text(selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
@@ -378,6 +393,16 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                       ),
                     ],
                   ),
+                  if (avatarError != null) ...[
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Text(
+                        avatarError!,
+                        style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.error),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: nameCtrl,
@@ -399,13 +424,11 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  CountryPhoneField(
                     controller: phoneCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Teléfono',
-                      hintText: '+123456789',
-                      prefixIcon: Icon(Icons.phone_outlined, size: 20),
-                    ),
+                    country: selectedCountry,
+                    hint: '8888 8888',
+                    onCountryChanged: (c) => setDialogState(() => selectedCountry = c),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -510,8 +533,21 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Se creará un usuario Staff. Si dejas la contraseña vacía, se generará una segura.',
+                      'Se creará un usuario con acceso al sistema. Si dejas la contraseña vacía, se generará una segura.',
                       style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedRole,
+                      decoration: const InputDecoration(
+                        labelText: 'Tipo de cuenta',
+                        prefixIcon: Icon(Icons.admin_panel_settings_outlined, size: 20),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Staff', child: Text('Staff')),
+                        DropdownMenuItem(value: 'Administrador', child: Text('Administrador')),
+                      ],
+                      onChanged: (v) => setDialogState(() => selectedRole = v ?? 'Staff'),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -538,15 +574,21 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
             ),
             FilledButton(
               onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.of(ctx).pop({
+                final valid = formKey.currentState!.validate();
+                setDialogState(() => avatarError =
+                    (selectedAvatar == null || selectedAvatar!.isEmpty) ? 'Selecciona un avatar' : null);
+                if (!valid || avatarError != null) return;
+                Navigator.of(ctx).pop({
                     'name': nameCtrl.text.trim(),
                     'email': emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                    'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                    'phone': composePhone(selectedCountry, phoneCtrl.text).isEmpty
+                        ? null
+                        : composePhone(selectedCountry, phoneCtrl.text),
                     'address': addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
                     'level': selectedLevel,
                     'modality': selectedModality,
                     'avatar': selectedAvatar,
+                    if (!isEdit) 'role': selectedRole,
                     if (!isEdit) 'cursoName': cursoNameCtrl.text.trim(),
                     if (!isEdit) 'cursoStart': cursoStartCtrl.text.trim(),
                     if (!isEdit) 'cursoEnd': cursoEndCtrl.text.trim(),
@@ -555,7 +597,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                           ? null
                           : passwordCtrl.text.trim(),
                   });
-                }
               },
               child: const Text('Guardar'),
             ),

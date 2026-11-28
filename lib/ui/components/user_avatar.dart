@@ -59,7 +59,7 @@ class UserAvatar extends StatelessWidget {
   }
 }
 
-Future<String?> showAvatarPicker(BuildContext context, {String? current}) async {
+Future<String?> showAvatarPicker(BuildContext context, {String? current, bool allowClear = true}) async {
   final assets = await AvatarStore.available();
   if (!context.mounted) return null;
   return showDialog<String>(
@@ -104,7 +104,7 @@ Future<String?> showAvatarPicker(BuildContext context, {String? current}) async 
           ),
         ),
         actions: [
-          if (current != null && current.isNotEmpty)
+          if (allowClear && current != null && current.isNotEmpty)
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(''),
               child: const Text('Quitar', style: TextStyle(fontSize: 12)),

@@ -744,6 +744,7 @@ Future<CreatedTeacher> createTeacherWithUser({
   int? startYear,
   int? endYear,
   String? initialPassword,
+  String role = 'Staff',
 }) async {
   final d = await getDb();
   final ts = now();
@@ -771,9 +772,9 @@ Future<CreatedTeacher> createTeacherWithUser({
       [
         trimmedName,
         username,
-        'Staff',
+        role == 'Administrador' ? 'Administrador' : 'Staff',
         sha256Hex(plainPassword),
-        '[]',
+        '["students","teachers","levels","payments","attendance","grades","users","settings"]',
         teacherId,
         teacherSyncId,
         newSyncId(),

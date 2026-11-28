@@ -53,5 +53,6 @@ flutter:
     - assets/icons/
     - assets/avatars/
     - assets/brand/
+    - assets/flags/
     - assets/receipt/receipt.html
     - assets/receipt/ela_emblem.png

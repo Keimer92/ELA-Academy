@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
 import '../../utils/date_format.dart';
 
@@ -257,7 +258,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Future<Map<String, dynamic>?> _showForm(StudentRecord? initial) async {
     final nameCtrl = TextEditingController(text: capitalizeName(initial?.name ?? ''));
     final emailCtrl = TextEditingController(text: initial?.email ?? '');
-    final phoneCtrl = TextEditingController(text: initial?.phone ?? '');
+    final phoneCtrl = TextEditingController(text: phoneLocalPart(initial?.phone));
+    Country selectedCountry = countryFromPhone(initial?.phone);
     String birthIso = initial?.birthDate ?? '';
     int? teacherId = initial?.teacherId;
     int? cursoId = initial?.cursoId;
@@ -323,12 +325,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  CountryPhoneField(
                     controller: phoneCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Teléfono',
-                      prefixIcon: Icon(Icons.phone_outlined, size: 20),
-                    ),
+                    country: selectedCountry,
+                    hint: '8888 8888',
+                    onCountryChanged: (c) => setDState(() => selectedCountry = c),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -511,7 +512,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   Navigator.of(ctx).pop({
                     'name': capitalizeName(nameCtrl.text.trim()),
                     'email': emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                    'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                    'phone': composePhone(selectedCountry, phoneCtrl.text).isEmpty
+                        ? null
+                        : composePhone(selectedCountry, phoneCtrl.text),
                     'birthDate': birthIso.trim().isEmpty ? null : birthIso.trim(),
                     'teacherId': teacherId,
                     'level': level,
