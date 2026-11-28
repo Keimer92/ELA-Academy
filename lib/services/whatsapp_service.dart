@@ -277,7 +277,7 @@ class WhatsappService {
     _process!.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen((line) => debugPrint('WA_ENGINE_ERR: $line'));
+        .listen(_handleStderr);
 
     _process!.exitCode.then((_) {
       _process = null;
@@ -288,6 +288,22 @@ class WhatsappService {
         _runEngine();
       }
     });
+  }
+
+  void _handleStderr(String line) {
+    final text = line.trim();
+    if (text.isEmpty) return;
+    if (text.startsWith('{')) {
+      final match = RegExp(r'"level":(\d+)').firstMatch(text);
+      final level = int.tryParse(match?.group(1) ?? '') ?? 0;
+      debugPrint('${level >= 40 ? 'WA_ENGINE_ERR' : 'WA_ENGINE_LOG'}: $text');
+      return;
+    }
+    final lower = text.toLowerCase();
+    final isError = lower.contains('error') ||
+        lower.contains('failed') ||
+        lower.contains('exception');
+    debugPrint('${isError ? 'WA_ENGINE_ERR' : 'WA_ENGINE_LOG'}: $text');
   }
 
   void _handleStdout(String line) {
