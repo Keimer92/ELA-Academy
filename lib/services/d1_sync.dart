@@ -127,6 +127,7 @@ const _localOnlySettings = {
   'theme_mode',
   'staff_permissions',
   'sync_history',
+  'history_resync_v1',
   'pos_printer_name',
   'd1_worker_url',
   'd1_school_key',
@@ -397,8 +398,6 @@ DateTime? _parseTs(String? raw) {
   return DateTime.tryParse(s);
 }
 
-String _nowUtc() => DateTime.now().toUtc().toIso8601String();
-
 class D1SyncEngine {
   Future<D1SyncResult> syncNow() async {
     final url = await D1Config.workerUrl;
@@ -409,8 +408,15 @@ class D1SyncEngine {
 
     final pushCursorRaw = await D1Config.pushCursor;
     final pullCursorRaw = await D1Config.pullCursor;
-    final firstSync = pushCursorRaw == null || pushCursorRaw.isEmpty;
-    final pushFrom = _parseTs(pushCursorRaw)?.subtract(const Duration(minutes: 5));
+    // Un cursor en UTC (heredado) deja fuera todas las filas locales, que llevan
+    // `updated_at` en hora local. Se trata como primer sync para reenviar todo.
+    final legacyUtcCursor =
+        pushCursorRaw != null && pushCursorRaw.trim().endsWith('Z');
+    final firstSync =
+        pushCursorRaw == null || pushCursorRaw.trim().isEmpty || legacyUtcCursor;
+    final pushFrom = firstSync
+        ? null
+        : _parseTs(pushCursorRaw)?.subtract(const Duration(minutes: 5));
     final pullFrom = (pullCursorRaw == null || pullCursorRaw.isEmpty)
         ? '1970-01-01 00:00:00'
         : pullCursorRaw;
@@ -453,7 +459,7 @@ class D1SyncEngine {
 
     if (data.isNotEmpty || deletions.isNotEmpty) {
       await client.push({
-        'since': pushCursorRaw ?? '1970-01-01 00:00:00',
+        'since': firstSync ? '1970-01-01 00:00:00' : pushCursorRaw,
         'deviceId': deviceId,
         'data': data,
         'deletions': deletions,
@@ -461,9 +467,9 @@ class D1SyncEngine {
       if (deletions.isNotEmpty) {
         d.execute('DELETE FROM sync_deletions');
       }
-      await D1Config.setPushCursor(newestPushed ?? _nowUtc());
+      await D1Config.setPushCursor(newestPushed ?? now());
     } else if (firstSync) {
-      await D1Config.setPushCursor(_nowUtc());
+      await D1Config.setPushCursor(now());
     }
 
     final pull = await client.pull({'deviceId': deviceId, 'since': pullFrom});
@@ -558,13 +564,24 @@ class D1SyncEngine {
 
     for (final c in spec.computed) {
       final code = row.remove(c.column);
-      if (code == null) continue;
+      if (code == null) {
+        row[c.fk] = null;
+        continue;
+      }
       final local = d.select(
         'SELECT ${c.parentKey} AS id FROM ${c.parent} WHERE ${c.target} = ?',
         [code],
       );
       if (local.isNotEmpty) {
         row[c.fk] = local.first['id'];
+      } else if (c.fk == 'teacher_id' || c.fk == 'curso_id') {
+        // El profesor/curso no existe en este equipo: la fila sigue siendo
+        // válida, solo queda sin asignar (antes conservaba el id numérico ajeno).
+        row[c.fk] = null;
+      } else {
+        // Nota, asistencia, pago o historial de un estudiante desconocido:
+        // insertarlo con un id numérico ajeno lo colgaría de otro estudiante.
+        return false;
       }
     }
 
@@ -584,11 +601,50 @@ class D1SyncEngine {
     final sid = row['sync_id'] as String?;
     if (sid == null || sid.isEmpty) return false;
     row.remove('id');
+    if (spec.name == 'grade' && !_dropDuplicateGrade(d, row, sid)) return false;
     final exists = d.select('SELECT id, updated_at FROM ${spec.name} WHERE sync_id = ?', [sid]);
     if (exists.isEmpty) {
       _insert(d, spec.name, row);
     } else if (_remoteIsNewer(row['updated_at'], exists.first['updated_at'])) {
       _update(d, spec.name, 'sync_id', sid, row);
+    }
+    return true;
+  }
+
+  /// Las notas se identifican localmente por (estudiante, nivel) pero viajan por
+  /// `sync_id`: si dos equipos crearon la misma nota quedan dos filas. Se
+  /// conserva la más reciente y la otra se marca como borrada para que el
+  /// servidor también la elimine.
+  bool _dropDuplicateGrade(Database d, Map<String, dynamic> row, String sid) {
+    final studentId = row['student_id'];
+    final level = row['level'];
+    if (studentId == null || level == null) return true;
+    final dup = d.select(
+      'SELECT id, sync_id, updated_at FROM grade '
+      'WHERE student_id = ? AND level = ? AND sync_id != ?',
+      [studentId, level, sid],
+    );
+    if (dup.isEmpty) return true;
+    final incoming = _parseTs(row['updated_at'] as String?);
+    for (final r in dup) {
+      final dupTs = _parseTs(r['updated_at'] as String?);
+      if (dupTs != null && (incoming == null || dupTs.isAfter(incoming))) {
+        d.execute(
+          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+          ['grade', sid, now()],
+        );
+        return false;
+      }
+    }
+    for (final r in dup) {
+      final dupSid = r['sync_id'] as String?;
+      if (dupSid != null && dupSid.isNotEmpty) {
+        d.execute(
+          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+          ['grade', dupSid, now()],
+        );
+      }
+      d.execute('DELETE FROM grade WHERE id = ?', [r['id'] as int]);
     }
     return true;
   }

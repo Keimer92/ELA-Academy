@@ -103,6 +103,40 @@ Future<void> _ensureSchema(Database d) async {
   }
   await _migrateGradeDropFk(d);
   await _migrateD1Config(d);
+  _backfillSyncIds(d);
+}
+
+/// Los niveles y modalidades del seed nacieron sin `sync_id`, así que el motor
+/// de sync los descartaba (`WHERE sync_id IS NOT NULL`). Se les asigna uno para
+/// que viajen a la nube y al resto de equipos.
+///
+/// El historial de cursos se creó por migración con el `updated_at` viejo del
+/// estudiante, así que quedó siempre por detrás del cursor de push. Se re-sella
+/// una sola vez (marca local `history_resync_v1`, no se sincroniza) para que se
+/// suba y deje de estar solo en este equipo.
+void _backfillSyncIds(Database d) {
+  final ts = now();
+  for (final table in ['level', 'modality']) {
+    try {
+      d.execute(
+        "UPDATE $table SET sync_id = lower(hex(randomblob(16))), updated_at = ? "
+        "WHERE sync_id IS NULL OR sync_id = ''",
+        [ts],
+      );
+    } catch (_) {}
+  }
+  try {
+    final done = d.select(
+      "SELECT value FROM settings WHERE key = 'history_resync_v1'",
+    );
+    if (done.isEmpty) {
+      d.execute('UPDATE student_curso_history SET updated_at = ?', [ts]);
+      d.execute(
+        'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        ['history_resync_v1', '1', ts],
+      );
+    }
+  } catch (_) {}
 }
 
 Future<void> _migrateD1Config(Database d) async {
@@ -1179,6 +1213,25 @@ Future<void> deleteStudent(int id) async {
       'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
       ['student', syncId, ts],
     );
+  }
+  for (final table in const [
+    'grade',
+    'attendance',
+    'payment',
+    'payment_exemption',
+    'student_curso_history',
+  ]) {
+    final children = d.select('SELECT sync_id FROM $table WHERE student_id = ?', [id]);
+    for (final child in children) {
+      final childSyncId = child['sync_id'] as String?;
+      if (childSyncId != null && childSyncId.isNotEmpty) {
+        d.execute(
+          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+          [table, childSyncId, ts],
+        );
+      }
+    }
+    d.execute('DELETE FROM $table WHERE student_id = ?', [id]);
   }
   d.execute('DELETE FROM student WHERE id = ?', [id]);
   afterMutation();
