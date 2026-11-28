@@ -2435,6 +2435,7 @@ class _PaymentFormDialog extends StatefulWidget {
 }
 
 class _PaymentFormDialogState extends State<_PaymentFormDialog> {
+  final _formKey = GlobalKey<FormState>();
   double _amount = 0;
   double _discount = 0;
   String _date = '';
@@ -2476,7 +2477,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
     return AlertDialog(
       title: Text(isEditing ? 'Editar Pago' : 'Nuevo Pago'),
       content: Form(
-        key: GlobalKey<FormState>(),
+        key: _formKey,
         child: SizedBox(
           width: 420,
           child: SingleChildScrollView(
@@ -2492,34 +2493,61 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                   Text('Meses a pagar (${widget.availableMonths.length} disponible${widget.availableMonths.length != 1 ? 's' : ''})',
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: widget.availableMonths.map((m) {
-                      final checked = _selectedMonths.contains(m);
-                      return InkWell(
-                        onTap: () => setState(() {
-                          if (checked) { _selectedMonths.remove(m); } else { _selectedMonths.add(m); }
-                        }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: checked ? theme.colorScheme.primaryContainer : null,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: checked ? theme.colorScheme.primary : theme.dividerColor),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(checked ? Icons.check_box : Icons.check_box_outline_blank, size: 16,
-                                  color: checked ? theme.colorScheme.primary : null),
-                              const SizedBox(width: 4),
-                              Text(m, style: TextStyle(fontSize: 12, fontWeight: checked ? FontWeight.w600 : FontWeight.w400)),
-                            ],
-                          ),
-                        ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const cols = 3;
+                      const gap = 6.0;
+                      final cellW = (constraints.maxWidth - gap * (cols - 1)) / cols;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: widget.availableMonths.map((m) {
+                          final checked = _selectedMonths.contains(m);
+                          return SizedBox(
+                            width: cellW,
+                            child: InkWell(
+                              onTap: () => setState(() {
+                                if (checked) {
+                                  _selectedMonths.remove(m);
+                                } else {
+                                  _selectedMonths.add(m);
+                                }
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: checked ? theme.colorScheme.primaryContainer : null,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: checked ? theme.colorScheme.primary : theme.dividerColor,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      checked ? Icons.check_box : Icons.check_box_outline_blank,
+                                      size: 16,
+                                      color: checked ? theme.colorScheme.primary : null,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        m,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: checked ? FontWeight.w600 : FontWeight.w400,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       );
-                    }).toList(),
+                    },
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -2527,28 +2555,28 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        initialValue: _amount.toStringAsFixed(2),
+                        initialValue: '${_amount.round()}',
                         decoration: const InputDecoration(
                           labelText: 'Monto Base (C\$)',
                           isDense: true,
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: TextInputType.number,
                         onChanged: (v) => setState(() => _amount = double.tryParse(v) ?? 0),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: TextFormField(
-                        initialValue: _discount.toStringAsFixed(2),
+                        initialValue: '${_discount.round()}',
                         decoration: const InputDecoration(
                           labelText: 'Descuento (C\$)',
                           isDense: true,
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: TextInputType.number,
                         onChanged: (v) => setState(() => _discount = double.tryParse(v) ?? 0),
                       ),
                     ),
@@ -2559,11 +2587,11 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                   Row(
                     children: [
                       Text('Multa (C\$/mes): ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(180))),
-                      Text(perMonthFine > 0 ? 'C\$${perMonthFine.toStringAsFixed(2)}' : '—',
+                      Text(perMonthFine > 0 ? 'C\$${perMonthFine.round()}' : '—',
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: perMonthFine > 0 ? Colors.orange.shade700 : null)),
                       const SizedBox(width: 24),
                       Text('Total multa: ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(180))),
-                      Text(totalFine > 0 ? 'C\$${totalFine.toStringAsFixed(2)}' : '—',
+                      Text(totalFine > 0 ? 'C\$${totalFine.round()}' : '—',
                           style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: totalFine > 0 ? Colors.orange.shade700 : null)),
                     ],
                   ),
@@ -2579,7 +2607,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('Total a pagar:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                      Text('C\$${totalAmount.toStringAsFixed(2)}',
+                      Text('C\$${totalAmount.round()}',
                           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: theme.colorScheme.primary)),
                     ],
                   ),
