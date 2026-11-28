@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../services/file_saver.dart';
 import '../components/search_overlay_button.dart';
 
 const _monthNames = [
@@ -398,14 +399,19 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                             _modeToggle(theme),
                             _reportYearSelector(theme),
                             _reportMonthSelector(theme),
-                          if (defaultTargetPlatform != TargetPlatform.android)
-                              OutlinedButton.icon(
-                                onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
-                                    ? () => _printReport()
-                                    : null,
-                                icon: const Icon(Icons.print, size: 16),
-                                label: const Text('Imprimir', style: TextStyle(fontSize: 13)),
+                            OutlinedButton.icon(
+                              onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
+                                  ? () => _printReport()
+                                  : null,
+                              icon: Icon(
+                                Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
+                                size: 16,
                               ),
+                              label: Text(
+                                Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -493,8 +499,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                     onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
                         ? () => _printReport()
                         : null,
-                    icon: const Icon(Icons.print, size: 16),
-                    label: const Text('Imprimir', style: TextStyle(fontSize: 13)),
+                    icon: Icon(
+                      Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
+                      size: 16,
+                    ),
+                    label: Text(
+                      Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
                 ],
                 ..._buildFilterDropdowns(theme, false),
@@ -1040,11 +1052,22 @@ Future<void> _printReport() async {
       ),
     );
 
+    final fileName = 'asistencia_${_reportYear}_$_reportMonth.pdf';
     try {
-      await Printing.layoutPdf(
-        onLayout: (format) async => doc.save(),
-        name: 'asistencia_${_reportYear}_$_reportMonth',
-      );
+      final bytes = await doc.save();
+      if (Platform.isAndroid) {
+        final path = await FileSaver.savePdfToDownloads(fileName, bytes);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('PDF guardado en $path'), behavior: SnackBarBehavior.floating),
+          );
+        }
+      } else {
+        await Printing.layoutPdf(
+          onLayout: (format) async => bytes,
+          name: fileName,
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
