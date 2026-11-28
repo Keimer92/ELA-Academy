@@ -102,6 +102,40 @@ Future<void> _ensureSchema(Database d) async {
     } catch (_) {}
   }
   await _migrateGradeDropFk(d);
+  await _migrateD1Config(d);
+}
+
+Future<void> _migrateD1Config(Database d) async {
+  try {
+    d.execute('INSERT OR IGNORE INTO d1_config (id) VALUES (1)');
+    String? read(String key) {
+      final rows = d.select('SELECT value FROM settings WHERE key = ?', [key]);
+      if (rows.isEmpty) return null;
+      final v = rows.first['value'] as String?;
+      return (v == null || v.trim().isEmpty) ? null : v;
+    }
+
+    final url = read('d1_worker_url');
+    final key = read('d1_school_key');
+    final device = read('d1_device_id');
+    final pull = read('d1_pull_cursor');
+    final push = read('d1_push_cursor');
+    if (url == null && key == null && device == null && pull == null && push == null) return;
+
+    final row = d.select('SELECT worker_url FROM d1_config WHERE id = 1').first;
+    final current = (row['worker_url'] as String?) ?? '';
+    if (current.isEmpty) {
+      d.execute(
+        'UPDATE d1_config SET worker_url = ?, school_key = ?, device_id = ?, '
+        'pull_cursor = ?, push_cursor = ?, updated_at = ? WHERE id = 1',
+        [url ?? '', key ?? '', device ?? '', pull, push, now()],
+      );
+    }
+    d.execute(
+      "DELETE FROM settings WHERE key IN ('d1_worker_url','d1_school_key',"
+      "'d1_device_id','d1_pull_cursor','d1_push_cursor')",
+    );
+  } catch (_) {}
 }
 
 final Map<String, String> _localSchema = {
@@ -157,6 +191,14 @@ final Map<String, String> _localSchema = {
   'settings':
       'CREATE TABLE IF NOT EXISTS settings ('
       'key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT'
+      ')',
+  'd1_config':
+      'CREATE TABLE IF NOT EXISTS d1_config ('
+      'id INTEGER PRIMARY KEY CHECK (id = 1), '
+      "worker_url TEXT NOT NULL DEFAULT '', "
+      "school_key TEXT NOT NULL DEFAULT '', "
+      "device_id TEXT NOT NULL DEFAULT '', "
+      'pull_cursor TEXT, push_cursor TEXT, updated_at TEXT'
       ')',
   'users':
       'CREATE TABLE IF NOT EXISTS users ('
@@ -437,6 +479,7 @@ Future<void> recreateSchema(Database d) async {
     try { d.execute(sql); } catch (_) {}
   }
   await _migrateGradeDropFk(d);
+  await _migrateD1Config(d);
 }
 
 // ═══════════════════════════════════════════════════════════════

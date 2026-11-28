@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/d1_defaults.dart';
 import '../../services/d1_sync.dart';
 
 class CloudSetupPage extends StatefulWidget {
@@ -44,6 +47,8 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
         _urlCtrl.text = await D1Config.workerUrl;
         _keyCtrl.text = await D1Config.schoolKey;
         await _test();
+      } else if (D1Defaults.workerUrl.isNotEmpty) {
+        _urlCtrl.text = D1Defaults.workerUrl;
       }
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
@@ -73,6 +78,46 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
       if (mounted) setState(() => _status = 'Error: $e');
     } finally {
       if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _importKey() async {
+    try {
+      final res = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['key', 'json'],
+        withData: true,
+      );
+      if (res == null || res.files.isEmpty) return;
+      final file = res.files.single;
+      final bytes = file.bytes ??
+          (file.path != null ? await File(file.path!).readAsBytes() : null);
+      if (bytes == null) {
+        if (mounted) setState(() => _status = 'No se pudo leer el archivo');
+        return;
+      }
+      final decoded = jsonDecode(utf8.decode(bytes));
+      if (decoded is! Map) {
+        if (mounted) setState(() => _status = 'El archivo .key no es válido');
+        return;
+      }
+      final url = (decoded['workerUrl'] ?? '').toString().trim();
+      final key = (decoded['schoolKey'] ?? '').toString().trim();
+      if (url.isEmpty || key.isEmpty) {
+        if (mounted) {
+          setState(() => _status = 'El archivo .key debe traer workerUrl y schoolKey');
+        }
+        return;
+      }
+      setState(() {
+        _urlCtrl.text = url;
+        _keyCtrl.text = key;
+        _status = 'Archivo .key cargado';
+        _testOk = null;
+      });
+      await _test();
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Error al leer el archivo: $e');
     }
   }
 
@@ -180,6 +225,12 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                         ),
                       ],
                       const SizedBox(height: 24),
+                      OutlinedButton.icon(
+                        onPressed: _testing || _syncing ? null : _importKey,
+                        icon: const Icon(Icons.file_open_outlined, size: 18),
+                        label: const Text('Importar archivo .key'),
+                      ),
+                      const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: _testing ? null : _test,
                         icon: _testing

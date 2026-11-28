@@ -33,7 +33,7 @@
 - Passwords: SHA-256 via `sha256Hex()` from database.dart
 - Look macOS centralizado en `app_theme.dart`: fondos neutros (el acento tiñe controles, no el background), tipografía del sistema (Segoe UI), todos los component themes definidos ahí — no estilos inline por página
 - Temas: modo `system|light|dark` (setting `theme_mode`, default `system`) + acento (setting `theme`, 9 ids sin sufijo). `AppTheme.fromId()` y `parseThemeMode()` normalizan valores legacy sin escribir en DB. Selector en `_showThemePicker()` de `app_router.dart`
-- Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: archivo DB `school_tracker.db`, los settings `d1_worker_url`/`d1_school_key`/`d1_device_id`, las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
+- Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: archivo DB `school_tracker.db`, los settings `d1_worker_url`/`d1_school_key`/`d1_device_id` (se migran tal cual a `d1_config`), las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
 
 ## Key Files
 | File | Purpose |
@@ -48,8 +48,9 @@
 | `lib/services/whatsapp_service.dart` | Node.js process manager for WhatsApp |
 | `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |
 | `lib/services/sync_provider.dart` | SyncStateNotifier (StateNotifier), debounced auto-sync, full sync logic |
-| `lib/services/d1_sync.dart` | D1 client + `D1SyncEngine` (push/pull, cursores, tombstones, FKs por `sync_id`) |
-| `lib/ui/pages/cloud_setup_page.dart` | Conexión al worker (URL + clave), prueba y primera sincronización |
+| `lib/services/d1_sync.dart` | D1 client + `D1SyncEngine` (push/pull, cursores, tombstones, FKs por `sync_id`) + `D1Config` sobre la tabla local `d1_config` |
+| `lib/services/d1_defaults.dart` | URL pública del worker de la instancia kit-d1. **Nunca** la `schoolKey` |
+| `lib/ui/pages/cloud_setup_page.dart` | Conexión al worker: importar `.key`, prueba y primera sincronización |
 | `lib/services/certificate_service.dart` | PPTX template → PDF/PNG via PowerPoint COM (PowerShell); per-student slide cloning + placeholder replacement |
 | `lib/services/backup_service.dart` | Respaldo manual (`VACUUM INTO`) a `Documents/ELA Academy/Backups` + importación selectiva de tablas desde un `.db` externo |
 | `lib/router/app_router.dart` | GoRouter routes, _RouterNotifier, AppShell |
@@ -228,12 +229,34 @@ La tarjeta **Windows Build** ofrece tres subcards:
 - Every data mutation in `database.dart` appends to `dataChangeCallbacks` list; a 3-second debounce triggers `syncNow()`. NO hay polling periódico: el sync es 100% event-driven (cambio local, aviso WS, reconexión o botón manual). `applyingRemoteChanges` en `d1_sync.dart` se activa mientras se aplica el pull para que el callback de `markDirty` no reprograme un sync en bucle; los callbacks de la UI sí se disparan para refrescar pantallas.
 - `D1SyncEngine` itera las 12 tablas del manifiesto `sync.schema.json` de la instancia y hace `POST /push` + `POST /pull`
 - Columnas calculadas (`student_sync_id`, `teacher_sync_id`, `curso_sync_id`) se resuelven por `LEFT JOIN` local al enviar y se traducen a id local al recibir
-- Cursores: `d1_push_cursor` (reloj local, ventana de 5 min) y `d1_pull_cursor` (`serverTime` del worker); el primero solo avanza tras push exitoso
+- Cursores: `push_cursor` (reloj local, ventana de 5 min) y `pull_cursor` (`serverTime` del worker); el primero solo avanza tras push exitoso. Viven en la tabla local `d1_config`, no en `settings`
 - Conflictos: al aplicar filas remotas solo se sobrescribe si el `updated_at` remoto es más reciente que el local
 - Tombstones: `sync_deletions` local se envía como `deletions[{tabla, pk:[sync_id]}]` y se limpia tras push exitoso
 - `syncStateProvider` is watched by `_buildSyncIndicator()` in `app_router.dart` (spinner, orange dot, red icon)
 - Tiempo real: `D1Socket` conecta a `wss://<worker>/ws?key=<clave>` (Durable Object `SYNC_HUB`); al recibir `{type:'changes', from}` de otro dispositivo dispara un sync con debounce de 300 ms; al reconectar (`onStatus(true)`) también dispara un sync de puesta al día (no hay polling que cubra cambios perdidos durante la desconexión); reconexión con backoff 2→30 s y ping cada 30 s. El worker solo hace `broadcast` si hubo `realChanges > 0` en el push (`engine.ts`), así que no hay ecos.
 - No hay página de sincronización: el topbar tiene un botón de historial que abre `lib/ui/components/sync_history_dialog.dart` (últimos 50 syncs guardados en el setting local `sync_history`) y desde ahí se puede forzar "Sincronizar ahora"
+
+## Credenciales de la nube (D1) — regla de seguridad
+
+**La clave de sincronización (`schoolKey`) nunca se compila dentro de la app.** Es la credencial del tenant: quien la tiene entra al namespace sin otra verificación. Un APK/exe es un archivo extraíble, así que embeberla equivale a publicarla y además la vuelve irreemplazable.
+
+| Pieza | Dónde vive | ¿Viaja al servidor? |
+|---|---|---|
+| `workerUrl` (pública) | `lib/services/d1_defaults.dart` + `d1_config` | No (solo se usa como destino) |
+| `schoolKey` (secreta) | tabla local `d1_config` (id = 1) | **No** |
+| `device_id`, cursores push/pull | tabla local `d1_config` | No |
+
+- `d1_config` **no está en el manifiesto de sync** (`d1Tables` en `d1_sync.dart`) ni en `_localOnlySettings`: simplemente no se envía nunca. No la añadas a `d1Tables`.
+- Los settings legacy `d1_worker_url`/`d1_school_key`/`d1_device_id`/`d1_pull_cursor`/`d1_push_cursor` se migran a `d1_config` al arrancar (`_migrateD1Config()` en `database.dart`) y se **borran** de `settings` para que no se suban. Siguen en `_localOnlySettings` como red de seguridad si alguna fila vieja reaparece.
+- Prioridad de resolución (`D1Config`): `--dart-define=D1_WORKER_URL/D1_SCHOOL_KEY` → `d1_config` → `D1Defaults` (solo URL). `isConfigured()` es verdadero si hay URL + clave en `d1_config`, si vienen por define, o si `D1Defaults` trae ambas (hoy no, a propósito).
+- Entrega de la clave al dispositivo, en orden de preferencia:
+  1. **Archivo `.key`** — JSON `{ "workerUrl": "...", "schoolKey": "..." }`, importado desde *Configuración → Conexión a la nube → Importar archivo .key* (`_importKey()` en `cloud_setup_page.dart`, vía `FilePicker`).
+  2. **Manual** en la misma pantalla.
+  3. **Build**: `flutter build ... --dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...` (útil solo para builds internos).
+- **Rotación / revocación** (lado kit-d1, no en este repo): cada dispositivo debería recibir su propia clave con
+  `node generate-key.mjs --dir <instancia> --nueva`. El worker valida contra el KV `SCHOOL_ROUTING` (`engine.ts` → `env.SCHOOL_ROUTING.get(schoolKey)`), así que revocar un equipo = borrar esa entrada del KV; los demás siguen sincronizando.
+- **Respaldos**: `VACUUM INTO` copia el archivo completo, incluida `d1_config`. Un backup exportado contiene la clave — trátalo como secreto y no lo compartas. La importación selectiva de tablas no toca `d1_config` (no está en su mapa), así que importar un `.db` ajeno no roba ni pisa la identidad de nube del equipo.
+- Nunca escribas la clave en el repo, en `d1_defaults.dart`, en un comentario, en un log ni en un mensaje de commit.
 
 ## Historial de cursos (`student_curso_history`)
 
@@ -250,6 +273,7 @@ La tarjeta **Windows Build** ofrece tres subcards:
 - Import legacy: `estudiante LEFT JOIN grado` → `student` (nombre → `name` capitalizado, `grado` → nivel local por número, `sexo` M/F → `Masculino`/`Femenino`, `estudiante_retirado` → `status='inactive'`, `codigo` → `notes`). Los estudiantes quedan sin profesor asignado.
 - Import nativo: intersección de columnas (sin `id`), dedupe por `sync_id` y por `name`/`username`, traduce `teacher_sync_id`/`curso_sync_id`/`student_sync_id` a ids locales y sella `updated_at`; al final dispara `dataChangeCallbacks` para que el sync suba lo importado.
 - UI: pestaña "Respaldos" en `general_page.dart` (visible para todos los roles), con modal de selección de tablas y resumen de la importación.
+- El `.db` exportado incluye la tabla `d1_config`, o sea **la clave de sincronización**. Trata el archivo como secreto. Al importar tablas de un `.db` ajeno, `d1_config` se ignora: la identidad de nube del equipo nunca se pisa.
 
 ## WhatsApp Setup
 
@@ -285,7 +309,7 @@ copy /y node.exe "<ruta del proyecto>\whatsapp_engine\node.exe"
 - Android (release): `flutter build apk --release`
 - Static analysis: `flutter analyze` (must pass with 0 issues)
 - Build scripts: `build.bat` / `build.ps1` (menu-driven; each option opens a new console window)
-- Environment: pass `--dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...` o configurar desde la pantalla "Conexión a la nube" (se guarda en `settings`)
+- Environment: pass `--dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...` o configurar desde la pantalla "Conexión a la nube" (se guarda en la tabla local `d1_config`)
 
 ## Key Patterns
 ```dart
@@ -311,7 +335,7 @@ class _XxxPageState extends ConsumerState<XxxPage> {
 - Certificate button hidden on Android (Windows-only feature)
 - WhatsApp pending auto-send: `_processPendingPayments()` en cola al conectarse
 - WhatsApp engine etajado por Compass Go en `whatsapp_engine/` (`index.js` single-file + `node.exe`), instalado junto al exe por CMake
-- D1 config se lee de `--dart-define` (`D1_WORKER_URL`/`D1_SCHOOL_KEY`) o de `settings` (`d1_worker_url`/`d1_school_key`)
+- D1 config se lee de `--dart-define` (`D1_WORKER_URL`/`D1_SCHOOL_KEY`), de la tabla local `d1_config` o, para la URL, de `D1Defaults`. La clave nunca se compila
 - DataTable horizontal scroll removed from all pages (tables fill full card width)
 - Cursos dialog auto-populates form on first open (matches edit mode)
 - Cursos: el nombre se autogenera como `Curso <inicio> - <fin>` y se sincroniza al cambiar los años (deja de autogenerarse si el usuario lo edita); la matrícula es explícita vía `_showEnrollPicker` / `setStudentCurso` (crear curso o botón "Matricular" por curso), ya no se asigna en bloque al activar

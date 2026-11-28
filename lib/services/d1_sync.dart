@@ -113,12 +113,6 @@ const d1Tables = <D1TableSpec>[
   D1TableSpec(name: 'settings', pk: ['key'], cols: ['key', 'value', 'updated_at']),
 ];
 
-const _settingsUrlKey = 'd1_worker_url';
-const _settingsKeyKey = 'd1_school_key';
-const _settingsDeviceKey = 'd1_device_id';
-const _settingsPullCursor = 'd1_pull_cursor';
-const _settingsPushCursor = 'd1_push_cursor';
-
 const _localOnlySettings = {
   'last_sync',
   'fk_repaired',
@@ -134,13 +128,36 @@ const _localOnlySettings = {
   'staff_permissions',
   'sync_history',
   'pos_printer_name',
+  'd1_worker_url',
+  'd1_school_key',
+  'd1_device_id',
+  'd1_pull_cursor',
+  'd1_push_cursor',
 };
 
 class D1Config {
+  static Future<Row?> _read() async {
+    final d = await getDb();
+    final rows = d.select('SELECT * FROM d1_config WHERE id = 1');
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  static Future<void> _write(String sql, List<Object?> args) async {
+    final d = await getDb();
+    d.execute('INSERT OR IGNORE INTO d1_config (id) VALUES (1)');
+    d.execute(sql, [...args, now()]);
+  }
+
+  static String _str(Row? row, String col) {
+    if (row == null) return '';
+    return (row[col] as String?) ?? '';
+  }
+
   static Future<bool> isConfigured() async {
-    final url = await getSetting(_settingsUrlKey);
-    final key = await getSetting(_settingsKeyKey);
-    if (url != null && url.isNotEmpty && key != null && key.isNotEmpty) return true;
+    final row = await _read();
+    if (_str(row, 'worker_url').isNotEmpty && _str(row, 'school_key').isNotEmpty) {
+      return true;
+    }
     const fromDefineUrl = String.fromEnvironment('D1_WORKER_URL', defaultValue: '');
     const fromDefineKey = String.fromEnvironment('D1_SCHOOL_KEY', defaultValue: '');
     if (fromDefineUrl.isNotEmpty && fromDefineKey.isNotEmpty) return true;
@@ -148,15 +165,25 @@ class D1Config {
   }
 
   static Future<void> configure(String url, String key) async {
-    await setSetting(_settingsUrlKey, url.trim().replaceAll(RegExp(r'/+$'), ''));
-    await setSetting(_settingsKeyKey, key.trim());
+    await _write(
+      'UPDATE d1_config SET worker_url = ?, school_key = ?, updated_at = ? WHERE id = 1',
+      [url.trim().replaceAll(RegExp(r'/+$'), ''), key.trim()],
+    );
+  }
+
+  static Future<void> clear() async {
+    await _write(
+      "UPDATE d1_config SET worker_url = '', school_key = '', device_id = '', "
+      'pull_cursor = NULL, push_cursor = NULL, updated_at = ? WHERE id = 1',
+      const [],
+    );
   }
 
   static Future<String> get workerUrl async {
     const fromDefine = String.fromEnvironment('D1_WORKER_URL', defaultValue: '');
     if (fromDefine.isNotEmpty) return fromDefine;
-    final v = await getSetting(_settingsUrlKey);
-    if (v != null && v.isNotEmpty) return v;
+    final v = _str(await _read(), 'worker_url');
+    if (v.isNotEmpty) return v;
     if (D1Defaults.workerUrl.isNotEmpty) return D1Defaults.workerUrl;
     throw StateError('URL del worker no configurada.');
   }
@@ -164,29 +191,43 @@ class D1Config {
   static Future<String> get schoolKey async {
     const fromDefine = String.fromEnvironment('D1_SCHOOL_KEY', defaultValue: '');
     if (fromDefine.isNotEmpty) return fromDefine;
-    final v = await getSetting(_settingsKeyKey);
-    if (v != null && v.isNotEmpty) return v;
+    final v = _str(await _read(), 'school_key');
+    if (v.isNotEmpty) return v;
     if (D1Defaults.schoolKey.isNotEmpty) return D1Defaults.schoolKey;
     throw StateError('Clave de sincronización no configurada.');
   }
 
   static Future<String> get deviceId async {
-    final v = await getSetting(_settingsDeviceKey);
-    if (v != null && v.isNotEmpty) return v;
+    final v = _str(await _read(), 'device_id');
+    if (v.isNotEmpty) return v;
     final id = newSyncId();
-    await setSetting(_settingsDeviceKey, id);
+    await _write('UPDATE d1_config SET device_id = ?, updated_at = ? WHERE id = 1', [id]);
     return id;
   }
 
-  static Future<String?> get pullCursor => getSetting(_settingsPullCursor);
-  static Future<String?> get pushCursor => getSetting(_settingsPushCursor);
+  static Future<String?> get pullCursor async {
+    final v = _str(await _read(), 'pull_cursor');
+    return v.isEmpty ? null : v;
+  }
 
-  static Future<void> setPullCursor(String value) => setSetting(_settingsPullCursor, value);
-  static Future<void> setPushCursor(String value) => setSetting(_settingsPushCursor, value);
+  static Future<String?> get pushCursor async {
+    final v = _str(await _read(), 'push_cursor');
+    return v.isEmpty ? null : v;
+  }
+
+  static Future<void> setPullCursor(String value) async {
+    await _write('UPDATE d1_config SET pull_cursor = ?, updated_at = ? WHERE id = 1', [value]);
+  }
+
+  static Future<void> setPushCursor(String value) async {
+    await _write('UPDATE d1_config SET push_cursor = ?, updated_at = ? WHERE id = 1', [value]);
+  }
 
   static Future<void> clearCursors() async {
-    await setSetting(_settingsPullCursor, '');
-    await setSetting(_settingsPushCursor, '');
+    await _write(
+      'UPDATE d1_config SET pull_cursor = NULL, push_cursor = NULL, updated_at = ? WHERE id = 1',
+      const [],
+    );
   }
 }
 
