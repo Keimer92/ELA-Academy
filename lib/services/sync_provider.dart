@@ -260,9 +260,9 @@ final syncStateProvider = StateNotifierProvider<SyncStateNotifier, SyncState>((r
   return SyncStateNotifier();
 });
 
-final hideSyncIconProvider = StateProvider<bool>((ref) => true);
+final hideSyncIconProvider = StateProvider<bool>((ref) => false);
 
 final hideSyncIconInitProvider = FutureProvider<void>((ref) async {
   final v = await getSetting('hide_sync_icon');
-  ref.read(hideSyncIconProvider.notifier).state = v != 'false';
+  ref.read(hideSyncIconProvider.notifier).state = v == 'true';
 });

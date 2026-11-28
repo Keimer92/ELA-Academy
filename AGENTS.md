@@ -45,6 +45,7 @@
 | `lib/services/auth_provider.dart` | authStateProvider, authInitProvider |
 | `lib/services/avatar_store.dart` | Avatares de usuario/profesor: caché en memoria + `settings` key `avatar_<username>` (sincroniza) |
 | `lib/ui/components/user_avatar.dart` | `UserAvatar` (imagen o inicial) + `showAvatarPicker` (grid de `assets/avatars/`) |
+| `lib/ui/components/brand_icons.dart` | `CloudflareIcon` / `WhatsAppIcon` (SVG de `assets/brand/`, tintados con `colorFilter`) + `kCloudflareOrange` / `kWhatsAppGreen` |
 | `lib/services/whatsapp_service.dart` | Node.js process manager for WhatsApp |
 | `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |
 | `lib/services/sync_provider.dart` | SyncStateNotifier (StateNotifier), debounced auto-sync, full sync logic |
@@ -232,9 +233,9 @@ La tarjeta **Windows Build** ofrece tres subcards:
 - Cursores: `push_cursor` (reloj local, ventana de 5 min) y `pull_cursor` (`serverTime` del worker); el primero solo avanza tras push exitoso. Viven en la tabla local `d1_config`, no en `settings`
 - Conflictos: al aplicar filas remotas solo se sobrescribe si el `updated_at` remoto es más reciente que el local
 - Tombstones: `sync_deletions` local se envía como `deletions[{tabla, pk:[sync_id]}]` y se limpia tras push exitoso
-- `syncStateProvider` is watched by `_buildSyncIndicator()` in `app_router.dart` (spinner, orange dot, red icon)
+- `syncStateProvider` is watched by `_buildSyncIndicator()` in `app_router.dart`: chip interactivo con el logo real de Cloudflare (`CloudflareIcon` de `lib/ui/components/brand_icons.dart`) + punto de estado. Estados: azul "Sincronizando", rojo "Error de sync", gris "Sin conexión" (WS caído), ámbar "Cambios pendientes", verde "Al día". Clic abre el historial; long-press fuerza "Sincronizar ahora". Se oculta solo si el setting `hide_sync_icon` es `'true'` (por defecto visible)
 - Tiempo real: `D1Socket` conecta a `wss://<worker>/ws?key=<clave>` (Durable Object `SYNC_HUB`); al recibir `{type:'changes', from}` de otro dispositivo dispara un sync con debounce de 300 ms; al reconectar (`onStatus(true)`) también dispara un sync de puesta al día (no hay polling que cubra cambios perdidos durante la desconexión); reconexión con backoff 2→30 s y ping cada 30 s. El worker solo hace `broadcast` si hubo `realChanges > 0` en el push (`engine.ts`), así que no hay ecos.
-- No hay página de sincronización: el topbar tiene un botón de historial que abre `lib/ui/components/sync_history_dialog.dart` (últimos 50 syncs guardados en el setting local `sync_history`) y desde ahí se puede forzar "Sincronizar ahora" o "Reenviar todo" (limpia el `push_cursor` con `D1Config.clearPushCursor()` y hace un push completo; el `pull_cursor` se conserva)
+- No hay página de sincronización: el chip de sync del topbar abre `lib/ui/components/sync_history_dialog.dart` (últimos 50 syncs guardados en el setting local `sync_history`) y desde ahí se puede forzar "Sincronizar ahora" o "Reenviar todo" (limpia el `push_cursor` con `D1Config.clearPushCursor()` y hace un push completo; el `pull_cursor` se conserva)
 
 ## Credenciales de la nube (D1) — regla de seguridad
 

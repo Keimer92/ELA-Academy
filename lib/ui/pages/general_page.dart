@@ -48,7 +48,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   bool _unlimitedSaving = false;
   bool _unlimitedSaved = false;
   bool _autoStart = false;
-  bool _hideSyncIcon = true;
+  bool _hideSyncIcon = false;
   bool _resetting = false;
 
   List<String> _printers = [];
@@ -134,7 +134,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _hourStartCtrl.text = waHStart ?? '8';
           _hourEndCtrl.text = waHEnd ?? '20';
           _imageReceipts = waImg != 'false';
-          _hideSyncIcon = hideSync != 'false';
+          _hideSyncIcon = hideSync == 'true';
           _loading = false;
         });
       }
@@ -640,7 +640,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             ),
           _buildRow(
             icon: Icons.sync_outlined,
-            title: 'Ocultar indicador de sincronización',
+            title: 'Ocultar chip de sincronización',
             desc: 'No mostrar el icono de sync en la barra superior',
             child: Switch(
               value: _hideSyncIcon,

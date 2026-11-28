@@ -10,6 +10,7 @@ import '../services/auth_provider.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_store.dart';
 import '../services/sync_provider.dart';
+import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
 import '../ui/themes/app_theme.dart';
@@ -218,11 +219,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         title: const Text('ELA Academy'),
         actions: [
           _buildSyncIndicator(compact: true),
-          IconButton(
-            icon: const Icon(Icons.history),
-            tooltip: 'Historial de sincronización',
-            onPressed: () => showSyncHistoryDialog(context),
-          ),
           if (currentUser != null)
             GestureDetector(
               key: _userBtnKey,
@@ -366,55 +362,91 @@ class _AppShellState extends ConsumerState<AppShell> {
       builder: (context, ref, _) {
         final s = ref.watch(syncStateProvider);
         final hide = ref.watch(hideSyncIconProvider);
-        if (hide && s.lastError == null) return const SizedBox.shrink();
+        if (hide) return const SizedBox.shrink();
         final theme = Theme.of(context);
-        if (!s.syncing && !s.pending && s.lastError == null) return const SizedBox.shrink();
-        return GestureDetector(
-          onTap: () => showSyncHistoryDialog(context),
-          child: Tooltip(
-            message: s.syncing
-                ? 'Sincronizando...'
-                : s.lastError != null
-                    ? 'Error de sincronización'
-                    : 'Cambios pendientes',
-            child: Container(
-              padding: compact ? const EdgeInsets.all(6) : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                color: s.syncing
-                    ? Colors.blue.withValues(alpha: 0.1)
-                    : s.lastError != null
-                        ? Colors.red.withValues(alpha: 0.1)
-                        : Colors.orange.withValues(alpha: 0.1),
-              ),
-              child: compact
-                  ? (s.syncing
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Icon(
-                          s.lastError != null ? Icons.sync_problem : Icons.cloud_upload_outlined,
-                          size: 18,
-                          color: s.lastError != null ? Colors.red : Colors.orange,
-                        ))
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
+
+        final Color color;
+        final String label;
+        if (s.syncing) {
+          color = theme.colorScheme.primary;
+          label = 'Sincronizando';
+        } else if (s.lastError != null) {
+          color = const Color(0xFFEF4444);
+          label = 'Error de sync';
+        } else if (!s.realtime) {
+          color = const Color(0xFF94A3B8);
+          label = 'Sin conexión';
+        } else if (s.pending) {
+          color = const Color(0xFFF59E0B);
+          label = 'Cambios pendientes';
+        } else {
+          color = const Color(0xFF22C55E);
+          label = 'Al día';
+        }
+
+        return Tooltip(
+          message: s.lastError ?? '$label · Clic para ver el historial',
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => showSyncHistoryDialog(context),
+              onLongPress: s.syncing
+                  ? null
+                  : () => ref.read(syncStateProvider.notifier).syncNow(),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                height: 30,
+                padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 9),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: color.withValues(alpha: 0.30)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        s.syncing
-                            ? SizedBox(
-                                width: 14, height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
-                              )
-                            : Icon(
-                                s.lastError != null ? Icons.sync_problem : Icons.cloud_upload_outlined,
-                                size: 16,
-                                color: s.lastError != null ? Colors.red : Colors.orange,
-                              ),
-                        if (s.syncing) ...[
-                          const SizedBox(width: 4),
-                          Text('Sincronizando...',
-                              style: TextStyle(fontSize: 11, color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
-                        ],
+                        const CloudflareIcon(size: 16, color: kCloudflareOrange),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: theme.colorScheme.surface, width: 1.5),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
+                    if (!compact) ...[
+                      const SizedBox(width: 7),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                      if (s.syncing) ...[
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 11,
+                          height: 11,
+                          child: CircularProgressIndicator(strokeWidth: 1.8, color: color),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -447,15 +479,10 @@ class _AppShellState extends ConsumerState<AppShell> {
             const ReceiptToggleButton(),
           ],
           const Spacer(),
-          _buildSyncIndicator(compact: true),
+          _buildSyncIndicator(),
           const SizedBox(width: 8),
           if (Platform.isWindows) _buildWhatsappButton(),
           if (Platform.isWindows) const SizedBox(width: 8),
-          IconButton(
-            onPressed: () => showSyncHistoryDialog(context),
-            icon: Icon(Icons.history, color: theme.colorScheme.primary),
-            tooltip: 'Historial de sincronización',
-          ),
           const SizedBox(width: 4),
           if (currentUser != null)
             GestureDetector(

@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import '../../services/whatsapp_provider.dart';
 import '../../services/whatsapp_service.dart';
+import 'brand_icons.dart';
 
 class WhatsAppTopbarButton extends ConsumerStatefulWidget {
   const WhatsAppTopbarButton({super.key});
@@ -137,12 +138,15 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
                       ? const Color(0xFFFEE2E2)
                       : theme.colorScheme.onSurface.withAlpha(10),
                 ),
-                child: Icon(
-                  Icons.chat_outlined,
+                child: WhatsAppIcon(
                   size: 18,
                   color: waState.status == 'error'
-                      ? const Color(0xFFFCA5A5)
-                      : color,
+                      ? const Color(0xFFEF4444)
+                      : waState.status == 'connected'
+                          ? kWhatsAppGreen
+                          : waState.status == 'connecting' || waState.status == 'qr'
+                              ? kWhatsAppGreen.withValues(alpha: 0.5)
+                              : theme.colorScheme.onSurface.withAlpha(110),
                 ),
               ),
               Positioned(

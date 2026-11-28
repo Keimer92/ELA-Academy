@@ -28,6 +28,7 @@ dependencies:
   excel: ^4.0.0
   printing: ^5.14.3
   pdf: ^3.12.0
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -51,5 +52,6 @@ flutter:
     - pubspec.yaml
     - assets/icons/
     - assets/avatars/
+    - assets/brand/
     - assets/receipt/receipt.html
     - assets/receipt/ela_emblem.png
