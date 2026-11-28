@@ -160,6 +160,12 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
     await _runSync();
   }
 
+  Future<void> resyncAll() async {
+    _debounce?.cancel();
+    await D1Config.clearPushCursor();
+    await _runSync();
+  }
+
   Future<void> _runSync() async {
     if (state.syncing) return;
     state = state.copyWith(syncing: true, pending: false, lastError: null);

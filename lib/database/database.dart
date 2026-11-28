@@ -892,6 +892,15 @@ Future<void> deleteTeacher(int id) async {
   }
 }
 
+Future<int> countStudentsForTeacher(int teacherId) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT COUNT(*) AS c FROM student WHERE teacher_id = ? AND deleted_at IS NULL',
+    [teacherId],
+  );
+  return (rows.first['c'] as num).toInt();
+}
+
 Future<void> updateTeachersPermissions(int id, String permissions) async {
   final d = await getDb();
   d.execute('UPDATE teacher SET permissions = ?, updated_at = ? WHERE id = ?', [
@@ -2016,11 +2025,16 @@ Future<void> createAppUser({
 Future<void> deleteAppUser(int id) async {
   final d = await getDb();
   final ts = now();
+  final rows = d.select('SELECT teacher_id FROM users WHERE id = ?', [id]);
+  final teacherId = rows.isNotEmpty ? rows.first['teacher_id'] as int? : null;
   d.execute('UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?', [
     ts,
     ts,
     id,
   ]);
+  if (teacherId != null) {
+    await deleteTeacher(teacherId);
+  }
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();

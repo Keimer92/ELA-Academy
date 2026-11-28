@@ -237,15 +237,51 @@ class _UsersPageState extends ConsumerState<UsersPage> {
   // ── Delete ──
 
   Future<void> _delete(AppUserRow u) async {
-    final ok = await ConfirmDialog.show(context,
+    final teacherId = u.teacherId;
+    if (teacherId != null) {
+      final studentCount = await countStudentsForTeacher(teacherId);
+      if (studentCount > 0) {
+        if (!mounted) return;
+        await showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('No se puede eliminar'),
+            content: Text(
+              'El usuario "${u.name}" está vinculado al profesor ${u.teacherName ?? u.name}, '
+              'que tiene $studentCount estudiante${studentCount != 1 ? 's' : ''} '
+              'asignado${studentCount != 1 ? 's' : ''}.\n\n'
+              'Reasigna los estudiantes antes de eliminar.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Entendido'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
+    final ok = await ConfirmDialog.show(
+      context,
       title: 'Eliminar usuario',
-      message: '¿Eliminar el usuario "${u.name}"?',
+      message: teacherId != null
+          ? '¿Eliminar el usuario "${u.name}" y su profesor ${u.teacherName ?? u.name}?\n\n'
+              'Se eliminarán ambos: el profesor quedaría sin cuenta y se recrearía automáticamente.'
+          : '¿Eliminar el usuario "${u.name}"?',
     );
     if (ok == true) {
       await deleteAppUser(u.id);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Usuario "${u.name}" eliminado'), behavior: SnackBarBehavior.floating),
+          SnackBar(
+            content: Text(teacherId != null
+                ? 'Usuario y profesor "${u.teacherName ?? u.name}" eliminados'
+                : 'Usuario "${u.name}" eliminado'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
       await _load();

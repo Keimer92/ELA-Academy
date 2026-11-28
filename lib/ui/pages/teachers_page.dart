@@ -563,47 +563,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     return result;
   }
 
-  Future<void> _delete(TeacherWithCount t) async {
-    if (t.studentCount > 0) {
-      await showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('No se puede eliminar'),
-          content: Text(
-            'El profesor ${t.name} tiene ${t.studentCount} estudiante${t.studentCount != 1 ? 's' : ''} '
-            'asignado${t.studentCount != 1 ? 's' : ''}.\n\n'
-            'Elimina o reasigna los estudiantes primero.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Entendido'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-    final ok = await ConfirmDialog.show(
-      context,
-      title: 'Eliminar profesor',
-      message: '¿Eliminar al profesor ${t.name}?',
-    );
-    if (ok == true) {
-      await deleteTeacher(t.id);
-      await deleteAppUserByTeacherId(t.id);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Profesor eliminado'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      await _load();
-    }
-  }
-
   Future<void> _showCursos(TeacherWithCount t) async {
     await showDialog(
       context: context,
@@ -817,12 +776,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                       onPressed: () => _edit(t),
                       visualDensity: VisualDensity.compact,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      tooltip: 'Eliminar',
-                      onPressed: () => _delete(t),
-                      visualDensity: VisualDensity.compact,
-                    ),
                   ],
                 ),
               ],
@@ -934,11 +887,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                           icon: const Icon(Icons.edit_outlined, size: 18),
                           tooltip: 'Editar',
                           onPressed: () => _edit(t),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          tooltip: 'Eliminar',
-                          onPressed: () => _delete(t),
                         ),
                       ],
                     )),

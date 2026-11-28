@@ -229,6 +229,13 @@ class D1Config {
       const [],
     );
   }
+
+  static Future<void> clearPushCursor() async {
+    await _write(
+      'UPDATE d1_config SET push_cursor = NULL, updated_at = ? WHERE id = 1',
+      const [],
+    );
+  }
 }
 
 class D1SyncResult {

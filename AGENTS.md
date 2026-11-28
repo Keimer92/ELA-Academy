@@ -234,7 +234,7 @@ La tarjeta **Windows Build** ofrece tres subcards:
 - Tombstones: `sync_deletions` local se envía como `deletions[{tabla, pk:[sync_id]}]` y se limpia tras push exitoso
 - `syncStateProvider` is watched by `_buildSyncIndicator()` in `app_router.dart` (spinner, orange dot, red icon)
 - Tiempo real: `D1Socket` conecta a `wss://<worker>/ws?key=<clave>` (Durable Object `SYNC_HUB`); al recibir `{type:'changes', from}` de otro dispositivo dispara un sync con debounce de 300 ms; al reconectar (`onStatus(true)`) también dispara un sync de puesta al día (no hay polling que cubra cambios perdidos durante la desconexión); reconexión con backoff 2→30 s y ping cada 30 s. El worker solo hace `broadcast` si hubo `realChanges > 0` en el push (`engine.ts`), así que no hay ecos.
-- No hay página de sincronización: el topbar tiene un botón de historial que abre `lib/ui/components/sync_history_dialog.dart` (últimos 50 syncs guardados en el setting local `sync_history`) y desde ahí se puede forzar "Sincronizar ahora"
+- No hay página de sincronización: el topbar tiene un botón de historial que abre `lib/ui/components/sync_history_dialog.dart` (últimos 50 syncs guardados en el setting local `sync_history`) y desde ahí se puede forzar "Sincronizar ahora" o "Reenviar todo" (limpia el `push_cursor` con `D1Config.clearPushCursor()` y hace un push completo; el `pull_cursor` se conserva)
 
 ## Credenciales de la nube (D1) — regla de seguridad
 
@@ -340,6 +340,7 @@ class _XxxPageState extends ConsumerState<XxxPage> {
 - Cursos dialog auto-populates form on first open (matches edit mode)
 - Cursos: el nombre se autogenera como `Curso <inicio> - <fin>` y se sincroniza al cambiar los años (deja de autogenerarse si el usuario lo edita); la matrícula es explícita vía `_showEnrollPicker` / `setStudentCurso` (crear curso o botón "Matricular" por curso), ya no se asigna en bloque al activar
 - Al crear un profesor se pide también su "Curso inicial" (nombre + años, nombre autogenerado) y se crea como curso activo
+- **Usuarios y profesores se eliminan solo desde la página de Usuarios.** `deleteAppUser()` borra el usuario y, si tiene `teacher_id`, también el profesor (`deleteTeacher()`: hard delete + tombstone). Si el profesor tiene estudiantes asignados (`countStudentsForTeacher()`), la UI bloquea la eliminación. La página de Profesores ya no tiene botón de eliminar: si solo se borrara el usuario, `initAuth()` recrearía la cuenta al siguiente arranque porque el profesor seguiría existiendo
 - PaymentsPage full Tauri parity: SplitLayout, fine calc, expense CRUD, multi-month payments, bulk exemption
 - Build scripts spawn each option in a new console window
 - **Certificate generation:** Per-student PPTX built with `archive` 3.6.1 (ZipDecoder/ZipEncoder); placeholders `[[KEY]]` or `((KEY))` (`nombre|nota|nivel|profesor|fecha`) replaced per-page at the XML level, preserving layout
