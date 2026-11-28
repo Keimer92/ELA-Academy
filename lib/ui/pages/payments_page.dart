@@ -1616,13 +1616,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             child: LayoutBuilder(
               builder: (context, tableConstraints) {
                 final avail = tableConstraints.maxWidth;
-                final tableW = avail > 440 ? 440.0 : avail;
+                final tableW = avail;
                 const flex = [1.5, 1.35, 1.0, 1.0, 1.2];
                 const flexSum = 6.05;
-                final unit = ((tableW - 16) / flexSum).clamp(40.0, 200.0);
+                final unit = ((tableW - 48) / flexSum).clamp(40.0, 400.0);
                 double cw(int i) => unit * flex[i];
                 final table = DataTable(
-                horizontalMargin: 0,
+                horizontalMargin: 16,
                 showCheckboxColumn: false,
                 columnSpacing: 4,
                 headingRowHeight: 40,
