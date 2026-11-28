@@ -54,10 +54,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   double _finePerWeek = 50;
 
   int _delayMonthIdx = DateTime.now().month - 1;
-  bool _showDelayedOnly = false;
 
   // Pending view
-  int _pendingFilter = 1;
+  bool _showDelayedOnly = false;
 
   // Earnings
   Map<int, List<MonthlyExpenseRecord>> _expensesMap = {};
@@ -1985,8 +1984,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       if (_filterCurso != null && s.cursoId != _filterCurso) return false;
       if (_query.isNotEmpty && !s.name.toLowerCase().contains(_query.toLowerCase())) return false;
       final count = _getUnpaidCount(s.id);
-      if (_pendingFilter == 4) return count > 3;
-      return count == _pendingFilter;
+      return count >= 1;
     }).toList();
   }
 
@@ -1999,31 +1997,17 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, 0),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _pendingTab('1 mes', 1),
-                const SizedBox(width: 4),
-                _pendingTab('2 meses', 2),
-                const SizedBox(width: 4),
-                _pendingTab('3 meses', 3),
-                const SizedBox(width: 4),
-                _pendingTab('+3 meses', 4),
-                const SizedBox(width: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface.withAlpha(180),
-                    ),
-                  ),
+          child: Row(
+            children: [
+              Text(
+                '👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''} con pagos pendientes',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface.withAlpha(180),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -2040,6 +2024,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               }
               final listWidth = constraints.maxWidth < _compactBreak ? 300.0 : 340.0;
               return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
                     width: listWidth,
@@ -2292,11 +2277,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           child: months.isEmpty
               ? Center(
                   child: Text(
-                    'Sin meses pendientes con este filtro',
+                    'Sin meses pendientes',
                     style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120)),
                   ),
                 )
-              : ListView.separated(
+              : Scrollbar(
+                  child: ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   itemCount: months.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -2356,6 +2342,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       ),
                     );
                   },
+                  ),
                 ),
         ),
         Container(
@@ -2386,28 +2373,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       return Container(color: theme.colorScheme.surface, child: body);
     }
     return Card(clipBehavior: Clip.antiAlias, child: body);
-  }
-
-  Widget _pendingTab(String label, int filter) {
-    final active = _pendingFilter == filter;
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: () => setState(() => _pendingFilter = filter),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        constraints: const BoxConstraints(minHeight: 40),
-        decoration: BoxDecoration(
-          color: active ? theme.colorScheme.primaryContainer : null,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active ? theme.colorScheme.primary : theme.colorScheme.onSurface.withAlpha(180),
-            )),
-      ),
-    );
   }
 }
 
