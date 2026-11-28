@@ -10,6 +10,7 @@ import 'dart:convert';
 import '../../services/whatsapp_provider.dart';
 import '../../services/whatsapp_service.dart';
 import 'brand_icons.dart';
+import 'receipt_toggle_button.dart';
 
 class WhatsAppTopbarButton extends ConsumerStatefulWidget {
   const WhatsAppTopbarButton({super.key});
@@ -381,6 +382,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
               ],
             ),
           ),
+          const ReceiptToggleButton(),
         ],
       ),
     );

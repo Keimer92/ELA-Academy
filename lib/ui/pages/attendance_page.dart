@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
@@ -948,11 +951,106 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     );
   }
 Future<void> _printReport() async {
-    // For now just show a snackbar - printing via webview can be added later
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reporte listo para imprimir'), behavior: SnackBarBehavior.floating),
+    final saturdays = _reportSaturdays;
+    final students = _filteredStudents;
+    if (saturdays.isEmpty || students.isEmpty) return;
+
+    final satMap = <String, Map<int, String>>{
+      for (final d in saturdays) d: <int, String>{},
+    };
+    for (final r in _reportData) {
+      satMap[r.date]?[r.studentId] = r.status;
+    }
+
+    String mark(String date, int studentId) {
+      switch (satMap[date]?[studentId]) {
+        case 'present':
+          return 'P';
+        case 'absent':
+          return 'A';
+        case 'excused':
+          return 'J';
+        default:
+          return '-';
+      }
+    }
+
+    final dayHeaders = saturdays.map((d) {
+      final p = d.split('-');
+      final day = int.parse(p[2]);
+      final month = _monthNames[int.parse(p[1]) - 1].substring(0, 3);
+      return '$day $month';
+    }).toList();
+
+    final totals = saturdays.map((d) {
+      var p = 0, a = 0, j = 0;
+      for (final s in students) {
+        final st = satMap[d]?[s.id];
+        if (st == 'present') {
+          p++;
+        } else if (st == 'absent') {
+          a++;
+        } else if (st == 'excused') {
+          j++;
+        }
+      }
+      return '$p/$a/$j';
+    }).toList();
+
+    final rows = <List<String>>[
+      for (final s in students)
+        [s.name, ...saturdays.map((d) => mark(d, s.id))],
+      ['Total P/A/J', ...totals],
+    ];
+
+    final doc = pw.Document();
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.all(24),
+        build: (ctx) => [
+          pw.Text('Reporte de asistencia',
+              style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 2),
+          pw.Text('${_monthNames[_reportMonthInt - 1]} $_reportYear · ${students.length} estudiantes',
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+          pw.SizedBox(height: 12),
+          pw.TableHelper.fromTextArray(
+            headers: ['Estudiante', ...dayHeaders],
+            data: rows,
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+            headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+            cellStyle: const pw.TextStyle(fontSize: 9),
+            cellAlignment: pw.Alignment.centerLeft,
+            headerAlignment: pw.Alignment.centerLeft,
+            cellAlignments: {
+              0: pw.Alignment.centerLeft,
+              for (var i = 1; i <= saturdays.length; i++) i: pw.Alignment.center,
+            },
+            columnWidths: {
+              0: const pw.FlexColumnWidth(3),
+              for (var i = 1; i <= saturdays.length; i++) i: const pw.FlexColumnWidth(1),
+            },
+          ),
+          pw.SizedBox(height: 8),
+          pw.Text('P = presente · A = ausente · J = justificado · - = sin registrar',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+        ],
+      ),
+    );
+
+    try {
+      await Printing.layoutPdf(
+        onLayout: (format) async => doc.save(),
+        name: 'asistencia_${_reportYear}_$_reportMonth',
       );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo imprimir: $e'), behavior: SnackBarBehavior.floating),
+        );
+      }
     }
   }
 
@@ -996,10 +1094,14 @@ Future<void> _printReport() async {
                   shape: isMobile ? const RoundedRectangleBorder() : null,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
+                      final rawNameWidth = constraints.maxWidth - saturdays.length * 40 - 48;
+                      final nameWidth =
+                          rawNameWidth < 180 ? 180.0 : (rawNameWidth > 560 ? 560.0 : rawNameWidth);
+                      final tableWidth = nameWidth + saturdays.length * 40 + 48;
                       final columns = <DataColumn>[
                         DataColumn(
                           label: SizedBox(
-                            width: 180,
+                            width: nameWidth,
                             child: Text('Estudiante', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11)),
                           ),
                         ),
@@ -1013,8 +1115,8 @@ Future<void> _printReport() async {
                       ];
                       final summaryRow = DataRow(
                         cells: [
-                          const DataCell(SizedBox(
-                            width: 180,
+                          DataCell(SizedBox(
+                            width: nameWidth,
                             child: Text('Total del día',
                                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                           )),
@@ -1028,7 +1130,7 @@ Future<void> _printReport() async {
                         return DataRow(
                           cells: [
                             DataCell(SizedBox(
-                              width: 180,
+                              width: nameWidth,
                               child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                             )),
                             ...saturdays.map((d) {
@@ -1069,14 +1171,17 @@ Future<void> _printReport() async {
                       return SingleChildScrollView(
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
-                          child: DataTable(
-                            showCheckboxColumn: false,
-                            columnSpacing: 4,
-                            headingRowHeight: 44,
-                            dataRowMinHeight: 40,
-                            dataRowMaxHeight: 40,
-                            columns: columns,
-                            rows: [summaryRow, ...studentRows],
+                          child: SizedBox(
+                            width: tableWidth < constraints.maxWidth ? constraints.maxWidth : tableWidth,
+                            child: DataTable(
+                              showCheckboxColumn: false,
+                              columnSpacing: 4,
+                              headingRowHeight: 44,
+                              dataRowMinHeight: 40,
+                              dataRowMaxHeight: 40,
+                              columns: columns,
+                              rows: [summaryRow, ...studentRows],
+                            ),
                           ),
                         ),
                       );
