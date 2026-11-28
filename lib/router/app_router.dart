@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,28 +158,44 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (constraints.maxWidth < 600) {
           return _buildMobileLayout(theme, currentUser, activeTheme, navDests);
         }
-        return _buildDesktopLayout(theme, currentUser, navDests);
+        return _buildDesktopLayout(theme, currentUser, navDests, constraints.maxHeight);
       },
     );
   }
 
-  Widget _buildDesktopLayout(ThemeData theme, AuthUser? currentUser, List<_NavDest> navDests) {
+  Widget _buildDesktopLayout(
+    ThemeData theme,
+    AuthUser? currentUser,
+    List<_NavDest> navDests,
+    double maxHeight,
+  ) {
     final navSel = navDests.indexWhere((d) => d.branchIndex == widget.navigationShell.currentIndex);
+    final showLabels = maxHeight >= 760;
+    final itemExtent = showLabels ? 72.0 : 56.0;
+    final railHeight = math.max(navDests.length * itemExtent + 72, maxHeight);
     return Scaffold(
       body: Row(
         children: [
-          NavigationRail(
-            selectedIndex: navSel >= 0 ? navSel : 0,
-            onDestinationSelected: (i) => widget.navigationShell.goBranch(navDests[i].branchIndex),
-            labelType: NavigationRailLabelType.all,
-            backgroundColor: theme.colorScheme.surface,
-            minWidth: 56,
-            destinations: navDests.map((d) => NavigationRailDestination(
-              icon: Icon(d.icon),
-              selectedIcon: Icon(d.selectedIcon),
-              label: Text(d.label, style: const TextStyle(fontSize: 11)),
-            )).toList(),
-            trailing: _buildSidebarThemeButton(theme),
+          SizedBox(
+            width: showLabels ? 96 : 72,
+            child: SingleChildScrollView(
+              child: SizedBox(
+                height: railHeight,
+                child: NavigationRail(
+                  selectedIndex: navSel >= 0 ? navSel : 0,
+                  onDestinationSelected: (i) => widget.navigationShell.goBranch(navDests[i].branchIndex),
+                  labelType: showLabels ? NavigationRailLabelType.all : NavigationRailLabelType.none,
+                  backgroundColor: theme.colorScheme.surface,
+                  minWidth: 56,
+                  destinations: navDests.map((d) => NavigationRailDestination(
+                    icon: Tooltip(message: d.label, child: Icon(d.icon)),
+                    selectedIcon: Tooltip(message: d.label, child: Icon(d.selectedIcon)),
+                    label: Text(d.label, style: const TextStyle(fontSize: 11)),
+                  )).toList(),
+                  trailing: _buildSidebarThemeButton(theme),
+                ),
+              ),
+            ),
           ),
           const VerticalDivider(width: 1),
           Expanded(
