@@ -265,7 +265,14 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       if (newLevel != originalLevel && newLevel != null) {
         await updateStudentsLevelByTeacher(t.id, newLevel);
       }
-      await AvatarStore.set(t.username ?? t.name, result['avatar']);
+      final oldAvatarKey = (t.username ?? t.name).trim();
+      final newAvatarKey = (t.username ?? result['name'] ?? t.name).trim();
+      await AvatarStore.set(newAvatarKey, result['avatar']);
+      if (oldAvatarKey.isNotEmpty &&
+          newAvatarKey.isNotEmpty &&
+          oldAvatarKey.toLowerCase() != newAvatarKey.toLowerCase()) {
+        await AvatarStore.set(oldAvatarKey, null);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -850,9 +857,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
+            child: DataTable(
               showCheckboxColumn: false,
               columnSpacing: 16,
               headingRowHeight: 48,
@@ -877,21 +882,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     DataCell(Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 32, height: 32,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Center(
-                            child: Text(t.name.isNotEmpty ? t.name[0].toUpperCase() : '?',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                  color: theme.colorScheme.primary,
-                                )),
-                          ),
-                        ),
+                        UserAvatar(username: t.username ?? t.name, size: 32),
                         const SizedBox(width: 10),
                         Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       ],
@@ -954,7 +945,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                   ],
                 );
               }).toList(),
-              ),
             ),
           ),
         ),

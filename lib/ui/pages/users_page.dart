@@ -202,9 +202,12 @@ class _UsersPageState extends ConsumerState<UsersPage> {
       }
       final updatedName = result['name'] ?? u.name;
       final oldKey = (u.username ?? u.name).trim();
-      final newKey = (result['username'] ?? u.username ?? u.name).trim();
+      final typedUser = (result['username'] ?? '').trim();
+      final newKey = (typedUser.isEmpty ? (result['name'] ?? u.name) : typedUser).trim();
       await AvatarStore.set(newKey, result['avatar']);
-      if (oldKey.toLowerCase() != newKey.toLowerCase()) {
+      if (oldKey.isNotEmpty &&
+          newKey.isNotEmpty &&
+          oldKey.toLowerCase() != newKey.toLowerCase()) {
         await AvatarStore.set(oldKey, null);
       }
       if (mounted) {
@@ -868,9 +871,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
             ],
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
+        DataTable(
           showCheckboxColumn: false,
           columnSpacing: 24,
           headingRowHeight: 48,
@@ -890,17 +891,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               DataCell(Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 30, height: 30,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Center(
-                      child: Text(u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: theme.colorScheme.primary)),
-                    ),
-                  ),
+                  UserAvatar(username: u.username ?? u.name, size: 30),
                   const SizedBox(width: 10),
                   Text(u.name, style: const TextStyle(fontWeight: FontWeight.w500)),
                 ],
@@ -973,7 +964,6 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               )),
             ]);
           }).toList(),
-          ),
         ),
       ],
     );
