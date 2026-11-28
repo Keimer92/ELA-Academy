@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
 import '../ui/components/receipt_template.dart';
+import '../utils/date_format.dart';
 import 'whatsapp_service.dart';
 
 final whatsAppServiceProvider = Provider<WhatsappService>((ref) {
@@ -324,7 +325,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
         .replaceAll('{fine}', p.fine.toStringAsFixed(2))
         .replaceAll('{total}', total.toStringAsFixed(2))
         .replaceAll('{month}', '${p.month ?? ''} ${p.year ?? ''}')
-        .replaceAll('{date}', p.paymentDate);
+        .replaceAll('{date}', formatDate(p.paymentDate));
   }
 
   @override

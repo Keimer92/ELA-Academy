@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import '../../services/whatsapp_provider.dart';
 import '../../services/whatsapp_service.dart';
+import '../../utils/date_format.dart';
 import 'brand_icons.dart';
 import 'receipt_toggle_button.dart';
 
@@ -291,14 +292,6 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
     );
   }
 
-  String _formatDate(String dateStr) {
-    try {
-      final d = DateTime.parse(dateStr);
-      return '${d.day}/${d.month}/${d.year}';
-    } catch (_) {
-      return dateStr;
-    }
-  }
 
   String _formatCurrency(double amount) {
     return 'C\$${amount.toStringAsFixed(2)}';
@@ -584,7 +577,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
                     Text(p.studentName,
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
                         overflow: TextOverflow.ellipsis),
-                    Text(_formatDate(p.paymentDate),
+                    Text(formatDate(p.paymentDate),
                         style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(153))),
                   ],
                 ),

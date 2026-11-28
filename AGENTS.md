@@ -24,6 +24,7 @@
 ## Conventions
 - No comments in code unless necessary
 - Spanish UI labels
+- **Fechas y horas: `27/Nov/2026` y `8:35 A.M` en toda la UI.** Usar siempre los helpers de `lib/utils/date_format.dart` (`formatDate`, `formatTime`, `formatDateTime`) — en pantallas, modales, tablas, PDFs, recibos y mensajes de WhatsApp. El ISO `yyyy-MM-dd` (y `yyyy-MM`) queda reservado para la base de datos, el sync y los `TextEditingController` internos; se formatea solo al mostrarlo. No usar `DateFormat`/`intl` ni construir fechas a mano con `substring`
 - CRUD pages: ConsumerStatefulWidget, DataTable inside Card (full width, no horizontal scroll), AlertDialog forms
 - **Android: páginas edge-to-edge.** En móvil (`width < 600`) la página ocupa toda la pantalla: sin `Card` contenedor, sin padding lateral (máx. 12 px solo en barras de filtros/toolbar) y sin márgenes. Las filas van planas sobre el fondo del `Scaffold` con `Border(bottom: BorderSide(color: dividerColor))`, como `grades_page.dart` (`_buildMobileGradeList`). El `Card` con esquinas redondeadas y el padding de 24 px son solo para escritorio. Aplica a todas las páginas y a todas sus vistas (p. ej. en Pagos: lista, detalle, Ganancias y Pendientes)
 - **Buscador en móvil: `SearchOverlayButton`** (`lib/ui/components/search_overlay_button.dart`). No se usa un `TextField` inline en móvil: es una lupa de 40×40 que se coloca dentro de una fila/Wrap que ya existe y al pulsarla abre una barra superpuesta (OverlayEntry) con el campo enfocado. El `TextField` ancho se mantiene solo en escritorio
@@ -55,6 +56,7 @@
 | `lib/services/certificate_service.dart` | PPTX template → PDF/PNG via PowerPoint COM (PowerShell); per-student slide cloning + placeholder replacement |
 | `lib/services/backup_service.dart` | Respaldo manual (`VACUUM INTO`) a `Documents/ELA Academy/Backups` + importación selectiva de tablas desde un `.db` externo |
 | `lib/services/file_saver.dart` | `savePdfToDownloads()` (solo Android): MethodChannel `ela_academy/files` → `MainActivity.kt` → MediaStore en `Downloads/ELA Academy` |
+| `lib/utils/date_format.dart` | `formatDate` / `formatTime` / `formatDateTime` + `kShortMonths` — único formateador de fechas de la UI (`27/Nov/2026`, `8:35 A.M`) |
 | `lib/router/app_router.dart` | GoRouter routes, _RouterNotifier, AppShell |
 | `lib/ui/themes/app_theme.dart` | 9 acentos macOS (`blue`…`slate`), fondos neutros, textTheme + todos los component themes |
 | `lib/ui/themes/theme_provider.dart` | `themeModeProvider` (default `system`), `activeThemeProvider` (default `blue`), `parseThemeMode`, aliases legacy |

@@ -13,6 +13,7 @@ import '../../services/factory_reset.dart';
 import '../../services/sync_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
+import '../../utils/date_format.dart';
 import '../components/receipt_viewer.dart';
 
 const _monthNames = [
@@ -1002,10 +1003,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  String _formatBackupDate(DateTime d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
-  }
+  String _formatBackupDate(DateTime d) => formatDateTime(d);
 
   void _backupSnack(String message, {bool error = false}) {
     if (!mounted) return;

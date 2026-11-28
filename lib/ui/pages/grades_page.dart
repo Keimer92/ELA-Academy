@@ -10,8 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
-import '../../services/certificate_service.dart';
+import '../../services/certificate_service.dart' hide formatDate;
 import '../components/search_overlay_button.dart';
+import '../../utils/date_format.dart';
 
 class GradesPage extends ConsumerStatefulWidget {
   const GradesPage({super.key});
@@ -444,7 +445,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     }
     String selectedLevel = '';
     String format = 'pdf';
-    final dateCtrl = TextEditingController(text: _getSaturdayDate());
+    String certDate = _getSaturdayDate();
 
     await showDialog(
       context: context,
@@ -464,7 +465,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
             final r = await _generateCertificates(
               templatePath: templatePath!,
               level: selectedLevel,
-              date: dateCtrl.text.trim(),
+              date: certDate,
               format: format,
               certForAll: certForAll,
               onProgress: (current, total, name) {
@@ -544,7 +545,21 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                   ],
                   const SizedBox(height: 16),
                   TextFormField(
-                    controller: dateCtrl,
+                    key: ValueKey(certDate),
+                    initialValue: formatDate(certDate),
+                    readOnly: true,
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: ctx,
+                        initialDate: DateTime.tryParse(certDate) ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (d != null) {
+                        setDState(() => certDate =
+                            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+                      }
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Fecha de entrega',
                       prefixIcon: Icon(Icons.calendar_today, size: 18),
@@ -665,8 +680,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       },
     );
 
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    dateCtrl.dispose();
   }
 
   Future<Map<String, dynamic>> _generateCertificates({

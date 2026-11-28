@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../services/sync_provider.dart';
+import '../../utils/date_format.dart';
 
 Future<void> showSyncHistoryDialog(BuildContext context) {
   final isMobile = MediaQuery.sizeOf(context).width < 600;
@@ -165,7 +165,6 @@ Widget _actionsBar(BuildContext context, WidgetRef ref, SyncState state) {
 }
 
 Widget _body(BuildContext context, ThemeData theme, SyncState state) {
-  final formatter = DateFormat('dd/MM/yyyy · HH:mm');
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -252,7 +251,7 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                formatter.format(entry.time.toLocal()),
+                                formatDateTime(entry.time.toLocal()),
                                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                               ),
                               const SizedBox(height: 2),

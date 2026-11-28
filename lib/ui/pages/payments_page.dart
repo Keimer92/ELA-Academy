@@ -9,6 +9,7 @@ import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
 import '../components/receipt_viewer.dart';
 import '../components/search_overlay_button.dart';
+import '../../utils/date_format.dart';
 
 extension _FirstOrNull<T> on List<T> {
   T? firstWhereOrNull(bool Function(T) test) {
@@ -646,7 +647,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         'Recargo: C\$${p.fine.toStringAsFixed(2)}\n'
         'Total: C\$${(p.amount - p.discount + p.fine).toStringAsFixed(2)}\n'
         'Mes: ${p.month ?? ''}\n'
-        'Fecha: ${p.paymentDate}\n\n'
+        'Fecha: ${formatDate(p.paymentDate)}\n\n'
         'Gracias.';
     try {
       final service = ref.read(whatsAppServiceProvider);
@@ -787,7 +788,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               Text('Monto: C\$${(payment.amount - payment.discount).toStringAsFixed(2)}', style: const TextStyle(fontSize: 13)),
               if (fine > 0) Text('Multa: C\$${fine.toStringAsFixed(2)}', style: TextStyle(fontSize: 13, color: Colors.orange.shade700)),
               Text('Total: C\$${total.toStringAsFixed(2)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-              if (payment.paymentDate.isNotEmpty) Text('Fecha: ${payment.paymentDate}', style: const TextStyle(fontSize: 13)),
+              if (payment.paymentDate.isNotEmpty) Text('Fecha: ${formatDate(payment.paymentDate)}', style: const TextStyle(fontSize: 13)),
             ] else if (!exempt && status != 'future') ...[
               Text('Monto base: C\$${_monthlyPrice.toStringAsFixed(2)}', style: const TextStyle(fontSize: 13)),
               if (fine > 0) Text('Multa estimada: C\$${fine.toStringAsFixed(2)}', style: TextStyle(fontSize: 13, color: Colors.orange.shade700)),
@@ -2617,7 +2618,8 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        initialValue: _date,
+                        key: ValueKey(_date),
+                        initialValue: formatDate(_date),
                         decoration: const InputDecoration(
                           labelText: 'Fecha',
                           isDense: true,

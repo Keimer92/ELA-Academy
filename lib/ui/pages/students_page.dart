@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../components/search_overlay_button.dart';
+import '../../utils/date_format.dart';
 
 class _NameCapitalizer extends TextInputFormatter {
   @override
@@ -257,7 +258,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final nameCtrl = TextEditingController(text: capitalizeName(initial?.name ?? ''));
     final emailCtrl = TextEditingController(text: initial?.email ?? '');
     final phoneCtrl = TextEditingController(text: initial?.phone ?? '');
-    final birthCtrl = TextEditingController(text: initial?.birthDate ?? '');
+    String birthIso = initial?.birthDate ?? '';
     int? teacherId = initial?.teacherId;
     int? cursoId = initial?.cursoId;
     String? level = initial?.level;
@@ -331,10 +332,23 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
-                    controller: birthCtrl,
+                    key: ValueKey(birthIso),
+                    initialValue: birthIso.isEmpty ? '' : formatDate(birthIso),
+                    readOnly: true,
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: ctx,
+                        initialDate: DateTime.tryParse(birthIso) ?? DateTime(2000),
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime.now(),
+                      );
+                      if (d != null) {
+                        setDState(() => birthIso =
+                            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+                      }
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Fecha de nacimiento',
-                      hintText: 'YYYY-MM-DD',
                       prefixIcon: Icon(Icons.cake_outlined, size: 20),
                     ),
                   ),
@@ -448,10 +462,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     const SizedBox(height: 8),
                     ...history.map((h) {
                       final start = h.startedAt != null && h.startedAt!.length >= 10
-                          ? h.startedAt!.substring(0, 10)
+                          ? formatDate(h.startedAt)
                           : '—';
                       final end = h.endedAt != null && h.endedAt!.length >= 10
-                          ? h.endedAt!.substring(0, 10)
+                          ? formatDate(h.endedAt)
                           : null;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 6),
@@ -498,7 +512,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     'name': capitalizeName(nameCtrl.text.trim()),
                     'email': emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
                     'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                    'birthDate': birthCtrl.text.trim().isEmpty ? null : birthCtrl.text.trim(),
+                    'birthDate': birthIso.trim().isEmpty ? null : birthIso.trim(),
                     'teacherId': teacherId,
                     'level': level,
                     'modality': modality,
@@ -1334,12 +1348,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             _detailRow('Estado', s.status ?? '-'),
             _detailRow('Email', s.email ?? '-'),
             _detailRow('Teléfono', s.phone ?? '-'),
-            _detailRow('Fecha de nacimiento', s.birthDate ?? '-'),
+            _detailRow('Fecha de nacimiento', s.birthDate == null || s.birthDate!.isEmpty ? '-' : formatDate(s.birthDate)),
             _detailRow('Profesor', teacherName),
             _detailRow('Nivel', s.level ?? '-'),
             _detailRow('Modalidad', s.modality ?? '-'),
             _detailRow('Género', s.gender ?? '-'),
-            _detailRow('Fecha de inscripción', s.enrollmentDate ?? '-'),
+            _detailRow('Fecha de inscripción', s.enrollmentDate == null || s.enrollmentDate!.isEmpty ? '-' : formatDate(s.enrollmentDate)),
             if (s.notes != null && s.notes!.isNotEmpty)
               _detailRow('Notas', s.notes!),
           ],
@@ -1795,7 +1809,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     Text('Edad: ${calcAge(s.birthDate)}', style: const TextStyle(fontSize: 12)),
                     if (s.enrollmentDate != null) ...[
                       const SizedBox(width: 8),
-                      Flexible(child: Text('Reg: ${s.enrollmentDate}', style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
+                      Flexible(child: Text('Reg: ${formatDate(s.enrollmentDate)}', style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
                     ],
                   ],
                 ),
@@ -1949,7 +1963,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         cCurso: Text(cursoName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         cNivel: Text(s.level ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         cModalidad: Text(s.modality ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-        cRegistro: Text(s.enrollmentDate ?? '-', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(160))),
+        cRegistro: Text(formatDate(s.enrollmentDate).isEmpty ? '-' : formatDate(s.enrollmentDate), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(160))),
         cEstado: Align(alignment: Alignment.centerLeft, child: _statusChip(s.status ?? 'active', statusColor)),
         cAcciones: Row(
           mainAxisSize: MainAxisSize.min,

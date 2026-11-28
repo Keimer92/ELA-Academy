@@ -8,11 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../database/database.dart';
+import '../../utils/date_format.dart';
 
-const _months = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-];
 
 const _navy = Color(0xFF1B2F7A);
 const _navyTint = Color(0xFFE9EDF7);
@@ -129,16 +126,6 @@ class ReceiptTemplate extends StatelessWidget {
     final buf = StringBuffer();
     final line = ''.padLeft(_lineWidth, '-');
 
-    String formatDate(String iso) {
-      if (iso.isEmpty) return '---';
-      final p = iso.split('-');
-      if (p.length < 3) return iso;
-      final y = p[0], m = p[1], d = p[2];
-      final mi = int.tryParse(m);
-      final mn = (mi != null && mi >= 1 && mi <= 12) ? _months[mi - 1] : m;
-      return '$d/$mn/$y';
-    }
-
     String center(String text) {
       final t = text.trim();
       if (t.length >= _lineWidth) return t;
@@ -173,7 +160,7 @@ class ReceiptTemplate extends StatelessWidget {
 
     addLine('Recibo #:', payment.id.toString().padLeft(5, '0'));
     addLine('Estudiante:', payment.studentName);
-    addLine('Fecha:', formatDate(payment.paymentDate));
+    addLine('Fecha:', payment.paymentDate.isEmpty ? '---' : formatDate(payment.paymentDate));
     addLine('Concepto:', 'Pago ${payment.month ?? ''} ${payment.year ?? ''}');
 
     if (payment.discount > 0) {

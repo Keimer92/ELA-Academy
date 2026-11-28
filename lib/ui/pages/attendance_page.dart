@@ -12,6 +12,7 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/file_saver.dart';
 import '../components/search_overlay_button.dart';
+import '../../utils/date_format.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -595,7 +596,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           children: [
             const Icon(Icons.calendar_today, size: 16),
             const SizedBox(width: 8),
-            Text('$_selectedDate · Sábado',
+            Text('${formatDate(_selectedDate)} · Sábado',
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
           ],
         ),
@@ -987,12 +988,7 @@ Future<void> _printReport() async {
       }
     }
 
-    final dayHeaders = saturdays.map((d) {
-      final p = d.split('-');
-      final day = int.parse(p[2]);
-      final month = _monthNames[int.parse(p[1]) - 1].substring(0, 3);
-      return '$day $month';
-    }).toList();
+    final dayHeaders = saturdays.map((d) => formatDate(d)).toList();
 
     final totals = saturdays.map((d) {
       var p = 0, a = 0, j = 0;
@@ -1130,7 +1126,7 @@ Future<void> _printReport() async {
                         ),
                         ...saturdays.map((d) {
                           final parts = d.split('-');
-                          final label = '${int.parse(parts[2])} ${_monthNames[int.parse(parts[1]) - 1].substring(0, 3)}';
+                          final label = '${int.parse(parts[2])}/${kShortMonths[int.parse(parts[1]) - 1]}';
                           return DataColumn(
                             label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10)),
                           );

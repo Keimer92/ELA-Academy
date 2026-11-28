@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../utils/date_format.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -130,7 +131,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       setState(() {
         _studentCount = students.length;
         _schoolName = sn ?? 'ELA Academy';
-        _attendanceDate = 'Sábado ${sat.day.toString().padLeft(2, '0')}/${sat.month.toString().padLeft(2, '0')}/${sat.year}';
+        _attendanceDate = 'Sábado ${formatDate(sat)}';
         _present = present;
         _absent = absent;
         _excused = excused;
