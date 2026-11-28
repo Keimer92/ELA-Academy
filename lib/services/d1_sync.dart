@@ -129,6 +129,8 @@ const _localOnlySettings = {
   'sync_history',
   'history_resync_v1',
   'pos_printer_name',
+  // Ruta absoluta de Windows: no tiene sentido en otro equipo ni en Android.
+  'certificate_last_template',
   'd1_worker_url',
   'd1_school_key',
   'd1_device_id',
@@ -663,7 +665,9 @@ class D1SyncEngine {
     final key = pk.first;
     if (key == null) return false;
     if (table == 'settings') {
-      d.execute('DELETE FROM settings WHERE key = ?', [key]);
+      final k = key as String;
+      if (k.startsWith('d1_') || _localOnlySettings.contains(k)) return false;
+      d.execute('DELETE FROM settings WHERE key = ?', [k]);
     } else {
       d.execute('DELETE FROM $table WHERE sync_id = ?', [key]);
     }

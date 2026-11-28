@@ -261,6 +261,7 @@ La tarjeta **Windows Build** ofrece tres subcards:
 
 - `d1_config` **no está en el manifiesto de sync** (`d1Tables` en `d1_sync.dart`) ni en `_localOnlySettings`: simplemente no se envía nunca. No la añadas a `d1Tables`.
 - Los settings legacy `d1_worker_url`/`d1_school_key`/`d1_device_id`/`d1_pull_cursor`/`d1_push_cursor` se migran a `d1_config` al arrancar (`_migrateD1Config()` en `database.dart`) y se **borran** de `settings` para que no se suban. Siguen en `_localOnlySettings` como red de seguridad si alguna fila vieja reaparece.
+- Los `avatar_<username>` **sí se sincronizan** (viajan como ruta de asset, no como imagen; el catálogo de `assets/avatars/` viene en todas las instalaciones). Renombrar un profesor cambia el `username` y por tanto la clave: `updateTeacher()` devuelve el username nuevo para que `_edit()` mueva la imagen a la clave nueva y deje la vieja en `''`. `certificate_last_template` es local-only porque es una ruta absoluta de Windows; `_applyTombstone` ignora los tombstones de claves en `_localOnlySettings` para no borrar valores locales.
 - Prioridad de resolución (`D1Config`): `--dart-define=D1_WORKER_URL/D1_SCHOOL_KEY` → `d1_config` → `D1Defaults`. O sea, un `.key` importado manda sobre lo embebido; así se puede dar una clave distinta a un equipo sin tocar el código.
 - Entrega de la clave, en orden de preferencia:
   1. **Embebida** (`D1Defaults.schoolKey`) — caso normal, cero configuración.
