@@ -255,7 +255,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final originalLevel = t.level;
     final result = await _showFormDialog(t);
     if (result != null) {
-      await updateTeacher(
+      final updatedUsername = await updateTeacher(
         t.id,
         name: result['name']!,
         email: result['email'],
@@ -268,8 +268,10 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       if (newLevel != originalLevel && newLevel != null) {
         await updateStudentsLevelByTeacher(t.id, newLevel);
       }
+      // El avatar se guarda por nombre de usuario, y renombrar al profesor
+      // regenera el username: hay que mover la imagen a la clave nueva.
       final oldAvatarKey = (t.username ?? t.name).trim();
-      final newAvatarKey = (t.username ?? result['name'] ?? t.name).trim();
+      final newAvatarKey = (updatedUsername ?? t.username ?? result['name'] ?? t.name).trim();
       await AvatarStore.set(newAvatarKey, result['avatar']);
       if (oldAvatarKey.isNotEmpty &&
           newAvatarKey.isNotEmpty &&

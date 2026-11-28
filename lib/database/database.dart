@@ -873,7 +873,7 @@ Future<CreatedTeacher?> resetTeacherPassword(int teacherId) async {
   );
 }
 
-Future<void> updateTeacher(
+Future<String?> updateTeacher(
   int id, {
   required String name,
   String? email,
@@ -907,6 +907,11 @@ Future<void> updateTeacher(
   for (final cb in dataChangeCallbacks) {
     cb();
   }
+  final userRows = d.select(
+    'SELECT username FROM users WHERE teacher_id = ? AND deleted_at IS NULL LIMIT 1',
+    [id],
+  );
+  return userRows.isEmpty ? null : userRows.first['username'] as String?;
 }
 
 Future<void> deleteTeacher(int id) async {
