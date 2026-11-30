@@ -23,6 +23,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _checkingUsers = true;
   List<UserRecord> _users = [];
   String? _selectedUser;
+  String _schoolName = 'ELA Academy';
   final _passwordFocus = FocusNode();
 
   @override
@@ -47,8 +48,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       context.go(configured ? '/setup' : '/cloud-setup');
       return;
     }
+    final school = await getSetting('school_name');
+    if (!mounted) return;
     setState(() {
       _users = users;
+      _schoolName = (school == null || school.trim().isEmpty) ? 'ELA Academy' : school.trim();
       _checkingUsers = false;
     });
     final stored = await checkAuth();
@@ -249,28 +253,74 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     if (_checkingUsers) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      final loadingTheme = Theme.of(context);
+      return Scaffold(
+        body: Stack(
+          children: [
+            Positioned.fill(child: _LoginBackdrop(theme: loadingTheme)),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const _Logo(size: 64),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: loadingTheme.colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     }
     final theme = Theme.of(context);
-    return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.school, size: 72, color: theme.colorScheme.primary),
-                const SizedBox(height: 16),
-                Text('ELA Academy',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text('Inicia sesión para continuar',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withAlpha(150))),
-                const SizedBox(height: 40),
+    final isDark = theme.brightness == Brightness.dark;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 980;
+
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide) ...[
+          Text('Bienvenido',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.6,
+              )),
+          const SizedBox(height: 6),
+          Text('Inicia sesión para continuar.',
+              style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 28),
+        ] else ...[
+          Row(
+            children: [
+              const _Logo(size: 44),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_schoolName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    Text('Acceso al sistema',
+                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 26),
+        ],
                 DropdownButtonFormField<String>(
                   initialValue: _selectedUser,
                   isExpanded: true,
@@ -348,25 +398,80 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   onSubmitted: (_) => _login(),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: theme.colorScheme.error.withValues(alpha: 0.25)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.error_outline, size: 16, color: theme.colorScheme.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(_error!,
+                              style: TextStyle(fontSize: 12.5, color: theme.colorScheme.error)),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  value: _remember,
-                  onChanged: (v) => setState(() => _remember = v ?? true),
-                  title: const Text('Recordar contraseña', style: TextStyle(fontSize: 14)),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: Checkbox(
+                            value: _remember,
+                            onChanged: (v) => setState(() => _remember = v ?? true),
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => setState(() => _remember = !_remember),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Text('Recordar contraseña',
+                                style: TextStyle(
+                                    fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    TextButton(
+                      onPressed: _selectedUser == null ? null : _forgotPassword,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                      child: const Text('¿Olvidaste tu contraseña?'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: (_selectedUser == null || _loading) ? null : _login,
                     style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       padding: const EdgeInsets.symmetric(vertical: 14),
+                      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                       disabledBackgroundColor: theme.colorScheme.primary.withValues(alpha: 0.25),
                       disabledForegroundColor: theme.colorScheme.primary,
                     ),
@@ -385,14 +490,309 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                   ),
                 ),
-                const SizedBox(height: 4),
-                TextButton(
-                  onPressed: _selectedUser == null ? null : _forgotPassword,
-                  child: const Text('¿Olvidaste tu contraseña?',
-                      style: TextStyle(fontSize: 13)),
+      ],
+    );
+
+    final formCard = Container(
+      padding: EdgeInsets.symmetric(horizontal: wide ? 40 : 26, vertical: wide ? 40 : 30),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.55)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.07),
+            blurRadius: 48,
+            offset: const Offset(0, 24),
+          ),
+        ],
+      ),
+      child: Center(
+        child: Theme(
+          data: theme.copyWith(inputDecorationTheme: _loginInputTheme(theme)),
+          child: wide ? SingleChildScrollView(child: column) : column,
+        ),
+      ),
+    );
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(child: _LoginBackdrop(theme: theme)),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: wide
+                      ? SizedBox(
+                          height: (size.height - 48).clamp(560.0, 700.0),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                flex: 11,
+                                child: _BrandPanel(theme: theme, schoolName: _schoolName),
+                              ),
+                              const SizedBox(width: 24),
+                              Expanded(flex: 10, child: formCard),
+                            ],
+                          ),
+                        )
+                      : formCard,
                 ),
-              ],
+              ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+InputDecorationTheme _loginInputTheme(ThemeData theme) {
+  final isDark = theme.brightness == Brightness.dark;
+  final radius = BorderRadius.circular(12);
+  final fill = isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF5F5F7);
+  final line = isDark ? const Color(0xFF3A3A3C) : const Color(0xFFE3E3E8);
+  return InputDecorationTheme(
+    filled: true,
+    fillColor: fill,
+    isDense: false,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+    labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13.5),
+    floatingLabelStyle: TextStyle(color: theme.colorScheme.primary, fontSize: 12.5),
+    hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7), fontSize: 13),
+    prefixIconColor: theme.colorScheme.onSurfaceVariant,
+    suffixIconColor: theme.colorScheme.onSurfaceVariant,
+    border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: line)),
+    enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: line)),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.6),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: theme.colorScheme.error),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: theme.colorScheme.error, width: 1.6),
+    ),
+  );
+}
+
+/// Fondo del login: degradado neutro con dos resplandores del acento.
+class _LoginBackdrop extends StatelessWidget {
+  final ThemeData theme;
+  const _LoginBackdrop({required this.theme});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [const Color(0xFF0C0C0F), const Color(0xFF141418)]
+              : [const Color(0xFFF8F8FB), const Color(0xFFECEEF5)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: -140,
+            top: -160,
+            child: _Glow(color: primary.withValues(alpha: isDark ? 0.24 : 0.15), size: 440),
+          ),
+          Positioned(
+            right: -120,
+            bottom: -140,
+            child: _Glow(color: primary.withValues(alpha: isDark ? 0.18 : 0.10), size: 400),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Glow extends StatelessWidget {
+  final Color color;
+  final double size;
+  const _Glow({required this.color, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+      ),
+    );
+  }
+}
+
+/// Panel de marca (solo escritorio).
+class _BrandPanel extends StatelessWidget {
+  final ThemeData theme;
+  final String schoolName;
+  const _BrandPanel({required this.theme, required this.schoolName});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = theme.colorScheme.primary;
+    final deep = Color.lerp(primary, const Color(0xFF0B1020), 0.72)!;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [primary, deep],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -70,
+              top: -60,
+              child: _Glow(color: Colors.white.withValues(alpha: 0.16), size: 240),
+            ),
+            Positioned(
+              left: -90,
+              bottom: -80,
+              child: _Glow(color: Colors.white.withValues(alpha: 0.10), size: 280),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const _Logo(size: 48),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          schoolName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const Text(
+                    'Todo tu colegio,\nen un solo lugar.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 34,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      letterSpacing: -0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Estudiantes, pagos, asistencia y recibos, siempre a mano.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 14,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  const _Feature(icon: Icons.people_alt_outlined, label: 'Estudiantes y profesores'),
+                  const _Feature(icon: Icons.payments_outlined, label: 'Pagos y recibos al día'),
+                  const _Feature(icon: Icons.cloud_done_outlined, label: 'Sincronización en la nube'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Feature extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _Feature({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+            ),
+            child: Icon(icon, size: 17, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.92),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Logo extends StatelessWidget {
+  final double size;
+  const _Logo({this.size = 48});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.all(size * 0.12),
+        child: Image.asset(
+          'assets/icons/favicon.png',
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.school_rounded,
+            size: size * 0.55,
+            color: Theme.of(context).colorScheme.primary,
           ),
         ),
       ),
