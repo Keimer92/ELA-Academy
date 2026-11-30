@@ -3,6 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
 import '../components/confirm_dialog.dart';
+import '../design/app_badge.dart';
+import '../design/app_card.dart';
+import '../design/app_dialog.dart';
+import '../design/app_empty_state.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_row_actions.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 
 /// Niveles + Cursos en una sola pantalla.
 ///
@@ -314,19 +323,18 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         builder: (ctx, setD) {
           final list = filtered();
           final changing = list.where((s) => s.level != target).length;
-          return AlertDialog(
-            title: Text(promote ? 'Promover nivel' : 'Nivel del grupo'),
-            content: SizedBox(
-              width: 420,
-              child: Column(
+          return AppDialogFrame(
+            title: promote ? 'Promover nivel' : 'Nivel del grupo',
+            subtitle: c.name,
+            icon: Icons.trending_up_rounded,
+            maxWidth: 420,
+            content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
                   Text(
                     'El curso agrupa la generación; el nivel lo lleva cada alumno.',
-                    style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurface.withAlpha(150)),
+                    style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 16),
                   if (teacherIds.length > 1) ...[
@@ -373,10 +381,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     style: const TextStyle(fontSize: 12),
                   ),
                 ],
-              ),
             ),
             actions: [
-              TextButton(
+              OutlinedButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: const Text('Cancelar'),
               ),
@@ -428,11 +435,12 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
           final cursoNames = {for (final c in _cursos) c.id: c.name};
-          return AlertDialog(
-            title: Text(title),
-            content: SizedBox(
-              width: 420,
-              child: students.isEmpty
+          return AppDialogFrame(
+            title: title,
+            subtitle: '${students.length} estudiantes disponibles',
+            icon: Icons.groups_outlined,
+            maxWidth: 440,
+            content: students.isEmpty
                   ? const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
                       child: Text('No hay estudiantes disponibles para matricular.'),
@@ -462,9 +470,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                           ],
                         ),
                         const Divider(height: 1),
-                        Flexible(
+                        SizedBox(
+                          height: 300,
                           child: ListView.builder(
-                            shrinkWrap: true,
                             itemCount: students.length,
                             itemBuilder: (_, i) {
                               final s = students[i];
@@ -493,9 +501,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                         ),
                       ],
                     ),
-            ),
             actions: [
-              TextButton(
+              OutlinedButton(
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('Cancelar'),
               ),
@@ -512,9 +519,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    AppSnack.info(context, message);
   }
 
   // ── UI ──
@@ -527,110 +532,171 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
         if (_loading) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(body: AppLoader(label: 'Cargando cursos...'));
         }
-        return Scaffold(
-          body: isMobile
-              ? ListView(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  children: [
-                    _sectionHeader(theme, 'Niveles', 'Solo lectura'),
-                    ..._levels.map((l) => _levelRow(theme, l, compact: true)),
-                    const SizedBox(height: 12),
-                    _sectionHeader(theme, 'Cursos', '${_cursos.length}'),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                      child: _buildForm(theme, isMobile: true),
+        final subtitle =
+            '${_levels.length} niveles · ${_cursos.length} cursos';
+
+        if (isMobile) {
+          return Scaffold(
+            body: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.md,
+                AppSpace.lg,
+                AppSpace.xxl,
+              ),
+              children: [
+                AppPageHeader(
+                  title: 'Niveles y cursos',
+                  subtitle: subtitle,
+                  icon: Icons.layers_outlined,
+                  padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                ),
+                SectionCard(
+                  title: 'Niveles',
+                  subtitle: 'Solo lectura',
+                  icon: Icons.layers_outlined,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (final l in _levels)
+                        _levelRow(theme, l, compact: true),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpace.lg),
+                SectionCard(
+                  title: 'Cursos',
+                  subtitle: _editingCurso == null
+                      ? 'Crea el próximo curso'
+                      : 'Editando ${_editingCurso!.name}',
+                  icon: Icons.class_outlined,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  child: _buildForm(theme, isMobile: true),
+                ),
+                if (_editingCurso == null && _unassigned.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  _enrollHint(theme, compact: true),
+                ],
+                const SizedBox(height: AppSpace.lg),
+                if (_cursos.isEmpty)
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: AppEmptyState(
+                      icon: Icons.class_outlined,
+                      title: 'Sin cursos registrados',
+                      message: 'Crea el primer curso con el formulario de arriba.',
+                      compact: true,
                     ),
-                    if (_editingCurso == null && _unassigned.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        child: Row(
-                          children: [
-                            Icon(Icons.groups_outlined,
-                                size: 18, color: theme.colorScheme.onSurfaceVariant),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${_newEnroll.length} de ${_unassigned.length} sin curso se matricularán',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: _pickEnrollForNew,
-                              child: const Text('Elegir', style: TextStyle(fontSize: 12)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ..._cursos.map((c) => _cursoRow(theme, c, compact: true)),
-                    if (_cursos.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text('Sin cursos registrados',
-                            style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(140))),
-                      ),
-                  ],
-                )
-              : Padding(
-                  padding: const EdgeInsets.all(24),
+                  )
+                else
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (final c in _cursos)
+                          _cursoRow(theme, c, compact: true),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+
+        return Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(AppSpace.xl),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppPageHeader(
+                  title: 'Niveles y cursos',
+                  subtitle: subtitle,
+                  icon: Icons.layers_outlined,
+                  padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                ),
+                Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SizedBox(
-                        width: constraints.maxWidth < 900 ? 240 : 300,
+                        width: constraints.maxWidth < 900 ? 250 : 300,
                         child: _buildLevelsCard(theme),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: AppSpace.lg),
                       Expanded(child: _buildCursosCard(theme)),
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
         );
       },
     );
   }
 
-  Widget _sectionHeader(ThemeData theme, String title, String badge) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+  Widget _enrollHint(ThemeData theme, {bool compact = false}) {
+    final cs = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: AppRadius.inputBorder,
+      ),
       child: Row(
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-          const SizedBox(width: 8),
-          Text(badge,
-              style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(140))),
+          Icon(Icons.groups_outlined, size: 18, color: cs.onSurfaceVariant),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              _unassigned.isEmpty
+                  ? 'Todos los estudiantes ya tienen curso'
+                  : '${_newEnroll.length} de ${_unassigned.length} sin curso se matricularán',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          if (_unassigned.isNotEmpty)
+            TextButton(
+              onPressed: _pickEnrollForNew,
+              child: const Text('Elegir', style: TextStyle(fontSize: 12)),
+            ),
         ],
       ),
     );
   }
 
   Widget _buildLevelsCard(ThemeData theme) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final cs = theme.colorScheme;
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.lg,
+              AppSpace.md,
+              AppSpace.md,
+            ),
             child: Row(
               children: [
-                Icon(Icons.layers_outlined, size: 18, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                const Text('Niveles', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(10),
+                Icon(Icons.layers_outlined, size: 18, color: cs.primary),
+                const SizedBox(width: AppSpace.sm),
+                Text(
+                  'Niveles',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
-                  child: Text('Solo lectura',
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurfaceVariant)),
                 ),
+                const Spacer(),
+                AppBadge.neutral('Solo lectura', dense: true),
               ],
             ),
           ),
@@ -644,13 +710,18 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.md,
+            ),
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: theme.dividerColor)),
             ),
             child: Text(
               '${_levels.length} niveles · los cursos se crean a partir de ellos',
-              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(150)),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -660,11 +731,17 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   Widget _levelRow(ThemeData theme, LevelRecord l, {bool compact = false}) {
     final active = _activeCursoForLevel(l.name);
+    final cs = theme.colorScheme;
     return Container(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      padding: EdgeInsets.fromLTRB(compact ? 12 : 20, 10, compact ? 12 : 20, 10),
+      padding: EdgeInsets.fromLTRB(
+        compact ? AppSpace.md : AppSpace.lg,
+        10,
+        compact ? AppSpace.md : AppSpace.lg,
+        10,
+      ),
       child: Row(
         children: [
           Container(
@@ -672,36 +749,32 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             height: 26,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
+              color: cs.primary.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Text('${l.displayOrder}',
-                style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                    color: theme.colorScheme.primary)),
+            child: Text(
+              '${l.displayOrder}',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                color: cs.primary,
+              ),
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpace.md),
           Expanded(
-            child: Text(l.name,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                overflow: TextOverflow.ellipsis),
+            child: Text(
+              l.name,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           if (active != null)
             Tooltip(
               message: active.name,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text('Activo',
-                    style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.green.shade700)),
-              ),
+              child: AppBadge.success('Activo', dense: true),
             ),
         ],
       ),
@@ -709,48 +782,42 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }
 
   Widget _buildCursosCard(ThemeData theme) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final cs = theme.colorScheme;
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: LayoutBuilder(
-              builder: (context, c) => Row(
-                children: [
-                  Icon(Icons.class_outlined, size: 18, color: theme.colorScheme.primary),
-                  const SizedBox(width: 8),
-                  const Text('Cursos', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  const SizedBox(width: 8),
-                  Text('${_cursos.length}',
-                      style: TextStyle(
-                          fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(140))),
-                  if (_unassigned.isNotEmpty && c.maxWidth > 420) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.orange.shade50,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${_unassigned.length} sin curso',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.orange.shade800),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: _startNewCurso,
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Nuevo Curso', style: TextStyle(fontSize: 12)),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.md,
+              AppSpace.md,
+              AppSpace.sm,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.class_outlined, size: 18, color: cs.primary),
+                const SizedBox(width: AppSpace.sm),
+                Text(
+                  'Cursos',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                AppBadge.neutral('${_cursos.length}', dense: true),
+                if (_unassigned.isNotEmpty) ...[
+                  const SizedBox(width: AppSpace.xs),
+                  AppBadge.warning('${_unassigned.length} sin curso', dense: true),
                 ],
-              ),
+                const Spacer(),
+                FilledButton.tonalIcon(
+                  onPressed: _startNewCurso,
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Nuevo curso'),
+                ),
+              ],
             ),
           ),
           Divider(height: 1, color: theme.dividerColor),
@@ -759,51 +826,37 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
               padding: EdgeInsets.zero,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg,
+                    AppSpace.lg,
+                    AppSpace.lg,
+                    AppSpace.sm,
+                  ),
                   child: _buildForm(theme),
                 ),
                 if (_editingCurso == null && _students.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.groups_outlined,
-                              size: 18, color: theme.colorScheme.onSurfaceVariant),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _unassigned.isEmpty
-                                  ? 'Todos los estudiantes ya tienen curso'
-                                  : '${_newEnroll.length} de ${_unassigned.length} sin curso se matricularán',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ),
-                          if (_unassigned.isNotEmpty)
-                            TextButton(
-                              onPressed: _pickEnrollForNew,
-                              child: const Text('Elegir', style: TextStyle(fontSize: 12)),
-                            ),
-                        ],
-                      ),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.lg,
+                      0,
+                      AppSpace.lg,
+                      AppSpace.sm,
                     ),
+                    child: _enrollHint(theme),
                   ),
                 Divider(height: 1, color: theme.dividerColor),
                 if (_cursos.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text('Sin cursos registrados',
-                          style:
-                              TextStyle(color: theme.colorScheme.onSurface.withAlpha(140))),
+                    padding: const EdgeInsets.all(AppSpace.xl),
+                    child: AppEmptyState(
+                      icon: Icons.class_outlined,
+                      title: 'Sin cursos registrados',
+                      message: 'Crea el primer curso con el formulario de arriba.',
+                      compact: true,
                     ),
-                  ),
-                for (final c in _cursos) _cursoRow(theme, c),
+                  )
+                else
+                  for (final c in _cursos) _cursoRow(theme, c),
               ],
             ),
           ),
@@ -814,12 +867,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   Widget _buildForm(ThemeData theme, {bool isMobile = false}) {
     final isEditing = _editingCurso != null;
-    InputDecoration deco(String label) => InputDecoration(
-          labelText: label,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        );
+    InputDecoration deco(String label) => InputDecoration(labelText: label);
 
     return Form(
       key: _formKey,
@@ -912,6 +960,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final enrolled = _enrolledIn(c);
     final levels = _levelsIn(c);
     final due = _dueIn(c).length;
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
     final meta = [
       levels.isEmpty ? (c.level ?? 'Sin nivel') : levels.join(', '),
       if (c.modality != null) c.modality!,
@@ -923,7 +973,12 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      padding: EdgeInsets.fromLTRB(compact ? 12 : 20, 8, compact ? 4 : 12, 8),
+      padding: EdgeInsets.fromLTRB(
+        compact ? AppSpace.md : AppSpace.lg,
+        10,
+        compact ? AppSpace.xs : AppSpace.sm,
+        10,
+      ),
       child: Row(
         children: [
           Container(
@@ -931,10 +986,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             height: 8,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isActive ? Colors.green.shade500 : theme.colorScheme.outlineVariant,
+              color: isActive ? colors.success : cs.outlineVariant,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -942,47 +997,41 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(c.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                          overflow: TextOverflow.ellipsis),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: isActive ? Colors.green.shade50 : Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(10),
+                      child: Text(
+                        c.name,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      child: Text(isActive ? 'Activo' : 'Cerrado',
-                          style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: isActive ? Colors.green.shade700 : Colors.grey.shade600)),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    AppBadge(
+                      isActive ? 'Activo' : 'Cerrado',
+                      tone: isActive ? AppTone.success : AppTone.neutral,
+                      dense: true,
                     ),
                     if (due > 0) ...[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: AppSpace.xs),
                       Tooltip(
-                        message: '$due estudiante(s) llevan $_cycleMonths meses o más en su nivel',
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.shade50,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text('$due por promover',
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.amber.shade900)),
+                        message:
+                            '$due estudiante(s) llevan $_cycleMonths meses o más en su nivel',
+                        child: AppBadge.warning(
+                          '$due por promover',
+                          dense: true,
                         ),
                       ),
                     ],
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(meta,
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(150)),
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  meta,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
@@ -1023,46 +1072,39 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
               ],
             )
           else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: Icon(Icons.trending_up, size: 16, color: theme.colorScheme.primary),
+            AppRowActions(
+              actions: [
+                AppRowAction(
+                  icon: Icons.trending_up_rounded,
                   tooltip: 'Nivel del grupo',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => _showLevelDialog(c),
                 ),
-                if (isActive)
-                  IconButton(
-                    icon: Icon(Icons.lock_outline, size: 16, color: Colors.orange.shade600),
-                    tooltip: 'Cerrar curso',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _closeCurso(c),
-                  )
-                else
-                  IconButton(
-                    icon: Icon(Icons.check_circle_outline, size: 16, color: Colors.green.shade600),
-                    tooltip: 'Activar',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _activateCurso(c.id),
-                  ),
-                IconButton(
-                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+                isActive
+                    ? AppRowAction(
+                        icon: Icons.lock_outline,
+                        tooltip: 'Cerrar curso',
+                        onPressed: () => _closeCurso(c),
+                      )
+                    : AppRowAction(
+                        icon: Icons.check_circle_outline,
+                        tooltip: 'Activar',
+                        onPressed: () => _activateCurso(c.id),
+                      ),
+                AppRowAction(
+                  icon: Icons.person_add_alt_1_outlined,
                   tooltip: 'Matricular estudiantes',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => _manageCursoStudents(c),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, size: 16),
+                AppRowAction(
+                  icon: Icons.edit_outlined,
                   tooltip: 'Editar',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => _startEditCurso(c),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 16),
+                AppRowAction(
+                  icon: Icons.delete_outline,
                   tooltip: 'Eliminar',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => _deleteCurso(c),
+                  isDestructive: true,
                 ),
               ],
             ),

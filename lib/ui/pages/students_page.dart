@@ -11,6 +11,15 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
+import '../design/app_badge.dart';
+import '../design/app_card.dart';
+import '../design/app_dialog.dart';
+import '../design/app_empty_state.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_row_actions.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
 
 class _NameCapitalizer extends TextInputFormatter {
@@ -315,14 +324,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDState) => AlertDialog(
-          title: Text(isEdit ? 'Editar Estudiante' : 'Nuevo Estudiante'),
+        builder: (ctx, setDState) => AppDialogFrame(
+          title: isEdit ? 'Editar estudiante' : 'Nuevo estudiante',
+          subtitle: isEdit
+              ? 'Actualiza los datos del alumno'
+              : 'Registra al alumno y asígnalo a un curso',
+          icon: isEdit ? Icons.edit_outlined : Icons.person_add_alt_1_rounded,
+          maxWidth: 500,
           content: Form(
             key: formKey,
-            child: SingleChildScrollView(
-              child: SizedBox(
-                width: 460,
-                child: Column(
+            child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -543,12 +554,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     }),
                   ],
                 ],
-                ),
               ),
-            ),
           ),
           actions: [
-            TextButton(
+            OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Cancelar'),
             ),
@@ -594,16 +603,28 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final hasPayments = await countPaymentsByStudent(s.id);
     if (hasPayments > 0) {
       if (!mounted) return;
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Estudiante con pagos'),
-          content: Text('$hasPayments pago(s) asociado(s). ¿Eliminar de todas formas?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Eliminar')),
-          ],
-        ),
+      final confirm = await showAppDialog<bool>(
+        context,
+        title: 'Estudiante con pagos',
+        subtitle: 'Se eliminará junto con su historial',
+        icon: Icons.warning_amber_rounded,
+        destructive: true,
+        maxWidth: 420,
+        content: Text('$hasPayments pago(s) asociado(s). ¿Eliminar de todas formas?'),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
       );
       if (confirm != true) return;
     }
@@ -619,16 +640,28 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       paymentsCount += await countPaymentsByStudent(id);
     }
     if (paymentsCount > 0 && mounted) {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Estudiantes con pagos'),
-          content: Text('$paymentsCount pago(s) asociado(s). ¿Eliminar de todas formas?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Eliminar')),
-          ],
-        ),
+      final confirm = await showAppDialog<bool>(
+        context,
+        title: 'Estudiantes con pagos',
+        subtitle: 'Se eliminarán junto con su historial',
+        icon: Icons.warning_amber_rounded,
+        destructive: true,
+        maxWidth: 420,
+        content: Text('$paymentsCount pago(s) asociado(s). ¿Eliminar de todas formas?'),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
       );
       if (confirm != true) return;
     }
@@ -984,7 +1017,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 const SizedBox(height: 2),
                 Text(detail,
                     style: TextStyle(
-                        fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(160))),
+                        fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
               ],
             ),
           ),
@@ -995,21 +1028,19 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
   void _showImportError(String message) {
     if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('No se pudo importar'),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(child: Text(message)),
+    showAppDialog<void>(
+      context,
+      title: 'No se pudo importar',
+      icon: Icons.error_outline_rounded,
+      destructive: true,
+      maxWidth: 480,
+      content: Text(message),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Entendido'),
         ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Entendido'),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -1800,9 +1831,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   void _showSnack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
-    );
+    if (!mounted) return;
+    AppSnack.info(context, msg);
   }
 
   // ── Build ──
@@ -1823,9 +1853,24 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         return Scaffold(
           body: Column(
             children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  hp,
+                  isMobile ? AppSpace.sm : AppSpace.xl,
+                  hp,
+                  0,
+                ),
+                child: AppPageHeader(
+                  title: 'Estudiantes',
+                  subtitle:
+                      '${filtered.length} de ${_allStudents.length} en la lista',
+                  icon: Icons.people_outline_rounded,
+                  padding: const EdgeInsets.only(bottom: AppSpace.md),
+                ),
+              ),
               // Filters bar
               Padding(
-                padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 24, hp, 0),
+                padding: EdgeInsets.fromLTRB(hp, 0, hp, 0),
                 child: isCompact
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1932,21 +1977,21 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       ],
                     ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               // Table
               Expanded(
                 child: isMobile
                     ? (_loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const AppLoader()
                         : filtered.isEmpty
                             ? _buildEmpty(theme)
                             : _buildTable(theme, filtered, allSelected, isMobile: true))
                     : Padding(
-                        padding: EdgeInsets.symmetric(horizontal: hp),
-                        child: Card(
-                          clipBehavior: Clip.antiAlias,
+                        padding: EdgeInsets.fromLTRB(hp, 0, hp, hp),
+                        child: AppCard(
+                          padding: EdgeInsets.zero,
                           child: _loading
-                              ? const Center(child: CircularProgressIndicator())
+                              ? const AppLoader()
                               : filtered.isEmpty
                                   ? _buildEmpty(theme)
                                   : _buildTable(theme, filtered, allSelected, isMobile: useCards),
@@ -1964,40 +2009,22 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
   Widget _statusToggle(ThemeData theme) {
     final statuses = [
-      {'key': 'active', 'label': 'Activos', 'color': Colors.green},
-      {'key': 'inactive', 'label': 'Retirados', 'color': Colors.orange},
-      {'key': 'graduated', 'label': 'Graduados', 'color': Colors.blue},
-      {'key': 'all', 'label': 'Todos', 'color': Colors.grey},
+      ('active', 'Activos', AppTone.success),
+      ('inactive', 'Retirados', AppTone.warning),
+      ('graduated', 'Graduados', AppTone.info),
+      ('all', 'Todos', AppTone.neutral),
     ];
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.dividerColor),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: statuses.map((s) {
-          final active = _statusFilter == s['key'];
-          return InkWell(
-            onTap: () => setState(() => _statusFilter = s['key'] as String),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: active ? (s['color'] as MaterialColor).shade50 : null,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                s['label'] as String,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: active ? (s['color'] as MaterialColor).shade700 : null,
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+    return Wrap(
+      spacing: AppSpace.xs,
+      runSpacing: AppSpace.xs,
+      children: statuses
+          .map((s) => AppPill(
+                label: s.$2,
+                selected: _statusFilter == s.$1,
+                tone: s.$3,
+                onTap: () => setState(() => _statusFilter = s.$1),
+              ))
+          .toList(),
     );
   }
 
@@ -2069,12 +2096,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       child: DropdownButtonFormField<T>(
         initialValue: value,
         isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          isDense: true,
-        ),
+        decoration: InputDecoration(labelText: label),
         items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
         onChanged: disabled ? null : onChanged,
       ),
@@ -2082,29 +2104,17 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   Widget _buildEmpty(ThemeData theme) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(Icons.people_outline, size: 30, color: theme.colorScheme.primary),
-          ),
-          const SizedBox(height: 16),
-          Text('No hay estudiantes', style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurface.withAlpha(120))),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _create,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Nuevo Estudiante'),
-          ),
-        ],
-      ),
+    return AppEmptyState(
+      icon: Icons.people_outline_rounded,
+      title: _query.isNotEmpty
+          ? 'No se encontraron estudiantes'
+          : 'No hay estudiantes',
+      message: _query.isNotEmpty
+          ? 'Prueba con otro nombre o ajusta los filtros.'
+          : 'Crea el primer estudiante o importa una lista desde Excel.',
+      actionLabel: _query.isNotEmpty ? null : 'Nuevo estudiante',
+      onAction: _query.isNotEmpty ? null : _create,
+      compact: true,
     );
   }
 
@@ -2140,7 +2150,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ),
           child: Text(
             '${items.length} estudiante${items.length != 1 ? 's' : ''}',
-            style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150), fontSize: 13),
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
           ),
         ),
       ],
@@ -2148,8 +2158,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   Widget _buildStudentCardList(ThemeData theme, List<StudentRecord> items, bool allSelected) {
+    final cs = theme.colorScheme;
     return ListView.builder(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
       itemCount: items.length,
       itemBuilder: (context, i) {
         final s = items[i];
@@ -2160,35 +2171,60 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             : s.status == 'graduated'
                 ? Colors.blue
                 : Colors.orange;
-        final statusLabel = s.status == 'active' ? 'Activo' : s.status == 'graduated' ? 'Graduado' : 'Retirado';
+        final badge = s.status == 'active'
+            ? AppBadge.success('Activo', dense: true)
+            : s.status == 'graduated'
+                ? AppBadge.info('Graduado', dense: true)
+                : AppBadge.warning('Retirado', dense: true);
 
-        return Container(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.md),
+          child: AppCard(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.md,
+              AppSpace.md,
+              AppSpace.md,
+              AppSpace.xs,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     CircleAvatar(
-                      radius: 18,
-                      backgroundColor: theme.colorScheme.primaryContainer,
+                      radius: 19,
+                      backgroundColor: cs.primary.withValues(alpha: 0.12),
                       child: Text(
                         s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.primary),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: cs.primary,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpace.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                          Text(
+                            s.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           if (s.email != null && s.email!.isNotEmpty)
-                            Text(s.email!, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(120))),
+                            Text(
+                              s.email!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -2198,55 +2234,80 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 4, children: [
-                  _infoChip(theme, Icons.school, teacherName),
-                  if (cursoName != '-') _infoChip(theme, Icons.book, cursoName),
-                  _infoChip(theme, Icons.layers, s.level ?? '-'),
-                  _infoChip(theme, Icons.category, s.modality ?? '-'),
-                ]),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    AppBadge.neutral(
+                      teacherName,
+                      icon: Icons.school_outlined,
+                      dense: true,
+                    ),
+                    if (cursoName != '-')
+                      AppBadge.neutral(
+                        cursoName,
+                        icon: Icons.menu_book_outlined,
+                        dense: true,
+                      ),
+                    AppBadge.neutral(
+                      s.level ?? '-',
+                      icon: Icons.layers_outlined,
+                      dense: true,
+                    ),
+                    AppBadge.neutral(
+                      s.modality ?? '-',
+                      icon: Icons.schedule_outlined,
+                      dense: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: statusColor.shade50,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(statusLabel,
-                          style: TextStyle(color: statusColor.shade700, fontSize: 11, fontWeight: FontWeight.w600)),
+                    badge,
+                    const SizedBox(width: AppSpace.md),
+                    Text(
+                      'Edad: ${calcAge(s.birthDate)}',
+                      style: theme.textTheme.bodySmall,
                     ),
-                    const SizedBox(width: 12),
-                    Text('Edad: ${calcAge(s.birthDate)}', style: const TextStyle(fontSize: 12)),
                     if (s.enrollmentDate != null) ...[
-                      const SizedBox(width: 8),
-                      Flexible(child: Text('Reg: ${formatDate(s.enrollmentDate)}', style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
+                      const SizedBox(width: AppSpace.sm),
+                      Flexible(
+                        child: Text(
+                          'Reg: ${formatDate(s.enrollmentDate)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ],
                 ),
-                const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     _statusDropdown(s, statusColor),
-                    IconButton(
-                      icon: const Icon(Icons.visibility_outlined, size: 18),
-                      tooltip: 'Ver detalle',
-                      onPressed: () => _showDetail(s),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      tooltip: 'Editar',
-                      onPressed: () => _edit(s),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      tooltip: 'Eliminar',
-                      onPressed: () => _delete(s),
-                      visualDensity: VisualDensity.compact,
+                    AppRowActions(
+                      actions: [
+                        AppRowAction(
+                          icon: Icons.visibility_outlined,
+                          tooltip: 'Ver detalle',
+                          onPressed: () => _showDetail(s),
+                        ),
+                        AppRowAction(
+                          icon: Icons.edit_outlined,
+                          tooltip: 'Editar',
+                          onPressed: () => _edit(s),
+                        ),
+                        AppRowAction(
+                          icon: Icons.delete_outline,
+                          tooltip: 'Eliminar',
+                          onPressed: () => _delete(s),
+                          isDestructive: true,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -2255,24 +2316,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ),
         );
       },
-    );
-  }
-
-  Widget _infoChip(ThemeData theme, IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withAlpha(80),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-        ],
-      ),
     );
   }
 
@@ -2337,7 +2380,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final selected = _selectedIds.contains(s.id);
     return Container(
       decoration: BoxDecoration(
-        color: selected ? theme.colorScheme.primaryContainer.withAlpha(60) : null,
+        color: selected ? theme.colorScheme.primary.withValues(alpha: 0.06) : null,
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
       child: _studentRowLayout(
@@ -2364,7 +2407,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 children: [
                   Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
                   if (s.email != null && s.email!.isNotEmpty)
-                    Text(s.email!, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120))),
+                    Text(s.email!, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -2375,29 +2418,31 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         cCurso: Text(cursoName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         cNivel: Text(s.level ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         cModalidad: Text(s.modality ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-        cRegistro: Text(formatDate(s.enrollmentDate).isEmpty ? '-' : formatDate(s.enrollmentDate), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(160))),
-        cEstado: Align(alignment: Alignment.centerLeft, child: _statusChip(s.status ?? 'active', statusColor)),
+        cRegistro: Text(formatDate(s.enrollmentDate).isEmpty ? '-' : formatDate(s.enrollmentDate), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+        cEstado: Align(alignment: Alignment.centerLeft, child: _statusChip(s.status ?? 'active')),
         cAcciones: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             _statusDropdown(s, statusColor),
-            IconButton(
-              icon: const Icon(Icons.visibility_outlined, size: 18),
-              tooltip: 'Ver detalle',
-              onPressed: () => _showDetail(s),
-              visualDensity: VisualDensity.compact,
-            ),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              tooltip: 'Editar',
-              onPressed: () => _edit(s),
-              visualDensity: VisualDensity.compact,
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, size: 18),
-              tooltip: 'Eliminar',
-              onPressed: () => _delete(s),
-              visualDensity: VisualDensity.compact,
+            AppRowActions(
+              actions: [
+                AppRowAction(
+                  icon: Icons.visibility_outlined,
+                  tooltip: 'Ver detalle',
+                  onPressed: () => _showDetail(s),
+                ),
+                AppRowAction(
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Editar',
+                  onPressed: () => _edit(s),
+                ),
+                AppRowAction(
+                  icon: Icons.delete_outline,
+                  tooltip: 'Eliminar',
+                  onPressed: () => _delete(s),
+                  isDestructive: true,
+                ),
+              ],
             ),
           ],
         ),
@@ -2405,17 +2450,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     );
   }
 
-  Widget _statusChip(String status, MaterialColor color) {
-    final label = status == 'active' ? 'Activo' : status == 'graduated' ? 'Graduado' : 'Retirado';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.shade50,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(label,
-          style: TextStyle(color: color.shade700, fontSize: 11, fontWeight: FontWeight.w600)),
-    );
+  Widget _statusChip(String status) {
+    if (status == 'active') return AppBadge.success('Activo', dense: true);
+    if (status == 'graduated') return AppBadge.info('Graduado', dense: true);
+    return AppBadge.warning('Retirado', dense: true);
   }
 
   Widget _statusDropdown(StudentRecord s, MaterialColor color) {
@@ -2441,14 +2479,15 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   Widget _buildBatchBar(ThemeData theme) {
+    final colors = AppColors.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl, vertical: AppSpace.md),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
+        color: theme.colorScheme.primary.withValues(alpha: 0.08),
         border: Border(top: BorderSide(color: theme.dividerColor)),
       ),
       child: Wrap(
-        spacing: 8, runSpacing: 6,
+        spacing: AppSpace.sm, runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Padding(
@@ -2456,18 +2495,18 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             child: Text('${_selectedIds.length} seleccionado${_selectedIds.length != 1 ? 's' : ''}',
                 style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           OutlinedButton.icon(
             onPressed: () => _batchStatus('graduated'),
             icon: const Icon(Icons.workspace_premium_outlined, size: 16),
             label: const Text('Graduar'),
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.blue.shade700),
+            style: OutlinedButton.styleFrom(foregroundColor: colors.info),
           ),
           OutlinedButton.icon(
             onPressed: () => _batchStatus('inactive'),
             icon: const Icon(Icons.exit_to_app_outlined, size: 16),
             label: const Text('Retirar'),
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.orange.shade700),
+            style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
           ),
           OutlinedButton.icon(
             onPressed: _batchDelete,
