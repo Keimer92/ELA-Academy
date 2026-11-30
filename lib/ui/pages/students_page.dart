@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:excel/excel.dart' hide Border;
+import 'package:excel/excel.dart' as xl;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -661,14 +662,185 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         }
       }
       final sheet = excel['Estudiantes'];
-      final headers = ['name', 'teacher', 'level', 'modality', 'email', 'phone', 'birth_date', 'enrollment_date', 'gender', 'amount', 'month', 'year'];
-      sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
-      sheet.appendRow(['Ej: Juan Pérez', 'Ej: Maria García', '10mo Nivel', 'Sabatino', 'ejemplo@correo.com', '8888-0000', '2010-05-15', '2025-01-15', 'Masculino', '100', 'Enero', '2025']
-          .map((h) => TextCellValue(h)).toList());
-      final colWidths = [20, 22, 16, 14, 22, 14, 16, 18, 14, 10, 14, 10];
-      for (var i = 0; i < headers.length; i++) {
-        sheet.setColumnWidth(i, colWidths[i].toDouble());
+
+      const headers = [
+        'Nombre', 'Profesor', 'Nivel', 'Modalidad', 'Correo', 'Teléfono',
+        'Fecha de nacimiento', 'Fecha de inscripción', 'Género', 'Monto', 'Mes', 'Año',
+      ];
+      const widths = [26, 24, 16, 14, 26, 16, 20, 20, 14, 10, 12, 10];
+      // req = obligatoria · opt = opcional · pay = solo si se registra un pago
+      const kinds = ['req', 'req', 'opt', 'opt', 'opt', 'opt', 'opt', 'opt', 'req', 'pay', 'pay', 'pay'];
+
+      final navy = ExcelColor.fromHexString('FF1E3A5F');
+      final blue = ExcelColor.fromHexString('FF2563EB');
+      final sky = ExcelColor.fromHexString('FFDBEAFE');
+      final amber = ExcelColor.fromHexString('FFFEF3C7');
+      final amberText = ExcelColor.fromHexString('FF92400E');
+      final grayText = ExcelColor.fromHexString('FF6B7280');
+      final zebra = ExcelColor.fromHexString('FFF8FAFC');
+      final line = ExcelColor.fromHexString('FFCBD5E1');
+
+      final border = xl.Border(
+        borderStyle: xl.BorderStyle.Thin,
+        borderColorHex: line,
+      );
+
+      CellStyle styled({
+        ExcelColor bg = ExcelColor.none,
+        ExcelColor fg = ExcelColor.black,
+        bool bold = false,
+        bool italic = false,
+        int? size,
+        HorizontalAlign align = HorizontalAlign.Left,
+        bool wrap = false,
+      }) =>
+          CellStyle(
+            backgroundColorHex: bg,
+            fontColorHex: fg,
+            bold: bold,
+            italic: italic,
+            fontSize: size,
+            horizontalAlign: align,
+            verticalAlign: VerticalAlign.Center,
+            textWrapping: wrap ? TextWrapping.WrapText : null,
+            leftBorder: border,
+            rightBorder: border,
+            topBorder: border,
+            bottomBorder: border,
+          );
+
+      // Encabezado de la hoja
+      sheet.merge(
+        CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0),
+        CellIndex.indexByColumnRow(columnIndex: headers.length - 1, rowIndex: 0),
+      );
+      final title = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0));
+      title.value = TextCellValue('ELA Academy · Plantilla de Estudiantes');
+      title.cellStyle = styled(
+        bg: navy,
+        fg: ExcelColor.white,
+        bold: true,
+        size: 16,
+        align: HorizontalAlign.Center,
+      );
+      sheet.setRowHeight(0, 34);
+
+      sheet.merge(
+        CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1),
+        CellIndex.indexByColumnRow(columnIndex: headers.length - 1, rowIndex: 1),
+      );
+      final subtitle = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1));
+      subtitle.value = TextCellValue(
+        'Una fila por estudiante  ·  Azul = obligatorio  ·  Celeste = opcional  ·  Ámbar = pago (opcional)',
+      );
+      subtitle.cellStyle = styled(
+        fg: grayText,
+        italic: true,
+        size: 10,
+        align: HorizontalAlign.Center,
+      );
+      sheet.setRowHeight(1, 20);
+      sheet.setRowHeight(2, 8);
+
+      // Fila de encabezados
+      for (var c = 0; c < headers.length; c++) {
+        final cell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: 3));
+        cell.value = TextCellValue(headers[c]);
+        cell.cellStyle = switch (kinds[c]) {
+          'req' => styled(bg: blue, fg: ExcelColor.white, bold: true, size: 11, align: HorizontalAlign.Center, wrap: true),
+          'pay' => styled(bg: amber, fg: amberText, bold: true, size: 11, align: HorizontalAlign.Center, wrap: true),
+          _ => styled(bg: sky, fg: navy, bold: true, size: 11, align: HorizontalAlign.Center, wrap: true),
+        };
+        sheet.setColumnWidth(c, widths[c].toDouble());
       }
+      sheet.setRowHeight(3, 30);
+
+      // Filas vacías ya formateadas (zebra) para escribir los datos
+      for (var r = 4; r < 24; r++) {
+        final bg = (r - 4).isEven ? ExcelColor.white : zebra;
+        for (var c = 0; c < headers.length; c++) {
+          sheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r)).cellStyle =
+              styled(bg: bg, size: 10);
+        }
+        sheet.setRowHeight(r, 20);
+      }
+
+      // Hoja de instrucciones
+      final guide = excel['Instrucciones'];
+      guide.merge(
+        CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0),
+        CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 0),
+      );
+      final gTitle = guide.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0));
+      gTitle.value = TextCellValue('Cómo llenar la plantilla');
+      gTitle.cellStyle = styled(
+        bg: navy,
+        fg: ExcelColor.white,
+        bold: true,
+        size: 14,
+        align: HorizontalAlign.Center,
+      );
+      guide.setRowHeight(0, 28);
+
+      const guideHeaders = ['Columna', 'Descripción', '¿Obligatoria?'];
+      const guideWidths = [22, 58, 16];
+      for (var c = 0; c < guideHeaders.length; c++) {
+        final cell = guide.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: 2));
+        cell.value = TextCellValue(guideHeaders[c]);
+        cell.cellStyle = styled(bg: blue, fg: ExcelColor.white, bold: true, size: 11, align: HorizontalAlign.Center);
+        guide.setColumnWidth(c, guideWidths[c].toDouble());
+      }
+      guide.setRowHeight(2, 24);
+
+      const guideRows = [
+        ['Nombre', 'Nombre completo del estudiante', 'Sí'],
+        ['Profesor', 'Debe coincidir exactamente con el nombre del profesor en el sistema', 'Sí'],
+        ['Género', 'Masculino / Femenino (también M o F)', 'Sí'],
+        ['Nivel', 'Ej: 10mo Nivel. Si se omite, se toma del profesor', 'No'],
+        ['Modalidad', 'Ej: Sabatino. Si se omite, se toma del profesor', 'No'],
+        ['Correo', 'Correo electrónico del estudiante o tutor', 'No'],
+        ['Teléfono', 'Con o sin código de país', 'No'],
+        ['Fecha de nacimiento', 'Formato AAAA-MM-DD', 'No'],
+        ['Fecha de inscripción', 'Desde este mes el sistema empieza a cobrar (AAAA-MM-DD)', 'No'],
+        ['Monto', 'Si lo llenas, se registra un pago de esa fila', 'Solo con pago'],
+        ['Mes', 'Enero…Diciembre o January…December', 'Solo con pago'],
+        ['Año', 'Ej: 2026', 'Solo con pago'],
+      ];
+      for (var i = 0; i < guideRows.length; i++) {
+        final r = 3 + i;
+        final bg = i.isEven ? ExcelColor.white : zebra;
+        for (var c = 0; c < 3; c++) {
+          final cell = guide.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r));
+          cell.value = TextCellValue(guideRows[i][c]);
+          cell.cellStyle = styled(
+            bg: bg,
+            size: 10,
+            bold: c == 0,
+            wrap: c == 1,
+            align: c == 2 ? HorizontalAlign.Center : HorizontalAlign.Left,
+          );
+        }
+        guide.setRowHeight(r, 22);
+      }
+
+      final notes = [
+        'Las filas vacías se ignoran; puedes borrar las que no uses.',
+        'Los estudiantes duplicados (mismo nombre + profesor) se omiten.',
+        'El nivel y la modalidad determinan el curso del alumno automáticamente.',
+        'Si un profesor no existe, la app te pedirá asignarlo antes de importar.',
+      ];
+      for (var i = 0; i < notes.length; i++) {
+        final r = 3 + guideRows.length + 1 + i;
+        guide.merge(
+          CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: r),
+          CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: r),
+        );
+        final cell = guide.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: r));
+        cell.value = TextCellValue('• ${notes[i]}');
+        cell.cellStyle = styled(fg: grayText, size: 10);
+        guide.setRowHeight(r, 18);
+      }
+
       final fileBytes = excel.encode();
       if (fileBytes == null) {
         _showImportError('No se pudo generar el archivo de la plantilla.');
@@ -817,19 +989,45 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       return;
     }
 
-    final headers = sheet.rows.first.map((c) {
-      final key = _normKey(c?.value?.toString() ?? '');
-      return _headerAliases[key] ?? key;
-    }).toList();
-    const requiredHeaders = ['name', 'teacher', 'gender', 'year'];
+    // La plantilla trae título y subtítulo arriba, así que se busca la fila
+    // que realmente contiene los encabezados (al menos 2 columnas conocidas).
+    const canonicalHeaders = {
+      'name', 'teacher', 'gender', 'level', 'modality', 'email', 'phone',
+      'birth_date', 'enrollment_date', 'amount', 'month', 'year',
+    };
+    List<String> headers = const [];
+    var headerRow = -1;
+    for (var r = 0; r < sheet.rows.length && r < 15; r++) {
+      final mapped = sheet.rows[r].map((c) {
+        final key = _normKey(c?.value?.toString() ?? '');
+        return _headerAliases[key] ?? key;
+      }).toList();
+      if (mapped.where(canonicalHeaders.contains).length >= 2) {
+        headers = mapped;
+        headerRow = r;
+        break;
+      }
+    }
+    if (headerRow < 0) {
+      _showImportError(
+        'No se encontró la fila de encabezados.\n\n'
+        'Debe haber una fila con al menos dos columnas conocidas: '
+        'Nombre, Profesor, Género, Nivel, Modalidad, Correo, Teléfono, '
+        'Fecha de nacimiento, Fecha de inscripción, Monto, Mes o Año.',
+      );
+      return;
+    }
+
+    const requiredHeaders = ['name', 'teacher', 'gender'];
     final missing = requiredHeaders.where((h) => !headers.contains(h)).toList();
     if (missing.isNotEmpty) {
       final found = headers.where((h) => h.isNotEmpty).toSet().join(', ');
       _showImportError(
         'Faltan columnas obligatorias: ${missing.join(', ')}.\n\n'
         'Columnas encontradas: ${found.isEmpty ? '(ninguna)' : found}\n\n'
-        'Los encabezados obligatorios son: name, teacher, gender, year '
-        '(también se aceptan en español: nombre, profesor, género, año).',
+        'Las columnas obligatorias son: Nombre, Profesor y Género '
+        '(también se aceptan name, teacher, gender).\n'
+        'La columna Año solo hace falta si registras un pago.',
       );
       return;
     }
@@ -839,7 +1037,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final uniqueTeachers = <String>{};
     final dataRows = <(int, List<Data?>)>[];
 
-    for (var i = 1; i < sheet.rows.length; i++) {
+    for (var i = headerRow + 1; i < sheet.rows.length; i++) {
       final raw = sheet.rows[i];
       if (raw.every((c) => (c?.value?.toString() ?? '').trim().isEmpty)) continue;
       dataRows.add((i + 1, raw));
