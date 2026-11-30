@@ -305,17 +305,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       valueListenable: AvatarStore.revision,
       builder: (context, _, _) {
         final asset = AvatarStore.of(username);
-        if (asset != null) {
-          return ClipOval(
-            child: Image.asset(
-              asset,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-            ),
-          );
-        }
-        return Container(
+        final fallback = Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
@@ -344,6 +334,16 @@ class _AppShellState extends ConsumerState<AppShell> {
                 color: Colors.white,
               ),
             ),
+          ),
+        );
+        if (asset == null) return fallback;
+        return ClipOval(
+          child: Image.asset(
+            asset,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
           ),
         );
       },
@@ -493,8 +493,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                       size: 36,
                     ),
                     const SizedBox(width: 8),
-                    Text(currentUser.username,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Text(currentUser.username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    ),
                     const SizedBox(width: 4),
                     Icon(Icons.arrow_drop_down, size: 18, color: theme.colorScheme.onSurfaceVariant),
                   ],
@@ -545,14 +550,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                     large: true,
                   ),
                   const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(currentUser.username,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                      Text(currentUser.role,
-                          style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                    ],
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(currentUser.username,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                        Text(currentUser.role,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                      ],
+                    ),
                   ),
                 ],
               ),

@@ -95,37 +95,41 @@ class _HomePageState extends ConsumerState<HomePage> {
       final marked = present + absent + excused;
       final unmarked = students.length - marked > 0 ? students.length - marked : 0;
 
-      final year = DateTime.now().year;
-      final currentMonth = DateTime.now().month;
-      final paid = <int, Set<String>>{};
-      for (final r in d.select(
-          "SELECT student_id, month FROM payment WHERE year = ? AND status = 'completed' AND deleted_at IS NULL",
-          [year])) {
-        final sid = (r['student_id'] as num).toInt();
-        final m = r['month'] as String?;
-        if (m == null) continue;
-        paid.putIfAbsent(sid, () => <String>{}).add(m);
-      }
-      final exempt = <int, Set<String>>{};
-      for (final r in d.select('SELECT student_id, month FROM payment_exemption WHERE year = ?', [year])) {
-        final sid = (r['student_id'] as num).toInt();
-        exempt.putIfAbsent(sid, () => <String>{}).add(r['month'] as String);
-      }
-
+      // Datos de pagos: solo para quien tiene acceso a la sección de Pagos.
+      final canSeePayments = ref.read(authStateProvider)?.hasPageAccess('payments') ?? false;
       final overdue = <_Overdue>[];
-      for (final s in students) {
-        final id = (s['id'] as num).toInt();
-        final name = s['name'] as String;
-        final missing = <String>[];
-        for (var i = 0; i < currentMonth; i++) {
-          final month = _monthNames[i];
-          if (exempt[id]?.contains(month) == true) continue;
-          if (paid[id]?.contains(month) == true) continue;
-          missing.add(month);
+      if (canSeePayments) {
+        final year = DateTime.now().year;
+        final currentMonth = DateTime.now().month;
+        final paid = <int, Set<String>>{};
+        for (final r in d.select(
+            "SELECT student_id, month FROM payment WHERE year = ? AND status = 'completed' AND deleted_at IS NULL",
+            [year])) {
+          final sid = (r['student_id'] as num).toInt();
+          final m = r['month'] as String?;
+          if (m == null) continue;
+          paid.putIfAbsent(sid, () => <String>{}).add(m);
         }
-        if (missing.isNotEmpty) overdue.add(_Overdue(id, name, missing.length, missing));
+        final exempt = <int, Set<String>>{};
+        for (final r in d.select('SELECT student_id, month FROM payment_exemption WHERE year = ?', [year])) {
+          final sid = (r['student_id'] as num).toInt();
+          exempt.putIfAbsent(sid, () => <String>{}).add(r['month'] as String);
+        }
+
+        for (final s in students) {
+          final id = (s['id'] as num).toInt();
+          final name = s['name'] as String;
+          final missing = <String>[];
+          for (var i = 0; i < currentMonth; i++) {
+            final month = _monthNames[i];
+            if (exempt[id]?.contains(month) == true) continue;
+            if (paid[id]?.contains(month) == true) continue;
+            missing.add(month);
+          }
+          if (missing.isNotEmpty) overdue.add(_Overdue(id, name, missing.length, missing));
+        }
+        overdue.sort((a, b) => b.months != a.months ? b.months.compareTo(a.months) : a.name.compareTo(b.name));
       }
-      overdue.sort((a, b) => b.months != a.months ? b.months.compareTo(a.months) : a.name.compareTo(b.name));
 
       if (!mounted) return;
       setState(() {
@@ -230,16 +234,20 @@ class _HomePageState extends ConsumerState<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               attendancePanel,
-              const SizedBox(height: 16),
-              overduePanel,
+              if (canPayments) ...[
+                const SizedBox(height: 16),
+                overduePanel,
+              ],
             ],
           )
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: attendancePanel),
-              const SizedBox(width: 20),
-              Expanded(child: overduePanel),
+              if (canPayments) ...[
+                const SizedBox(width: 20),
+                Expanded(child: overduePanel),
+              ],
             ],
           );
 
