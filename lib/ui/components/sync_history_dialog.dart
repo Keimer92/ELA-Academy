@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/sync_provider.dart';
 import '../../utils/date_format.dart';
+import '../design/app_dialog.dart';
+import '../design/app_tokens.dart';
 
 Future<void> showSyncHistoryDialog(BuildContext context) {
   final isMobile = MediaQuery.sizeOf(context).width < 600;
@@ -26,13 +28,9 @@ class _SyncHistoryPage extends ConsumerWidget {
     final state = ref.watch(syncStateProvider);
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
-        title: const Text('Sincronización', style: TextStyle(fontSize: 16)),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        title: const Text('Sincronización'),
+        leading: const CloseButton(),
       ),
       body: SafeArea(
         top: false,
@@ -56,18 +54,13 @@ class _SyncHistoryDialog extends ConsumerWidget {
     final theme = Theme.of(context);
     final state = ref.watch(syncStateProvider);
 
-    return AlertDialog(
-      title: Row(
-        children: [
-          Icon(Icons.history, size: 22, color: theme.colorScheme.primary),
-          const SizedBox(width: 10),
-          const Text('Historial de sincronización'),
-        ],
-      ),
-      contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+    return AppDialogFrame(
+      title: 'Historial de sincronización',
+      subtitle: state.realtime ? 'Tiempo real conectado' : 'Tiempo real sin conexión',
+      icon: Icons.history,
+      maxWidth: 540,
       content: SizedBox(
-        width: 540,
-        height: 420,
+        height: 400,
         child: _body(context, theme, state),
       ),
       actions: [
@@ -96,27 +89,28 @@ Widget _resyncButton(BuildContext context, WidgetRef ref, SyncState state,
     onPressed: state.syncing
         ? null
         : () async {
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: const Text('Reenviar todo'),
-                content: const Text(
-                  'Se enviarán de nuevo todos los registros locales al servidor, '
-                  'sin importar cuándo se modificaron.\n\n'
-                  'Úsalo si otro dispositivo no ve datos que aquí sí existen. '
-                  'Puede tardar más que una sincronización normal.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(false),
-                    child: const Text('Cancelar'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                    child: const Text('Reenviar'),
-                  ),
-                ],
+            final ok = await showAppDialog<bool>(
+              context,
+              title: 'Reenviar todo',
+              subtitle: 'Fuerza una subida completa al servidor',
+              icon: Icons.cloud_upload_outlined,
+              maxWidth: 420,
+              content: const Text(
+                'Se enviarán de nuevo todos los registros locales al servidor, '
+                'sin importar cuándo se modificaron.\n\n'
+                'Úsalo si otro dispositivo no ve datos que aquí sí existen. '
+                'Puede tardar más que una sincronización normal.',
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Reenviar'),
+                ),
+              ],
             );
             if (ok != true) return;
             await ref.read(syncStateProvider.notifier).resyncAll();
@@ -165,54 +159,57 @@ Widget _actionsBar(BuildContext context, WidgetRef ref, SyncState state) {
 }
 
 Widget _body(BuildContext context, ThemeData theme, SyncState state) {
+  final colors = AppColors.of(context);
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
+        padding: const EdgeInsets.only(top: AppSpace.sm),
         child: Row(
           children: [
             Icon(
               state.realtime ? Icons.bolt : Icons.cloud_off_outlined,
               size: 16,
-              color: state.realtime ? Colors.green : theme.colorScheme.onSurfaceVariant,
+              color: state.realtime ? colors.success : theme.colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpace.xs),
             Text(
               state.realtime ? 'Tiempo real conectado' : 'Tiempo real sin conexión',
-              style: TextStyle(
-                fontSize: 12,
-                color: state.realtime ? Colors.green.shade700 : theme.colorScheme.onSurfaceVariant,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: state.realtime ? colors.success : theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],
         ),
       ),
       if (state.lastError != null) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.sm),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm,
+            vertical: AppSpace.sm,
+          ),
           decoration: BoxDecoration(
-            color: Colors.red.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.red.withValues(alpha: 0.25)),
+            color: colors.dangerSurface,
+            borderRadius: AppRadius.inputBorder,
+            border: Border.all(color: colors.danger.withValues(alpha: 0.25)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 15, color: Colors.red.shade700),
-              const SizedBox(width: 8),
+              Icon(Icons.error_outline, size: 15, color: colors.danger),
+              const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
                   state.lastError!,
-                  style: TextStyle(fontSize: 11.5, color: Colors.red.shade700),
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
                 ),
               ),
             ],
           ),
         ),
       ],
-      const SizedBox(height: 12),
+      const SizedBox(height: AppSpace.md),
       const Divider(height: 1),
       Expanded(
         child: state.history.isEmpty
@@ -221,48 +218,52 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.history_toggle_off,
-                        size: 40, color: theme.colorScheme.onSurfaceVariant.withAlpha(120)),
-                    const SizedBox(height: 10),
+                        size: 40,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
+                    const SizedBox(height: AppSpace.sm),
                     Text('Sin sincronizaciones registradas',
-                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        )),
                   ],
                 ),
               )
             : ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
                 itemCount: state.history.length,
                 separatorBuilder: (_, _) => Divider(height: 1, color: theme.dividerColor),
                 itemBuilder: (context, i) {
                   final entry = state.history[i];
                   final failed = entry.error != null;
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
                           failed ? Icons.error_outline : Icons.check_circle_outline,
                           size: 18,
-                          color: failed ? Colors.red : Colors.green,
+                          color: failed ? colors.danger : colors.success,
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpace.sm),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 formatDateTime(entry.time.toLocal()),
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 failed
                                     ? entry.error!
                                     : '${entry.pushed} enviado(s) · ${entry.pulled} recibido(s)',
-                                style: TextStyle(
-                                  fontSize: 12,
+                                style: theme.textTheme.labelSmall?.copyWith(
                                   color: failed
-                                      ? Colors.red.shade700
+                                      ? colors.danger
                                       : theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),

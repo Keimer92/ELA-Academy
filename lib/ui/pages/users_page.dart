@@ -465,6 +465,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     var answerCtrl = TextEditingController();
     String? passwordError;
     String? answerError;
+    String? nameError;
     final currentQuestion = await getSecurityQuestion(user.id);
     if (!mounted) return null;
     String? selectedQuestion = currentQuestion;
@@ -521,7 +522,14 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   if (isIndependent) ...[
                     TextField(
                       controller: nameCtrl,
-                      decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline)),
+                      decoration: InputDecoration(
+                        labelText: 'Nombre',
+                        prefixIcon: const Icon(Icons.person_outline),
+                        errorText: nameError,
+                      ),
+                      onChanged: (_) {
+                        if (nameError != null) setDialogState(() => nameError = null);
+                      },
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -700,9 +708,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               onPressed: () {
                 final newName = nameCtrl.text.trim();
                 if (isIndependent && newName.isEmpty) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('El nombre no puede estar vacío'), behavior: SnackBarBehavior.floating),
-                  );
+                  setDialogState(() => nameError = 'El nombre no puede estar vacío');
                   return;
                 }
                 if (selectedRole == 'Administrador' && user.role != 'Administrador' && passwordCtrl.text.trim().isEmpty) {

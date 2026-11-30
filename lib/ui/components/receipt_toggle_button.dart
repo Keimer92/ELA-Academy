@@ -42,7 +42,7 @@ class _ReceiptToggleButtonState extends ConsumerState<ReceiptToggleButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = _enabled ? theme.colorScheme.primary : theme.colorScheme.onSurface.withAlpha(120);
+    final color = _enabled ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.47);
     return Tooltip(
       message: _enabled
           ? 'Envío automático de recibos: activado'
@@ -62,12 +62,12 @@ class _ReceiptToggleButtonState extends ConsumerState<ReceiptToggleButton> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: _enabled
-                        ? color.withAlpha(90)
-                        : theme.colorScheme.onSurface.withAlpha(20),
+                        ? color.withValues(alpha: 0.35)
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.08),
                   ),
                   color: _enabled
-                      ? theme.colorScheme.primaryContainer.withAlpha(120)
-                      : theme.colorScheme.onSurface.withAlpha(10),
+                      ? theme.colorScheme.primaryContainer.withValues(alpha: 0.47)
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.04),
                 ),
                 child: Icon(Icons.receipt_long_outlined, size: 18, color: color),
               ),

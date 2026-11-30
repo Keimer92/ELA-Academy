@@ -10,6 +10,7 @@ import 'dart:convert';
 import '../../services/whatsapp_provider.dart';
 import '../../services/whatsapp_service.dart';
 import '../../utils/date_format.dart';
+import '../design/app_tokens.dart';
 import 'brand_icons.dart';
 import 'receipt_toggle_button.dart';
 
@@ -133,22 +134,22 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: waState.status == 'error'
-                        ? const Color(0xFFF87171)
-                        : theme.colorScheme.onSurface.withAlpha(20),
+                        ? AppColors.of(context).danger.withValues(alpha: 0.35)
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.08),
                   ),
                   color: waState.status == 'error'
-                      ? const Color(0xFFFEE2E2)
-                      : theme.colorScheme.onSurface.withAlpha(10),
+                      ? AppColors.of(context).dangerSurface
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.04),
                 ),
                 child: WhatsAppIcon(
                   size: 18,
                   color: waState.status == 'error'
-                      ? const Color(0xFFEF4444)
+                      ? AppColors.of(context).danger
                       : waState.status == 'connected'
                           ? kWhatsAppGreen
                           : waState.status == 'connecting' || waState.status == 'qr'
                               ? kWhatsAppGreen.withValues(alpha: 0.5)
-                              : theme.colorScheme.onSurface.withAlpha(110),
+                              : theme.colorScheme.onSurface.withValues(alpha: 0.43),
                 ),
               ),
               Positioned(
@@ -168,7 +169,7 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
                       ),
                     ),
                     foregroundDecoration: BoxDecoration(
-                      color: color.withAlpha((_pulse.value * 80).round()),
+                      color: color.withValues(alpha: _pulse.value * 0.31),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -371,7 +372,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface)),
                 if (waState.message != null)
                   Text(waState.message!,
-                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(153))),
+                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
               ],
             ),
           ),
@@ -409,7 +410,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text('Últimos pagos registrados',
           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5,
-              color: theme.colorScheme.onSurface.withAlpha(153))),
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
     ));
 
     if (_loadingPayments) {
@@ -422,7 +423,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
         padding: const EdgeInsets.all(16),
         child: Text('No hay pagos registrados aún',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(153))),
+            style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
       ));
     } else {
       list.add(
@@ -464,7 +465,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
               '3. Selecciona "WhatsApp Web / Dispositivos vinculados"\n'
               '4. Toca "Vincular un dispositivo"\n'
               '5. Escanea este código QR',
-              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(153), height: 1.8),
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6), height: 1.8),
             ),
           ),
         ],
@@ -486,7 +487,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
           children: [
             Text(
               'Escribe el código de 8 dígitos que aparece en WhatsApp.',
-              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(153)),
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -552,7 +553,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
                 Text(name.isNotEmpty ? name : 'Sin nombre',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
                 Text('+$phone',
-                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(153))),
+                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
               ],
             ),
           ],
@@ -578,7 +579,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
                         overflow: TextOverflow.ellipsis),
                     Text(formatDate(p.paymentDate),
-                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(153))),
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
                   ],
                 ),
               ),
@@ -588,7 +589,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
                   Text(_formatCurrency(p.amount),
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.colorScheme.primary)),
                   Text(p.paymentMethod ?? '',
-                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(153))),
+                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
                 ],
               ),
             ],
@@ -631,7 +632,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
             ),
             child: Text('Cerrar', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface.withAlpha(153))),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
           ),
         ],
       ),

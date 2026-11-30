@@ -13,6 +13,7 @@ import '../../services/auth_provider.dart';
 import '../../services/certificate_service.dart' hide formatDate;
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
+import '../design/app_badge.dart';
 import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
@@ -381,22 +382,23 @@ class _GradesPageState extends ConsumerState<GradesPage> {
 
   Future<void> _handleCertClick() async {
     if (_filterTeacher == null) {
-      final forAll = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('🎓 Generar Certificados'),
-          content: const Text('No has seleccionado un profesor. ¿Qué deseas hacer?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Seleccionar profesor'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Generar para todos'),
-            ),
-          ],
-        ),
+      final forAll = await showAppDialog<bool>(
+        context,
+        title: 'Generar certificados',
+        subtitle: 'No has seleccionado un profesor',
+        icon: Icons.workspace_premium_outlined,
+        maxWidth: 400,
+        content: const Text('¿Qué deseas hacer?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Seleccionar profesor'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Generar para todos'),
+          ),
+        ],
       );
       if (forAll == true) {
         _openCertificateModal(certForAll: true);
@@ -416,25 +418,32 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     final options = _teachers
         .where((t) => _activeStudents.any((s) => s.teacherId == t.id))
         .toList();
-    return showDialog<int>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Seleccionar profesor'),
-        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
-          if (options.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('No hay profesores con estudiantes activos.'),
-            )
-          else
-            for (final t in options)
-              SimpleDialogOption(
-                onPressed: () => Navigator.of(ctx).pop(t.id),
-                child: Text(_teacherName(t.id)),
-              ),
-        ],
-      ),
+    return showAppDialog<int>(
+      context,
+      title: 'Seleccionar profesor',
+      icon: Icons.person_search_outlined,
+      maxWidth: 380,
+      content: options.isEmpty
+          ? const Text('No hay profesores con estudiantes activos.')
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final t in options)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.school_outlined, size: 20),
+                    title: Text(_teacherName(t.id)),
+                    onTap: () => Navigator.of(context).pop(t.id),
+                  ),
+              ],
+            ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+      ],
     );
   }
 
@@ -510,25 +519,27 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     .where((s) => _gradeMap[_gradeKey(s.id, selectedLevel)] != null)
                     .toList();
             final studentCount = gradedStudents.length;
-            return AlertDialog(
-            title: const Text('🎓 Generar certificados'),
-            content: SizedBox(
-              width: 420,
-              child: SingleChildScrollView(
+            final colors = AppColors.of(ctx);
+            final theme = Theme.of(ctx);
+            return AppDialogFrame(
+            title: 'Generar certificados',
+            subtitle: certForAll
+                ? 'Todos los profesores'
+                : 'Profesor: ${_teacherName(_filterTeacher)}',
+            icon: Icons.workspace_premium_outlined,
+            maxWidth: 440,
+            content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                   Text(
-                    certForAll ? 'Todos los profesores' : 'Profesor: ${_teacherName(_filterTeacher)}',
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
                     'Generará un PowerPoint con $studentCount slides, una por estudiante. Use los placeholders en su plantilla: ((NOMBRE)), ((NOTA)), ((NIVEL)), ((PROFESOR)), ((FECHA)).\n\nFormato del texto según el placeholder: ((NOMBRE)) = PEDRO, ((nombre)) = pedro, ((Nombre)) = Pedro.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpace.md),
                   DropdownButtonFormField<String>(
                     initialValue: selectedLevel,
                     decoration: const InputDecoration(labelText: 'Nivel'),
@@ -542,7 +553,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     const SizedBox(height: 8),
                     Text(
                       'No hay niveles con al menos el 50% de estudiantes con nota.',
-                      style: TextStyle(fontSize: 12, color: Colors.orange.shade700),
+                      style: theme.textTheme.labelSmall?.copyWith(color: colors.warning),
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -605,15 +616,18 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(AppSpace.sm),
                         decoration: BoxDecoration(
-                          color: Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.amber.shade200),
+                          color: colors.warningSurface,
+                          borderRadius: AppRadius.inputBorder,
+                          border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
                         ),
-                        child: const Text(
-                          'ℹ️ Exportar requiere tener PowerPoint instalado en tu sistema',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF92400E)),
+                        child: Text(
+                          'Exportar requiere tener PowerPoint instalado en tu sistema',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: colors.warning,
+                          ),
                         ),
                       ),
                     ),
@@ -630,26 +644,28 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     Text(
                       progressName.isNotEmpty ? progressName : 'Generando certificados...',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                   if (result != null) ...[
                     const SizedBox(height: 16),
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(AppSpace.sm),
                       decoration: BoxDecoration(
                         color: result!['errors'] == 0
-                            ? Colors.green.shade50
-                            : (result!['success'] > 0 ? Colors.amber.shade50 : Colors.red.shade50),
-                        borderRadius: BorderRadius.circular(6),
+                            ? colors.successSurface
+                            : (result!['success'] > 0 ? colors.warningSurface : colors.dangerSurface),
+                        borderRadius: AppRadius.inputBorder,
                       ),
                       child: Text(
                         result!['errors'] == 0
-                            ? '✅ ${result!['success']} certificado${result!['success'] != 1 ? "s" : ""} generado${result!['success'] != 1 ? "s" : ""} correctamente.'
+                            ? '${result!['success']} certificado${result!['success'] != 1 ? "s" : ""} generado${result!['success'] != 1 ? "s" : ""} correctamente.'
                             : result!['success'] > 0
-                                ? '⚠️ ${result!['success']} generados, ${result!['errors']} error${result!['errors'] != 1 ? "es" : ""}.'
-                                : result!['message'] ?? '❌ Ocurrió un error al generar los certificados.',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                ? '${result!['success']} generados, ${result!['errors']} error${result!['errors'] != 1 ? "es" : ""}.'
+                                : result!['message'] ?? 'Ocurrió un error al generar los certificados.',
+                        style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -657,19 +673,12 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                 ],
               ),
             ),
-            ),
             actions: [
               TextButton(
                 onPressed: generating ? null : () => Navigator.of(ctx).pop(),
                 child: const Text('Cerrar'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  disabledBackgroundColor: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.12),
-                  disabledForegroundColor: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.38),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                ),
                 onPressed: generating || selectedLevel.isEmpty || templatePath == null
                     ? null
                     : () => handleGenerate(setDState),
@@ -911,80 +920,34 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   }
 
   Widget _studentCountBadge(ThemeData theme, List<StudentRecord> filtered) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.blue.shade50,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.people_outline, size: 15, color: Colors.blue.shade700),
-          const SizedBox(width: 5),
-          Text('${filtered.length}',
-              style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
-        ],
-      ),
+    return AppBadge(
+      '${filtered.length} estudiante${filtered.length != 1 ? "s" : ""}',
+      tone: AppTone.info,
+      icon: Icons.people_outline,
     );
   }
 
   Widget _filledBadge(ThemeData theme, int filledCells, int totalCells) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.green.shade50,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.check_circle_outline, size: 15, color: Colors.green.shade700),
-          const SizedBox(width: 5),
-          Text('$filledCells/$totalCells',
-              style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
-        ],
-      ),
+    return AppBadge(
+      '$filledCells/$totalCells',
+      tone: AppTone.success,
+      icon: Icons.check_circle_outline,
     );
   }
 
   Widget _errorBadge(ThemeData theme, int errorCount) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.red.shade50,
-        border: Border.all(color: Colors.red.shade300),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.error_outline, size: 15, color: Colors.red.shade700),
-          const SizedBox(width: 5),
-          Text('$errorCount inválida${errorCount != 1 ? "s" : ""}',
-              style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600, fontSize: 13)),
-        ],
-      ),
+    return AppBadge(
+      '$errorCount inválida${errorCount != 1 ? "s" : ""}',
+      tone: AppTone.danger,
+      icon: Icons.error_outline,
     );
   }
 
   Widget _dirtyBadge(ThemeData theme, int dirtyCount) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.3)),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.edit_outlined, size: 15, color: theme.colorScheme.primary),
-          const SizedBox(width: 5),
-          Text('$dirtyCount cambio${dirtyCount != 1 ? "s" : ""}',
-              style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600, fontSize: 13)),
-        ],
-      ),
+    return AppBadge(
+      '$dirtyCount cambio${dirtyCount != 1 ? "s" : ""}',
+      tone: AppTone.primary,
+      icon: Icons.edit_outlined,
     );
   }
 
@@ -1109,14 +1072,14 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                   child: Row(
                     children: [
                       Text('${i + 1}',
-                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(120), fontWeight: FontWeight.w500)),
+                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.47), fontWeight: FontWeight.w500)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(s.name, overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: theme.colorScheme.onSurface)),
                       ),
                       Text(_teacherName(s.teacherId),
-                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(100))),
+                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.39))),
                       const SizedBox(width: 8),
                       _gradeStepper(key, val, isError),
                     ],
@@ -1129,17 +1092,18 @@ class _GradesPageState extends ConsumerState<GradesPage> {
 
   Widget _gradeStepper(String key, double? val, bool isError) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final isDirty = _dirtyKeys.contains(key);
     final borderColor = isError
-        ? Colors.red
+        ? colors.danger
         : isDirty
-            ? Colors.amber.shade600
+            ? colors.warning
             : theme.colorScheme.outline;
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: borderColor, width: isDirty ? 2 : 1),
         borderRadius: BorderRadius.circular(8),
-        color: isDirty ? Colors.amber.shade50 : null,
+        color: isDirty ? colors.warningSurface : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1167,7 +1131,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
-                  color: isError ? Colors.red : val != null ? theme.colorScheme.onSurface : theme.colorScheme.onSurface.withAlpha(100),
+                  color: isError
+                      ? colors.danger
+                      : val != null
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.39),
                 ),
               ),
             ),
@@ -1239,7 +1207,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             decoration: BoxDecoration(
-              color: isLevelFiltered ? Colors.amber.shade100 : null,
+              color: isLevelFiltered ? AppColors.of(context).warningSurface : null,
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(lv, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 10)),
@@ -1309,14 +1277,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   }
 
   Widget _gradeRow(ThemeData theme, StudentRecord s, int i, List<String> levels) {
+    final colors = AppColors.of(context);
     return Container(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
       child: _gradeRowLayout(
-        Text('${i + 1}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
+        Text('${i + 1}', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
         _gradeRowName(theme, s.name, _focusedStudentId == s.id),
-        Text(_teacherName(s.teacherId), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+        Text(_teacherName(s.teacherId), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
         levels.map((lv) {
           final key = _gradeKey(s.id, lv);
           final val = _gradeMap[key];
@@ -1335,13 +1304,21 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(6),
                 borderSide: BorderSide(
-                  color: isError ? Colors.red : isDirty ? Colors.amber : Colors.grey.shade300,
+                  color: isError
+                      ? colors.danger
+                      : isDirty
+                          ? colors.warning
+                          : theme.colorScheme.outlineVariant,
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(6),
                 borderSide: BorderSide(
-                  color: isError ? Colors.red : val != null ? Colors.green : Colors.grey.shade300,
+                  color: isError
+                      ? colors.danger
+                      : val != null
+                          ? colors.success
+                          : theme.colorScheme.outlineVariant,
                   width: val != null ? 2 : 1,
                 ),
               ),
@@ -1349,19 +1326,19 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               isDense: true,
               filled: true,
               fillColor: isError
-                  ? Colors.red.shade50
+                  ? colors.dangerSurface
                   : isDirty
-                      ? Colors.amber.shade50
+                      ? colors.warningSurface
                       : isLevelFiltered
-                          ? Colors.amber.shade50
+                          ? colors.warningSurface
                           : val != null
-                              ? Colors.green.shade50
+                              ? colors.successSurface
                               : null,
             ),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: isError ? Colors.red : Colors.black87,
+              color: isError ? colors.danger : theme.colorScheme.onSurface,
             ),
             onChanged: (v) => _setGrade(s.id, lv, v),
             onTapOutside: (_) => FocusScope.of(context).unfocus(),
@@ -1372,24 +1349,30 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   }
 
   Widget _gradeAverageRow(ThemeData theme, List<StudentRecord> filtered, List<String> levels) {
+    final colors = AppColors.of(context);
     return Container(
       height: 44,
-      color: Colors.grey.shade50,
+      color: theme.colorScheme.surfaceContainerLow,
       child: _gradeRowLayout(
         const SizedBox(),
-        const Text('Promedio', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.grey)),
+        Text('Promedio',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              color: theme.colorScheme.onSurfaceVariant,
+            )),
         const SizedBox(),
         levels.map((lv) {
           final avg = _levelAvg(filtered, lv);
           final isLevelFiltered = _filterLevel.isNotEmpty && lv == _filterLevel;
           return Container(
             alignment: Alignment.center,
-            color: isLevelFiltered ? Colors.amber.shade50 : null,
+            color: isLevelFiltered ? colors.warningSurface : null,
             child: Text(avg != null ? avg.toStringAsFixed(0) : '—',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
-                  color: avg != null ? theme.colorScheme.primary : Colors.grey,
+                  color: avg != null ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
                 )),
           );
         }).toList(),

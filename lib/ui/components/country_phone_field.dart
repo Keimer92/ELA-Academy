@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../design/app_dialog.dart';
+
 class Country {
   final String iso;
   final String name;
@@ -93,7 +95,7 @@ class CountryFlag extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(3),
-        border: Border.all(color: Colors.black.withAlpha(30), width: 0.7),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.12), width: 0.7),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(2.3),
@@ -174,48 +176,43 @@ class CountryPhoneField extends StatelessWidget {
 }
 
 Future<Country?> showCountryPicker(BuildContext context, {required Country current}) async {
-  return showDialog<Country>(
-    context: context,
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      return AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        title: const Text('País', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: SizedBox(
-          width: 340,
-          height: 420,
-          child: ListView.builder(
-            itemCount: kCountries.length,
-            itemBuilder: (_, i) {
-              final c = kCountries[i];
-              final selected = c.iso == current.iso && c.dial == current.dial;
-              return ListTile(
-                dense: true,
-                selected: selected,
-                selectedTileColor: theme.colorScheme.primary.withAlpha(20),
-                leading: CountryFlag(country: c),
-                title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-                trailing: Text(
-                  c.dial,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                onTap: () => Navigator.of(ctx).pop(c),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-        ],
-      );
-    },
+  final theme = Theme.of(context);
+  return showAppDialog<Country>(
+    context,
+    title: 'País',
+    subtitle: 'Código de marcación internacional',
+    icon: Icons.public,
+    maxWidth: 360,
+    content: SizedBox(
+      height: 400,
+      child: ListView.builder(
+        itemCount: kCountries.length,
+        itemBuilder: (_, i) {
+          final c = kCountries[i];
+          final selected = c.iso == current.iso && c.dial == current.dial;
+          return ListTile(
+            dense: true,
+            selected: selected,
+            selectedTileColor: theme.colorScheme.primary.withValues(alpha: 0.08),
+            leading: CountryFlag(country: c),
+            title: Text(c.name),
+            trailing: Text(
+              c.dial,
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            onTap: () => Navigator.of(context).pop(c),
+          );
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancelar'),
+      ),
+    ],
   );
 }

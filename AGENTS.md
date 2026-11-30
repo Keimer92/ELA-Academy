@@ -394,6 +394,16 @@ radios ni paddings sueltos en las páginas.
   colores semánticos con `AppColors`; botones primarios `FilledButton`,
   secundarios `OutlinedButton`. No tocar `receipt_template.dart` (colores de
   marca del recibo) ni los colores de los temas en `app_theme.dart`.
+- No debe quedar ningún `AlertDialog`, `SimpleDialog`, `Card` ni `SnackBar`
+  suelto fuera de `lib/ui/design/`: usar `showAppDialog` / `AppDialogFrame`,
+  `AppCard` / `SectionCard` y `AppSnack`. Los colores literales
+  (`Colors.green`, `.shade700`, etc.) también se sustituyen por `AppColors`
+  para que el modo oscuro funcione.
+- En móvil, `AppDialogFrame` apila las acciones a ancho completo cuando hay
+  más de dos (patrón de hoja de iOS); con una o dos las deja en fila.
+- Los diálogos que necesitan estado propio (errores de validación, listas que
+  se recargan) se envuelven en `StatefulBuilder` **dentro** de `content` o
+  alrededor de `AppDialogFrame` cuando el título depende del estado.
 
 ## Status
 - All 11 core pages implemented

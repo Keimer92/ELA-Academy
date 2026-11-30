@@ -531,7 +531,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                 _legendDot(const Color(0xFFef4444), 'Ausente ($absent)'),
                 _legendDot(const Color(0xFF3b82f6), 'Justificado ($excused)'),
                 Text('Click para marcar / desmarcar',
-                    style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: theme.colorScheme.onSurface.withAlpha(120))),
+                    style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: theme.colorScheme.onSurface.withValues(alpha: 0.47))),
               ]),
             ),
           const SizedBox(height: 8),
@@ -748,7 +748,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        border: Border.all(color: color.withAlpha(80)),
+        border: Border.all(color: color.withValues(alpha: 0.31)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text('$label $count',
@@ -903,7 +903,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
       child: _markRowLayout(
-        cNum: Text('${i + 1}', style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(80), fontSize: 13)),
+        cNum: Text('${i + 1}', style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.31), fontSize: 13)),
         cStudent: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -956,7 +956,13 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     final active = current == status;
     final entry = _attendanceDefs.firstWhere((e) => e.$1 == status);
     final label = isMobile ? entry.$3 : entry.$2;
-    final color = entry.$4;
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    final color = switch (status) {
+      'present' => colors.success,
+      'absent' => colors.danger,
+      _ => colors.info,
+    };
     return InkWell(
       onTap: () => _setStatus(studentId, status),
       borderRadius: BorderRadius.circular(6),
@@ -964,15 +970,17 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 10, vertical: isMobile ? 8 : 6),
         constraints: BoxConstraints(minHeight: isMobile ? 38 : 34),
         decoration: BoxDecoration(
-          color: active ? color.withAlpha(30) : null,
-          border: Border.all(color: active ? color : Colors.grey.shade300),
+          color: active ? color.withValues(alpha: 0.12) : null,
+          border: Border.all(
+            color: active ? color : theme.colorScheme.outlineVariant,
+          ),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(label,
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: isMobile ? 13 : 12,
-              color: active ? color : Colors.grey.shade500,
+              color: active ? color : theme.colorScheme.onSurfaceVariant,
             )),
       ),
     );
@@ -1173,11 +1181,22 @@ Future<void> _printReport() async {
                             )),
                             ...saturdays.map((d) {
                               final st = satMap[d]?[s.id] ?? '';
-                              Color? bg;
-                              String display = '';
-                              if (st == 'present') { bg = Colors.green.shade100; display = 'P'; }
-                              else if (st == 'absent') { bg = Colors.red.shade100; display = 'A'; }
-                              else if (st == 'excused') { bg = Colors.blue.shade100; display = 'J'; }
+                              final colors = AppColors.of(context);
+                              final accent = st == 'present'
+                                  ? colors.success
+                                  : st == 'absent'
+                                      ? colors.danger
+                                      : st == 'excused'
+                                          ? colors.info
+                                          : null;
+                              final bg = accent?.withValues(alpha: 0.14);
+                              final display = st == 'present'
+                                  ? 'P'
+                                  : st == 'absent'
+                                      ? 'A'
+                                      : st == 'excused'
+                                          ? 'J'
+                                          : '';
                               return DataCell(
                                 Container(
                                   width: 32, height: 28,
@@ -1190,13 +1209,7 @@ Future<void> _printReport() async {
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
-                                          color: st == 'present'
-                                              ? Colors.green.shade700
-                                              : st == 'absent'
-                                                  ? Colors.red.shade700
-                                                  : st == 'excused'
-                                                      ? Colors.blue.shade700
-                                                      : null,
+                                          color: accent,
                                         )),
                                   ),
                                 ),

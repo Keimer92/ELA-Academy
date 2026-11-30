@@ -917,7 +917,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                           ? Text(activeCurso.name, style: const TextStyle(fontSize: 13))
                           : Text('Sin curso activo',
                               style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic,
-                                  color: theme.colorScheme.onSurface.withAlpha(120))),
+                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.47))),
                     ),
                     DataCell(t.level != null && t.level!.isNotEmpty
                         ? AppBadge(

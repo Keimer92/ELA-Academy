@@ -532,7 +532,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                             Icon(
                               h.isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
                               size: 14,
-                              color: h.isCurrent ? Colors.green.shade600 : Colors.grey.shade400,
+                              color: h.isCurrent
+                                  ? AppColors.of(context).success
+                                  : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -546,7 +548,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                             ),
                             Text(
                               end == null ? 'Desde $start' : '$start → $end',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ],
                         ),
@@ -931,73 +936,63 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   /// Aviso que se muestra siempre antes de elegir el archivo: la importación
   /// no crea profesores ni cursos, solo estudiantes.
   Future<bool?> _showImportWarning() {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        return AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.info_outline, size: 20, color: Colors.amber),
-              SizedBox(width: 8),
-              Text('Antes de importar'),
-            ],
-          ),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'La importación solo crea estudiantes. Revisa esto primero:',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  _warningItem(
-                    theme,
-                    Icons.person_outline,
-                    'Los profesores deben existir ya en el sistema',
-                    'El Excel no los crea. Créalos en Profesores antes de importar.',
-                  ),
-                  _warningItem(
-                    theme,
-                    Icons.spellcheck,
-                    'El nombre del profesor debe coincidir',
-                    'No importan mayúsculas, tildes, puntos ni el prefijo "Prof.", '
-                        'pero sí el resto del nombre y apellidos.',
-                  ),
-                  _warningItem(
-                    theme,
-                    Icons.help_outline,
-                    'Si un nombre no coincide, se te pedirá asignarlo',
-                    'Solo podrás elegir entre los profesores existentes. '
-                        'Si cancelas, no se importa ningún estudiante.',
-                  ),
-                  _warningItem(
-                    theme,
-                    Icons.class_outlined,
-                    'Sin curso activo el estudiante queda sin curso',
-                    'Si no hay un curso para su nivel y modalidad se crea igual, '
-                        'y lo puedes matricular después en Niveles y Cursos.',
-                  ),
-                ],
-              ),
+    final theme = Theme.of(context);
+    return showAppDialog<bool>(
+      context,
+      title: 'Antes de importar',
+      subtitle: 'La importación solo crea estudiantes',
+      icon: Icons.info_outline,
+      maxWidth: 480,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Revisa esto primero:',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Elegir archivo'),
-            ),
-          ],
-        );
-      },
+          const SizedBox(height: AppSpace.sm),
+          _warningItem(
+            theme,
+            Icons.person_outline,
+            'Los profesores deben existir ya en el sistema',
+            'El Excel no los crea. Créalos en Profesores antes de importar.',
+          ),
+          _warningItem(
+            theme,
+            Icons.spellcheck,
+            'El nombre del profesor debe coincidir',
+            'No importan mayúsculas, tildes, puntos ni el prefijo "Prof.", '
+                'pero sí el resto del nombre y apellidos.',
+          ),
+          _warningItem(
+            theme,
+            Icons.help_outline,
+            'Si un nombre no coincide, se te pedirá asignarlo',
+            'Solo podrás elegir entre los profesores existentes. '
+                'Si cancelas, no se importa ningún estudiante.',
+          ),
+          _warningItem(
+            theme,
+            Icons.class_outlined,
+            'Sin curso activo el estudiante queda sin curso',
+            'Si no hay un curso para su nivel y modalidad se crea igual, '
+                'y lo puedes matricular después en Niveles y Cursos.',
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Elegir archivo'),
+        ),
+      ],
     );
   }
 
@@ -1294,81 +1289,93 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   void _showTeacherResolutionDialog() {
-    showDialog(
-      context: context,
+    final theme = Theme.of(context);
+    showAppDialog(
+      context,
+      title: 'Profesores no encontrados',
+      subtitle: 'Asigna un profesor para cada nombre no reconocido',
+      icon: Icons.person_search_outlined,
+      maxWidth: 420,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDState) => AlertDialog(
-          title: const Text('Profesores no encontrados'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Asigna un profesor para cada nombre no reconocido:'),
-                const SizedBox(height: 16),
-                ..._unresolvedTeachers.map((name) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      const SizedBox(height: 4),
-                      DropdownButtonFormField<int>(
-                        initialValue: _tentativeTeacherMap[name],
-                        decoration: const InputDecoration(
-                          hintText: 'Seleccionar profesor',
-                          isDense: true,
-                        ),
-                        items: [
-                          const DropdownMenuItem(value: 0, child: Text('— Seleccionar —', style: TextStyle(color: Colors.grey))),
-                          ..._teachers.map((t) => DropdownMenuItem(
-                            value: t.id,
-                            child: Text(t.name),
-                          )),
-                        ],
-                        onChanged: (v) => setDState(() => _tentativeTeacherMap[name] = v),
-                      ),
-                    ],
+      content: StatefulBuilder(
+        builder: (ctx, setDState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ..._unresolvedTeachers.map((name) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                )),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                setState(() {
-                  _unresolvedTeachers = [];
-                  _tentativeTeacherMap = {};
-                });
-                _resetImportState();
-              },
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                for (final name in _unresolvedTeachers) {
-                  if (!_tentativeTeacherMap.containsKey(name) || _tentativeTeacherMap[name] == 0) {
-                    _showSnack('Debe asignar un profesor para "$name"');
-                    return;
-                  }
-                }
-                for (final name in _unresolvedTeachers) {
-                  _teacherResolutionMap[name] = _tentativeTeacherMap[name]!;
-                }
-                Navigator.of(ctx).pop();
-                _importResult = null;
-                _paymentImportResult = null;
-                _showImportDialog();
-              },
-              child: const Text('Confirmar'),
-            ),
+                  const SizedBox(height: AppSpace.xs),
+                  DropdownButtonFormField<int>(
+                    initialValue: _tentativeTeacherMap[name],
+                    decoration: const InputDecoration(
+                      hintText: 'Seleccionar profesor',
+                      isDense: true,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 0,
+                        child: Text(
+                          '— Seleccionar —',
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      ..._teachers.map((t) => DropdownMenuItem(
+                        value: t.id,
+                        child: Text(t.name),
+                      )),
+                    ],
+                    onChanged: (v) =>
+                        setDState(() => _tentativeTeacherMap[name] = v),
+                  ),
+                ],
+              ),
+            )),
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+            setState(() {
+              _unresolvedTeachers = [];
+              _tentativeTeacherMap = {};
+            });
+            _resetImportState();
+          },
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            for (final name in _unresolvedTeachers) {
+              if (!_tentativeTeacherMap.containsKey(name) ||
+                  _tentativeTeacherMap[name] == 0) {
+                _showSnack('Debe asignar un profesor para "$name"');
+                return;
+              }
+            }
+            for (final name in _unresolvedTeachers) {
+              _teacherResolutionMap[name] = _tentativeTeacherMap[name]!;
+            }
+            Navigator.of(context).pop();
+            _importResult = null;
+            _paymentImportResult = null;
+            _showImportDialog();
+          },
+          child: const Text('Confirmar'),
+        ),
+      ],
     );
   }
 
@@ -1404,38 +1411,42 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       return name;
     }
 
+    final colors = AppColors.of(context);
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDState) => AlertDialog(
-          title: Text(_importResult != null ? 'Resultado de la importación' : 'Resumen de importación'),
-          content: SizedBox(
-            width: 600,
-            child: _importResult != null
-                ? _buildImportResult(setDState)
-                : SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+        builder: (ctx, setDState) => AppDialogFrame(
+          title: _importResult != null
+              ? 'Resultado de la importación'
+              : 'Resumen de importación',
+          icon: _importResult != null
+              ? Icons.check_circle_outline
+              : Icons.upload_file_outlined,
+          maxWidth: 600,
+          content: _importResult != null
+              ? _buildImportResult(setDState)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                         if (_importFileName != null)
                           Text('Archivo: $_importFileName',
-                              style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                              style: TextStyle(fontSize: 12, color: colors.neutral)),
                         const SizedBox(height: 12),
                         _summaryRow('Filas leídas', '${_importRows.length}'),
                         _summaryRow('Se crearán', '${toCreate.length} estudiante(s)',
-                            color: toCreate.isEmpty ? Colors.red : Colors.green),
+                            color: toCreate.isEmpty ? colors.danger : colors.success),
                         if (duplicates > 0)
                           _summaryRow('Ya existen (se omiten)', '$duplicates'),
                         if (invalid.isNotEmpty)
-                          _summaryRow('Con errores', '${invalid.length}', color: Colors.red),
+                          _summaryRow('Con errores', '${invalid.length}', color: colors.danger),
                         if (_hasPaymentColumns)
                           _summaryRow('Incluye pagos', 'Sí'),
                         if (validWithPayment > 0)
                           _summaryRow('Pagos a crear', '$validWithPayment'),
                         if (paymentErrors > 0)
-                          _summaryRow('Pagos con errores', '$paymentErrors', color: Colors.red),
+                          _summaryRow('Pagos con errores', '$paymentErrors', color: colors.danger),
                         if (byTeacher.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           const Text('Delegación por profesor:',
@@ -1467,7 +1478,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                                   padding: const EdgeInsets.only(bottom: 6),
                                   child: Text(
                                     'Fila ${r.row}: ${r.data['name']?.isNotEmpty == true ? r.data['name'] : '(sin nombre)'} — ${r.studentErrors.join(', ')}${r.paymentErrors.isNotEmpty ? ' | Pago: ${r.paymentErrors.join(', ')}' : ''}',
-                                    style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+                                    style: TextStyle(fontSize: 12, color: colors.danger),
                                   ),
                                 )).toList(),
                               ),
@@ -1480,7 +1491,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                             invalid.isNotEmpty
                                 ? 'No hay filas válidas para importar. Corrige el archivo y vuelve a intentarlo.'
                                 : 'Todas las filas ya existen en el sistema; no hay nada nuevo que importar.',
-                            style: TextStyle(fontSize: 13, color: Colors.red.shade700),
+                            style: TextStyle(fontSize: 13, color: colors.danger),
                           ),
                         ],
                         if (_importProcessing) ...[
@@ -1490,9 +1501,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                           const Text('Procesando...'),
                         ],
                       ],
-                    ),
                   ),
-          ),
           actions: [
             TextButton(
               onPressed: _importProcessing ? null : () {
@@ -1546,26 +1555,33 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   Widget _buildImportResult(StateSetter setDState) {
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_importResult != null) ...[
-          Text('✅ ${_importResult!['success']} estudiante(s) creado(s)', style: const TextStyle(color: Colors.green)),
+          Text('✅ ${_importResult!['success']} estudiante(s) creado(s)',
+              style: TextStyle(color: colors.success)),
           if ((_importResult!['errors'] as int) > 0)
-            Text('❌ ${_importResult!['errors']} error(es)', style: const TextStyle(color: Colors.red)),
+            Text('❌ ${_importResult!['errors']} error(es)',
+                style: TextStyle(color: colors.danger)),
           if ((_importResult!['skipped'] as int) > 0)
             Text('⏭️ ${_importResult!['skipped']} fila(s) omitida(s) por duplicado'),
         ],
         if (_paymentImportResult != null) ...[
           const SizedBox(height: 12),
-          Text('💵 ${_paymentImportResult!['success']} pago(s) creado(s)', style: const TextStyle(color: Colors.green)),
+          Text('💵 ${_paymentImportResult!['success']} pago(s) creado(s)',
+              style: TextStyle(color: colors.success)),
           if ((_paymentImportResult!['errors'] as int) > 0)
-            Text('❌ ${_paymentImportResult!['errors']} error(es) de pago', style: const TextStyle(color: Colors.red)),
+            Text('❌ ${_paymentImportResult!['errors']} error(es) de pago',
+                style: TextStyle(color: colors.danger)),
         ],
         if (_importErrorMessages.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text('Detalle de errores:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          Text('Detalle de errores:',
+              style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           Container(
             constraints: const BoxConstraints(maxHeight: 200),
@@ -1576,7 +1592,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 children: _importErrorMessages
                     .map((m) => Padding(
                           padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(m, style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                          child: Text(m, style: TextStyle(fontSize: 12, color: colors.danger)),
                         ))
                     .toList(),
               ),
@@ -1710,70 +1726,66 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   // ── Help Modal ──
 
   void _showHelpModal() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ayuda · Importar estudiantes'),
-        content: const SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Plantilla', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                Text('  • Botón "Plantilla" genera "Plantilla de Estudiantes.xlsx"'),
-                Text('  • El sistema te pregunta dónde guardarla'),
-                Text('  • El archivo tiene una sola hoja: "Estudiantes"'),
-                SizedBox(height: 12),
-                Text('Columnas obligatorias:', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                Text('  • name / nombre — Nombre completo del estudiante'),
-                Text('  • teacher / profesor — Nombre del profesor (debe existir en el sistema)'),
-                Text('  • gender / género — Masculino / Femenino / Otro (también M o F)'),
-                SizedBox(height: 12),
-                Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                Text('  • level / nivel — Nivel (si falta, se hereda del profesor)'),
-                Text('  • modality / modalidad — Modalidad (si falta, se hereda del profesor)'),
-                Text('  • email / correo — Correo electrónico'),
-                Text('  • phone / teléfono — Teléfono'),
-                Text('  • birth_date / fecha de nacimiento — YYYY-MM-DD'),
-                Text('  • enrollment_date / fecha de inscripción — inicio del cobro'),
-                SizedBox(height: 12),
-                Text('Columnas de pago (opcional):', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                Text('  • amount — Monto del pago (si se deja vacía, no se crea pago)'),
-                Text('  • month — Mes del pago (Enero...Diciembre o January...December)'),
-                Text('  • year / año — Año del pago (solo hace falta si registras un pago)'),
-                SizedBox(height: 12),
-                Text('Estados del estudiante:', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                Text('  • Activo — estudiante en curso'),
-                Text('  • Retirado — estudiante que dejó la academia'),
-                Text('  • Graduado — estudiante que completó el nivel'),
-                SizedBox(height: 12),
-                Text('Notas:', style: TextStyle(fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                Text('  • La primera fila debe contener los nombres de columna'),
-                Text('  • Los encabezados se aceptan en inglés o español'),
-                Text('  • Los estudiantes duplicados se omiten automáticamente'),
-                Text('  • El nivel y modalidad se toman del archivo o del profesor'),
-                Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
-                Text('  • Si aún no existe un curso activo para ese nivel y modalidad, el estudiante se crea sin curso y se puede matricular después en Niveles y Cursos'),
-                Text('  • Antes de importar verás un resumen con cuántos se crearán y a qué profesor'),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Entendido'),
-          ),
+    showAppDialog(
+      context,
+      title: 'Ayuda · Importar estudiantes',
+      subtitle: 'Plantilla, columnas y reglas de la importación',
+      icon: Icons.help_outline,
+      maxWidth: 520,
+      content: const Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Plantilla', style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('  • Botón "Plantilla" genera "Plantilla de Estudiantes.xlsx"'),
+          Text('  • El sistema te pregunta dónde guardarla'),
+          Text('  • El archivo tiene una sola hoja: "Estudiantes"'),
+          SizedBox(height: 12),
+          Text('Columnas obligatorias:', style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('  • name / nombre — Nombre completo del estudiante'),
+          Text('  • teacher / profesor — Nombre del profesor (debe existir en el sistema)'),
+          Text('  • gender / género — Masculino / Femenino / Otro (también M o F)'),
+          SizedBox(height: 12),
+          Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('  • level / nivel — Nivel (si falta, se hereda del profesor)'),
+          Text('  • modality / modalidad — Modalidad (si falta, se hereda del profesor)'),
+          Text('  • email / correo — Correo electrónico'),
+          Text('  • phone / teléfono — Teléfono'),
+          Text('  • birth_date / fecha de nacimiento — YYYY-MM-DD'),
+          Text('  • enrollment_date / fecha de inscripción — inicio del cobro'),
+          SizedBox(height: 12),
+          Text('Columnas de pago (opcional):', style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('  • amount — Monto del pago (si se deja vacía, no se crea pago)'),
+          Text('  • month — Mes del pago (Enero...Diciembre o January...December)'),
+          Text('  • year / año — Año del pago (solo hace falta si registras un pago)'),
+          SizedBox(height: 12),
+          Text('Estados del estudiante:', style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('  • Activo — estudiante en curso'),
+          Text('  • Retirado — estudiante que dejó la academia'),
+          Text('  • Graduado — estudiante que completó el nivel'),
+          SizedBox(height: 12),
+          Text('Notas:', style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('  • La primera fila debe contener los nombres de columna'),
+          Text('  • Los encabezados se aceptan en inglés o español'),
+          Text('  • Los estudiantes duplicados se omiten automáticamente'),
+          Text('  • El nivel y modalidad se toman del archivo o del profesor'),
+          Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
+          Text('  • Si aún no existe un curso activo para ese nivel y modalidad, el estudiante se crea sin curso y se puede matricular después en Niveles y Cursos'),
+          Text('  • Antes de importar verás un resumen con cuántos se crearán y a qué profesor'),
         ],
       ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Entendido'),
+        ),
+      ],
     );
   }
 
@@ -1781,34 +1793,39 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
   void _showDetail(StudentRecord s) {
     final teacherName = _teacherMap[s.teacherId] ?? '-';
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.name),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _detailRow('Estado', s.status ?? '-'),
-            _detailRow('Email', s.email ?? '-'),
-            _detailRow('Teléfono', s.phone ?? '-'),
-            _detailRow('Fecha de nacimiento', s.birthDate == null || s.birthDate!.isEmpty ? '-' : formatDate(s.birthDate)),
-            _detailRow('Profesor', teacherName),
-            _detailRow('Nivel', s.level ?? '-'),
-            _detailRow('Modalidad', s.modality ?? '-'),
-            _detailRow('Género', s.gender ?? '-'),
-            _detailRow('Fecha de inscripción', s.enrollmentDate == null || s.enrollmentDate!.isEmpty ? '-' : formatDate(s.enrollmentDate)),
-            if (s.notes != null && s.notes!.isNotEmpty)
-              _detailRow('Notas', s.notes!),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cerrar'),
-          ),
+    showAppDialog(
+      context,
+      title: s.name,
+      subtitle: 'Ficha del estudiante',
+      icon: Icons.person_outline,
+      maxWidth: 460,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _detailRow('Estado', s.status ?? '-'),
+          _detailRow('Email', s.email ?? '-'),
+          _detailRow('Teléfono', s.phone ?? '-'),
+          _detailRow('Fecha de nacimiento',
+              s.birthDate == null || s.birthDate!.isEmpty ? '-' : formatDate(s.birthDate)),
+          _detailRow('Profesor', teacherName),
+          _detailRow('Nivel', s.level ?? '-'),
+          _detailRow('Modalidad', s.modality ?? '-'),
+          _detailRow('Género', s.gender ?? '-'),
+          _detailRow('Fecha de inscripción',
+              s.enrollmentDate == null || s.enrollmentDate!.isEmpty
+                  ? '-'
+                  : formatDate(s.enrollmentDate)),
+          if (s.notes != null && s.notes!.isNotEmpty)
+            _detailRow('Notas', s.notes!),
         ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cerrar'),
+        ),
+      ],
     );
   }
 
@@ -2166,11 +2183,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         final s = items[i];
         final teacherName = _teacherMap[s.teacherId] ?? '-';
         final cursoName = s.cursoId != null ? (_cursoMap[s.cursoId] ?? '-') : '-';
-        final statusColor = s.status == 'active'
-            ? Colors.green
-            : s.status == 'graduated'
-                ? Colors.blue
-                : Colors.orange;
         final badge = s.status == 'active'
             ? AppBadge.success('Activo', dense: true)
             : s.status == 'graduated'
@@ -2288,7 +2300,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    _statusDropdown(s, statusColor),
+                    _statusDropdown(s),
                     AppRowActions(
                       actions: [
                         AppRowAction(
@@ -2372,11 +2384,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Widget _studentRow(ThemeData theme, StudentRecord s) {
     final teacherName = _teacherMap[s.teacherId] ?? '-';
     final cursoName = s.cursoId != null ? (_cursoMap[s.cursoId] ?? '-') : '-';
-    final statusColor = s.status == 'active'
-        ? Colors.green
-        : s.status == 'graduated'
-            ? Colors.blue
-            : Colors.orange;
     final selected = _selectedIds.contains(s.id);
     return Container(
       decoration: BoxDecoration(
@@ -2423,7 +2430,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         cAcciones: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _statusDropdown(s, statusColor),
+            _statusDropdown(s),
             AppRowActions(
               actions: [
                 AppRowAction(
@@ -2456,7 +2463,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return AppBadge.warning('Retirado', dense: true);
   }
 
-  Widget _statusDropdown(StudentRecord s, MaterialColor color) {
+  Widget _statusDropdown(StudentRecord s) {
     final statuses = [
       {'key': 'active', 'label': 'Activo'},
       {'key': 'inactive', 'label': 'Retirado'},

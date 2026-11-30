@@ -65,14 +65,30 @@ class AppDialogFrame extends StatelessWidget {
                       AppSpace.lg,
                       AppSpace.lg,
                     ),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < actions.length; i++) ...[
-                          if (i > 0) const SizedBox(width: AppSpace.sm),
-                          Expanded(child: actions[i]),
-                        ],
-                      ],
-                    ),
+                    // Con dos acciones caben en fila; con más se apilan a ancho
+                    // completo, como en las hojas de iOS.
+                    child: actions.length > 2
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < actions.length; i++)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    top: i == 0 ? 0 : AppSpace.sm,
+                                  ),
+                                  child: actions[i],
+                                ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              for (var i = 0; i < actions.length; i++) ...[
+                                if (i > 0) const SizedBox(width: AppSpace.sm),
+                                Expanded(child: actions[i]),
+                              ],
+                            ],
+                          ),
                   ),
                 ),
         ),

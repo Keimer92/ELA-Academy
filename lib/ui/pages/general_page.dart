@@ -14,6 +14,7 @@ import '../../services/sync_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
 import '../design/app_card.dart';
+import '../design/app_dialog.dart';
 import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
@@ -1162,24 +1163,23 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
         builder: (ctx, setDState) {
           final chosen = inspection.tables.where((t) => selected.contains(t.name)).toList();
           final rows = chosen.fold<int>(0, (sum, t) => sum + t.rows);
-          return AlertDialog(
-            title: const Text('Importar base de datos'),
+          return AppDialogFrame(
+            title: 'Importar base de datos',
+            subtitle: inspection.path.split(RegExp(r'[\\/]')).last,
+            icon: Icons.restore_page_outlined,
+            maxWidth: 620,
             content: SizedBox(
-              width: 620,
-              height: 470,
+              height: 440,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    inspection.path.split(RegExp(r'[\\/]')).last,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
                     'Elige qué quieres importar. Los duplicados se omiten.',
-                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpace.sm),
                   const Divider(height: 1),
                   Expanded(
                     child: ListView.builder(
@@ -1200,14 +1200,14 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                                   })
                               : null,
                           title: Text('${table.name}  ·  ${table.rows} fila(s)',
-                              style: const TextStyle(fontSize: 13)),
+                              style: theme.textTheme.bodySmall),
                           subtitle: Text(
                             table.supported ? table.note : 'No compatible — ${table.note}',
-                            style: TextStyle(
-                              fontSize: 12,
+                            style: theme.textTheme.labelSmall?.copyWith(
                               color: table.supported
                                   ? theme.colorScheme.onSurfaceVariant
-                                  : theme.colorScheme.onSurfaceVariant.withAlpha(140),
+                                  : theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.6),
                             ),
                           ),
                         );
@@ -1216,10 +1216,12 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                   ),
                   const Divider(height: 1),
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.only(top: AppSpace.sm),
                     child: Text(
                       '$rows fila(s) en ${selected.length} tabla(s) seleccionada(s)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -1252,59 +1254,57 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   void _showImportResult(ImportSummary summary) {
     if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Importación completada'),
-        content: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(summary.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-              if (summary.messages.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 220),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: summary.messages
-                          .take(40)
-                          .map((m) => Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
-                                child: Text(m,
-                                    style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
-                              ))
-                          .toList(),
-                    ),
-                  ),
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    showAppDialog(
+      context,
+      title: 'Importación completada',
+      icon: Icons.check_circle_outline,
+      maxWidth: 520,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(summary.summary,
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+          if (summary.messages.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.md),
+            Container(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: summary.messages
+                      .take(40)
+                      .map((m) => Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(m,
+                                style: theme.textTheme.labelSmall?.copyWith(color: colors.danger)),
+                          ))
+                      .toList(),
                 ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cerrar'),
-          ),
+              ),
+            ),
+          ],
         ],
       ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cerrar'),
+        ),
+      ],
     );
   }
 
   Widget _buildDangerTab(ThemeData theme) {
     return SingleChildScrollView(
       padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
-      child: Card(
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: AppCard(
+        padding: EdgeInsets.all(_isNarrow ? 16 : 20),
         color: theme.colorScheme.errorContainer.withValues(alpha: 0.35),
-        child: Padding(
-          padding: EdgeInsets.all(_isNarrow ? 16 : 20),
-          child: LayoutBuilder(
+        borderColor: theme.colorScheme.error.withValues(alpha: 0.25),
+        child: LayoutBuilder(
             builder: (context, constraints) {
               if (constraints.maxWidth >= 500) {
                 return Row(
@@ -1385,7 +1385,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               );
             },
           ),
-        ),
       ),
     );
   }
@@ -1680,7 +1679,7 @@ class _CheckIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Icon(Icons.check, size: 18, color: Colors.green);
+    return Icon(Icons.check, size: 18, color: AppColors.of(context).success);
   }
 }
 

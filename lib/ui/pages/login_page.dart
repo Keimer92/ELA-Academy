@@ -8,6 +8,10 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/d1_sync.dart';
+import '../design/app_dialog.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
+
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -213,22 +217,22 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
     final question = await getSecurityQuestion(user.id);
     if (!mounted) return;
     if (question == null) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Sin recuperación configurada'),
-          content: const Text(
-            'Esta cuenta no tiene una pregunta de seguridad.\n\n'
-            'Un administrador puede restablecer la contraseña desde Usuarios, '
-            'o la cuenta se puede recuperar desde el equipo donde está la base de datos.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Entendido'),
-            ),
-          ],
+      await showAppDialog(
+        context,
+        title: 'Sin recuperación configurada',
+        subtitle: 'Esta cuenta no tiene pregunta de seguridad',
+        icon: Icons.info_outline,
+        maxWidth: 420,
+        content: const Text(
+          'Un administrador puede restablecer la contraseña desde Usuarios, '
+          'o la cuenta se puede recuperar desde el equipo donde está la base de datos.',
         ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Entendido'),
+          ),
+        ],
       );
       return;
     }
@@ -243,30 +247,29 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
     final done = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          icon: const Icon(Icons.help_outline),
-          title: const Text('Recuperar acceso'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
+        builder: (ctx, setD) {
+          final theme = Theme.of(ctx);
+          final colors = AppColors.of(ctx);
+          return AppDialogFrame(
+            title: 'Recuperar acceso',
+            subtitle: 'Cuenta: ${user.name}',
+            icon: Icons.lock_reset,
+            maxWidth: 420,
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Cuenta: ${user.name}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 12),
-                Text(question, style: const TextStyle(fontSize: 13)),
-                const SizedBox(height: 8),
+                Text(question, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: AppSpace.md),
                 TextField(
                   controller: answerCtrl,
                   autofocus: true,
                   decoration: const InputDecoration(
                     labelText: 'Respuesta',
                     isDense: true,
-                    border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpace.md),
                 TextField(
                   controller: passCtrl,
                   obscureText: obscure,
@@ -274,90 +277,102 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                     labelText: 'Nueva contraseña',
                     helperText: 'Mínimo 6 caracteres',
                     isDense: true,
-                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(obscure ? Icons.visibility_off : Icons.visibility),
                       onPressed: () => setD(() => obscure = !obscure),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 TextField(
                   controller: confirmCtrl,
                   obscureText: obscure,
                   decoration: const InputDecoration(
                     labelText: 'Confirmar contraseña',
                     isDense: true,
-                    border: OutlineInputBorder(),
                   ),
                 ),
                 if (error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.md,
+                      vertical: AppSpace.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.dangerSurface,
+                      borderRadius: AppRadius.inputBorder,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.error_outline, size: 18, color: colors.danger),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Text(
+                            error!,
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: colors.danger),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final answer = answerCtrl.text;
-                      final pass = passCtrl.text;
-                      if (answer.trim().isEmpty) {
-                        setD(() => error = 'Escribe la respuesta');
-                        return;
-                      }
-                      if (pass.length < 6) {
-                        setD(() => error = 'La contraseña debe tener al menos 6 caracteres');
-                        return;
-                      }
-                      if (pass != confirmCtrl.text) {
-                        setD(() => error = 'Las contraseñas no coinciden');
-                        return;
-                      }
-                      setD(() {
-                        saving = true;
-                        error = null;
-                      });
-                      final ok = await verifySecurityAnswer(user.id, answer);
-                      if (!ok) {
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final answer = answerCtrl.text;
+                        final pass = passCtrl.text;
+                        if (answer.trim().isEmpty) {
+                          setD(() => error = 'Escribe la respuesta');
+                          return;
+                        }
+                        if (pass.length < 6) {
+                          setD(() => error = 'La contraseña debe tener al menos 6 caracteres');
+                          return;
+                        }
+                        if (pass != confirmCtrl.text) {
+                          setD(() => error = 'Las contraseñas no coinciden');
+                          return;
+                        }
                         setD(() {
-                          saving = false;
-                          error = 'La respuesta no es correcta';
+                          saving = true;
+                          error = null;
                         });
-                        return;
-                      }
-                      await updateAppUserPassword(user.id, sha256Hex(pass));
-                      if (ctx.mounted) Navigator.of(ctx).pop(true);
-                    },
-              child: Text(saving ? 'Guardando...' : 'Cambiar contraseña'),
-            ),
-          ],
-        ),
+                        final ok = await verifySecurityAnswer(user.id, answer);
+                        if (!ok) {
+                          setD(() {
+                            saving = false;
+                            error = 'La respuesta no es correcta';
+                          });
+                          return;
+                        }
+                        await updateAppUserPassword(user.id, sha256Hex(pass));
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      },
+                child: Text(saving ? 'Guardando...' : 'Cambiar contraseña'),
+              ),
+            ],
+          );
+        },
       ),
     );
-
-    answerCtrl.dispose();
-    passCtrl.dispose();
-    confirmCtrl.dispose();
 
     if (done == true && mounted) {
       setState(() {
         _error = null;
         _passwordCtrl.clear();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Contraseña actualizada. Ya puedes iniciar sesión.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnack.success(context, 'Contraseña actualizada. Ya puedes iniciar sesión.');
     }
   }
 

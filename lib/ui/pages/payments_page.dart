@@ -10,6 +10,7 @@ import '../components/receipt_template.dart';
 import '../components/receipt_viewer.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
+import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
@@ -647,43 +648,70 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   Future<bool?> _showConflictDialog(List<_ConflictItem> conflicts) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Pagos existentes detectados'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(Icons.warning_amber_rounded, size: 40, color: Colors.orange),
-              const SizedBox(height: 12),
-              Text(
-                '${conflicts.length} estudiante${conflicts.length != 1 ? 's' : ''} tiene '
-                '${conflicts.fold(0, (s, c) => s + c.months.length)} pago'
-                '${conflicts.fold(0, (s, c) => s + c.months.length) != 1 ? 's' : ''} '
-                'registrado${conflicts.fold(0, (s, c) => s + c.months.length) != 1 ? 's' : ''} '
-                'en los meses seleccionados.',
-                style: const TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              ...conflicts.map((c) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                    Text(c.months.join(', '), style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-                  ],
-                ),
-              )),
-            ],
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    final totalPayments = conflicts.fold(0, (s, c) => s + c.months.length);
+    return showAppDialog<bool>(
+      context,
+      title: 'Pagos existentes detectados',
+      subtitle: 'Ya hay pagos registrados en los meses seleccionados',
+      icon: Icons.warning_amber_rounded,
+      maxWidth: 460,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: colors.warningSurface,
+              borderRadius: AppRadius.inputBorder,
+            ),
+            child: Text(
+              '${conflicts.length} estudiante${conflicts.length != 1 ? 's' : ''} tiene '
+              '$totalPayments pago${totalPayments != 1 ? 's' : ''} '
+              'registrado${totalPayments != 1 ? 's' : ''} '
+              'en los meses seleccionados.',
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.warning),
+            ),
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Exonerar de todas formas')),
+          const SizedBox(height: AppSpace.md),
+          ...conflicts.map((c) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    c.name,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  c.months.join(', '),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )),
         ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Exonerar de todas formas'),
+        ),
+      ],
     );
   }
 
@@ -799,6 +827,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   Future<void> _showMonthActionDialog(StudentRecord student, int monthIdx) async {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final month = _months[monthIdx];
     final status = _monthStatus(student.id, monthIdx);
     final exempt = _isExempt(student.id, monthIdx);
@@ -808,93 +838,103 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
     String statusLabel;
     IconData statusIcon;
-    Color statusColor;
     if (status == 'paid') {
-      statusLabel = 'Pagado'; statusIcon = Icons.check_circle; statusColor = Colors.green;
+      statusLabel = 'Pagado'; statusIcon = Icons.check_circle_outline;
     } else if (status == 'pending') {
-      statusLabel = 'Pendiente'; statusIcon = Icons.schedule; statusColor = Colors.orange;
+      statusLabel = 'Pendiente'; statusIcon = Icons.schedule;
     } else if (exempt) {
-      statusLabel = 'Exento'; statusIcon = Icons.block; statusColor = Colors.blue;
+      statusLabel = 'Exento'; statusIcon = Icons.block;
     } else if (status == 'future') {
-      statusLabel = 'Futuro'; statusIcon = Icons.lock_outline; statusColor = Colors.grey;
+      statusLabel = 'Futuro'; statusIcon = Icons.lock_outline;
     } else {
-      statusLabel = 'Impago'; statusIcon = Icons.radio_button_unchecked; statusColor = Colors.red;
+      statusLabel = 'Impago'; statusIcon = Icons.radio_button_unchecked;
     }
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(statusIcon, color: statusColor, size: 20),
-            const SizedBox(width: 8),
-            Text('$month — $statusLabel', style: const TextStyle(fontSize: 16)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(student.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-            const SizedBox(height: 8),
-            if (payment != null) ...[
-              Text('Monto: C\$${(payment.amount - payment.discount).toStringAsFixed(2)}', style: const TextStyle(fontSize: 13)),
-              if (fine > 0) Text('Multa: C\$${fine.toStringAsFixed(2)}', style: TextStyle(fontSize: 13, color: Colors.orange.shade700)),
-              Text('Total: C\$${total.toStringAsFixed(2)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-              if (payment.paymentDate.isNotEmpty) Text('Fecha: ${formatDate(payment.paymentDate)}', style: const TextStyle(fontSize: 13)),
-            ] else if (!exempt && status != 'future') ...[
-              Text('Monto base: C\$${_monthlyPrice.toStringAsFixed(2)}', style: const TextStyle(fontSize: 13)),
-              if (fine > 0) Text('Multa estimada: C\$${fine.toStringAsFixed(2)}', style: TextStyle(fontSize: 13, color: Colors.orange.shade700)),
-              Text('Total: C\$${total.toStringAsFixed(2)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            ],
-          ],
-        ),
-        actions: [
-          if (status == 'paid' || status == 'pending') ...[
-            FilledButton.icon(
-              onPressed: () { Navigator.of(ctx).pop(); _showReceiptDialog(payment!); },
-              icon: const Icon(Icons.receipt_long, size: 16),
-              label: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
+    final amountStyle = theme.textTheme.bodySmall;
+    final strongStyle = amountStyle?.copyWith(fontWeight: FontWeight.w700);
+
+    await showAppDialog(
+      context,
+      title: '$month — $statusLabel',
+      subtitle: student.name,
+      icon: statusIcon,
+      maxWidth: 420,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (payment != null) ...[
+            Text('Monto: C\$${(payment.amount - payment.discount).toStringAsFixed(2)}',
+                style: amountStyle),
+            if (fine > 0)
+              Text('Multa: C\$${fine.toStringAsFixed(2)}',
+                  style: amountStyle?.copyWith(color: colors.warning)),
+            Text('Total: C\$${total.toStringAsFixed(2)}', style: strongStyle),
+            if (payment.paymentDate.isNotEmpty)
+              Text('Fecha: ${formatDate(payment.paymentDate)}', style: amountStyle),
+          ] else if (!exempt && status != 'future') ...[
+            Text('Monto base: C\$${_monthlyPrice.toStringAsFixed(2)}', style: amountStyle),
+            if (fine > 0)
+              Text('Multa estimada: C\$${fine.toStringAsFixed(2)}',
+                  style: amountStyle?.copyWith(color: colors.warning)),
+            Text('Total: C\$${total.toStringAsFixed(2)}', style: strongStyle),
+          ] else
+            Text(
+              exempt
+                  ? 'Este mes está exonerado.'
+                  : 'Todavía no se puede cobrar este mes.',
+              style: amountStyle?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
-            OutlinedButton.icon(
-              onPressed: () { Navigator.of(ctx).pop(); _openEditModal(payment!); },
-              icon: const Icon(Icons.edit, size: 16),
-              label: const Text('Editar', style: TextStyle(fontSize: 12)),
-            ),
-            TextButton.icon(
-              onPressed: () { Navigator.of(ctx).pop(); _deletePaymentFlow(payment!); },
-              icon: Icon(Icons.delete, size: 16, color: Colors.red.shade600),
-              label: Text('Eliminar', style: TextStyle(fontSize: 12, color: Colors.red.shade600)),
-            ),
-          ] else if (exempt) ...[
-            FilledButton.icon(
-              onPressed: () { Navigator.of(ctx).pop(); _handleExemption(student.id, monthIdx); },
-              icon: const Icon(Icons.block, size: 16, color: Colors.orange),
-              label: const Text('Quitar exoneración', style: TextStyle(fontSize: 12)),
-              style: FilledButton.styleFrom(backgroundColor: Colors.orange.shade100, foregroundColor: Colors.orange.shade800),
-            ),
-          ] else if (status != 'future') ...[
-            FilledButton.icon(
-              onPressed: () { Navigator.of(ctx).pop(); _openPaymentModal(student, defaultMonthIdx: monthIdx); },
-              icon: const Icon(Icons.payments, size: 16),
-              label: const Text('Pagar', style: TextStyle(fontSize: 12)),
-            ),
-            OutlinedButton.icon(
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await toggleExemption(student.id, month, _year);
-                if (mounted) _load();
-              },
-              icon: const Icon(Icons.block, size: 16),
-              label: const Text('Exonerar', style: TextStyle(fontSize: 12)),
-            ),
-          ],
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
-          ),
         ],
       ),
+      actions: [
+        if (status == 'paid' || status == 'pending') ...[
+          FilledButton.icon(
+            onPressed: () { Navigator.of(context).pop(); _showReceiptDialog(payment!); },
+            icon: const Icon(Icons.receipt_long, size: 16),
+            label: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
+          ),
+          OutlinedButton.icon(
+            onPressed: () { Navigator.of(context).pop(); _openEditModal(payment!); },
+            icon: const Icon(Icons.edit, size: 16),
+            label: const Text('Editar', style: TextStyle(fontSize: 12)),
+          ),
+          TextButton.icon(
+            onPressed: () { Navigator.of(context).pop(); _deletePaymentFlow(payment!); },
+            icon: Icon(Icons.delete, size: 16, color: colors.danger),
+            label: Text('Eliminar', style: TextStyle(fontSize: 12, color: colors.danger)),
+          ),
+        ] else if (exempt) ...[
+          FilledButton.icon(
+            onPressed: () { Navigator.of(context).pop(); _handleExemption(student.id, monthIdx); },
+            icon: Icon(Icons.block, size: 16, color: colors.warning),
+            label: const Text('Quitar exoneración', style: TextStyle(fontSize: 12)),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.warningSurface,
+              foregroundColor: colors.warning,
+            ),
+          ),
+        ] else if (status != 'future') ...[
+          FilledButton.icon(
+            onPressed: () { Navigator.of(context).pop(); _openPaymentModal(student, defaultMonthIdx: monthIdx); },
+            icon: const Icon(Icons.payments, size: 16),
+            label: const Text('Pagar', style: TextStyle(fontSize: 12)),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.of(context).pop();
+              await toggleExemption(student.id, month, _year);
+              if (mounted) _load();
+            },
+            icon: const Icon(Icons.block, size: 16),
+            label: const Text('Exonerar', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
+        ),
+      ],
     );
   }
 
@@ -902,6 +942,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     if (!mounted) return;
     AppSnack.info(context, msg);
   }
+
+  /// Colores semánticos del tema activo (claro u oscuro).
+  AppColors get _colors => AppColors.of(context);
 
   String _expenseConcept = '';
   double _expenseAmount = 0;
@@ -919,85 +962,86 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         builder: (ctx, setDialogState) {
           final expenses = _expensesMap[monthIdx] ?? [];
           final totalExpenses = expenses.fold(0.0, (s, e) => s + e.amount);
-          return AlertDialog(
-            title: Text('Gastos — ${_months[monthIdx]} $_year'),
-            content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: conceptCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Concepto', isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          ),
-                          onChanged: (v) => setDialogState(() => _expenseConcept = v),
+          final colors = AppColors.of(ctx);
+          return AppDialogFrame(
+            title: 'Gastos — ${_months[monthIdx]} $_year',
+            subtitle: 'Registra y revisa los gastos del mes',
+            icon: Icons.request_quote_outlined,
+            maxWidth: 420,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: conceptCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Concepto',
+                          isDense: true,
                         ),
+                        onChanged: (v) => setDialogState(() => _expenseConcept = v),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: amountCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'C\$', isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          onChanged: (v) => setDialogState(() => _expenseAmount = double.tryParse(v) ?? 0),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: TextField(
+                        controller: amountCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'C\$',
+                          isDense: true,
                         ),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (v) => setDialogState(() => _expenseAmount = double.tryParse(v) ?? 0),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: _expenseConcept.trim().isEmpty || _expenseAmount <= 0
-                            ? null
-                            : () async {
-                                if (_editingExpenseId != null) {
-                                  await updateMonthlyExpense(_editingExpenseId!, _expenseConcept.trim(), _expenseAmount);
-                                } else {
-                                  await addMonthlyExpense(monthIdx + 1, _year, _expenseConcept.trim(), _expenseAmount);
-                                }
-                                await _loadExpensesForMonth(monthIdx);
-                                _expenseConcept = '';
-                                _expenseAmount = 0;
-                                _editingExpenseId = null;
-                                conceptCtrl.clear();
-                                amountCtrl.clear();
-                                setDialogState(() {});
-                              },
-                        child: Text(_editingExpenseId != null ? 'Actualizar' : 'Agregar', style: const TextStyle(fontSize: 12)),
-                      ),
-                      if (_editingExpenseId != null) ...[
-                        const SizedBox(width: 4),
-                        TextButton(
-                          onPressed: () {
-                            conceptCtrl.clear();
-                            amountCtrl.clear();
-                            setDialogState(() {
-                              _editingExpenseId = null;
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    FilledButton(
+                      onPressed: _expenseConcept.trim().isEmpty || _expenseAmount <= 0
+                          ? null
+                          : () async {
+                              if (_editingExpenseId != null) {
+                                await updateMonthlyExpense(_editingExpenseId!, _expenseConcept.trim(), _expenseAmount);
+                              } else {
+                                await addMonthlyExpense(monthIdx + 1, _year, _expenseConcept.trim(), _expenseAmount);
+                              }
+                              await _loadExpensesForMonth(monthIdx);
                               _expenseConcept = '';
                               _expenseAmount = 0;
-                            });
-                          },
-                          child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
-                        ),
-                      ],
+                              _editingExpenseId = null;
+                              conceptCtrl.clear();
+                              amountCtrl.clear();
+                              setDialogState(() {});
+                            },
+                      child: Text(_editingExpenseId != null ? 'Actualizar' : 'Agregar', style: const TextStyle(fontSize: 12)),
+                    ),
+                    if (_editingExpenseId != null) ...[
+                      const SizedBox(width: 4),
+                      TextButton(
+                        onPressed: () {
+                          conceptCtrl.clear();
+                          amountCtrl.clear();
+                          setDialogState(() {
+                            _editingExpenseId = null;
+                            _expenseConcept = '';
+                            _expenseAmount = 0;
+                          });
+                        },
+                        child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: expenses.isEmpty
-                        ? Center(
-                            child: Text('Sin gastos registrados este mes',
-                                style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface.withAlpha(120), fontSize: 13)))
-                        : ListView.builder(
+                  ],
+                ),
+                const SizedBox(height: AppSpace.md),
+                SizedBox(
+                  height: 200,
+                  child: expenses.isEmpty
+                      ? Center(
+                          child: Text('Sin gastos registrados este mes',
+                              style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 13)))
+                      : ListView.builder(
                             itemCount: expenses.length,
                             itemBuilder: (_, i) {
                               final e = expenses[i];
@@ -1022,7 +1066,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                       visualDensity: VisualDensity.compact,
                                     ),
                                     IconButton(
-                                      icon: const Icon(Icons.delete, size: 16, color: Colors.red),
+                                      icon: Icon(Icons.delete, size: 16, color: colors.danger),
                                       onPressed: () async {
                                         final ok = await ConfirmDialog.show(context,
                                           title: 'Eliminar gasto',
@@ -1050,12 +1094,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Total gastos:', style: TextStyle(fontWeight: FontWeight.w600)),
-                        Text('C\$${totalExpenses.toStringAsFixed(2)}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Colors.orange.shade700)),
+                        Text('C\$${totalExpenses.toStringAsFixed(2)}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: colors.warning)),
                       ],
                     ),
                   ),
                 ],
-              ),
             ),
             actions: [
               FilledButton(
@@ -1067,8 +1110,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         },
       ),
     );
-    conceptCtrl.dispose();
-    amountCtrl.dispose();
   }
 
   // ═══════════════════════════════════════════════════════
@@ -1163,7 +1204,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       }),
     );
     final countLabel = Text('👥 $studentCount',
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withAlpha(180)));
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withValues(alpha: 0.71)));
     final exonerarBtn = isPhone
         ? IconButton(
             icon: const Icon(Icons.bolt, size: 20),
@@ -1183,7 +1224,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final tabs = Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withAlpha(120),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.47),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -1203,22 +1244,22 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           icon: Icons.payments_outlined,
           label: 'Total pagos',
           value: _money(paymentsTotal),
-          color: Colors.green),
+          color: AppColors.of(context).success),
       _statBadge(theme,
           icon: Icons.warning_amber_rounded,
           label: 'Total multas',
           value: _money(finesTotal),
-          color: Colors.orange),
+          color: AppColors.of(context).warning),
       _statBadge(theme,
           icon: Icons.calculate_outlined,
           label: 'Total general',
           value: _money(paymentsTotal + finesTotal),
-          color: Colors.blue),
+          color: AppColors.of(context).info),
       _statBadge(theme,
           icon: Icons.schedule,
           label: 'Total mora',
           value: _money(moraTotal),
-          color: Colors.red),
+          color: AppColors.of(context).danger),
     ];
 
     return Padding(
@@ -1295,16 +1336,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     required IconData icon,
     required String label,
     required String value,
-    required MaterialColor color,
+    required Color color,
   }) {
     return Tooltip(
       message: label,
       child: Container(
         padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
         decoration: BoxDecoration(
-          color: color.shade50,
+          color: color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.shade200),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1313,10 +1354,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               width: 26,
               height: 26,
               decoration: BoxDecoration(
-                color: color.shade100,
+                color: color.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 15, color: color.shade700),
+              child: Icon(icon, size: 15, color: color),
             ),
             const SizedBox(width: 8),
             Column(
@@ -1327,10 +1368,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     style: TextStyle(
                         fontSize: 9,
                         fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface.withAlpha(150))),
+                        color: theme.colorScheme.onSurfaceVariant)),
                 Text(value,
                     style: TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w800, color: color.shade700)),
+                        fontSize: 12, fontWeight: FontWeight.w800, color: color)),
               ],
             ),
           ],
@@ -1510,7 +1551,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                     decoration: BoxDecoration(
                       color: selected ? theme.colorScheme.primaryContainer : null,
-                      border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(60))),
+                      border: Border(bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.24))),
                     ),
                     child: Row(
                       children: [
@@ -1540,7 +1581,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                   overflow: TextOverflow.ellipsis),
                               Text(
                                 _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '',
-                                style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120)),
+                                style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.47)),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ],
@@ -1552,13 +1593,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(_money(total),
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.green.shade700)),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _colors.success)),
                             Text(
                               unpaid > 0 ? '$unpaid pend.' : 'Al día',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: unpaid > 0 ? FontWeight.w700 : FontWeight.w500,
-                                color: unpaid > 0 ? Colors.red.shade700 : theme.colorScheme.onSurface.withAlpha(140),
+                                color: unpaid > 0
+                                    ? _colors.danger
+                                    : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                               ),
                             ),
                           ],
@@ -1646,8 +1689,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withAlpha(60),
-              border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(80))),
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.24),
+              border: Border(bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.31))),
             ),
             child: Row(
               children: [
@@ -1675,16 +1718,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     children: [
                       Text(student.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                       if (teacherName.isNotEmpty)
-                        Text(teacherName, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(150))),
+                        Text(teacherName, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.59))),
                     ],
                   ),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(_money(totalPaid, decimals: true), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.green.shade700)),
+                    Text(_money(totalPaid, decimals: true), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: _colors.success)),
                     if (totalFines > 0)
-                      Text('Multas: ${_money(totalFines, decimals: true)}', style: TextStyle(fontSize: 11, color: Colors.orange.shade700)),
+                      Text('Multas: ${_money(totalFines, decimals: true)}', style: TextStyle(fontSize: 11, color: _colors.warning)),
                     const SizedBox(height: 6),
                     FilledButton.icon(
                       onPressed: () => _openPaymentModal(
@@ -1736,23 +1779,23 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   IconData statusIcon;
                   String statusLabel;
                   if (status == 'paid') {
-                    statusColor = Colors.green;
+                    statusColor = _colors.success;
                     statusIcon = Icons.check_circle;
                     statusLabel = 'Pagado';
                   } else if (status == 'pending') {
-                    statusColor = Colors.orange;
+                    statusColor = _colors.warning;
                     statusIcon = Icons.schedule;
                     statusLabel = 'Pendiente';
                   } else if (exempt) {
-                    statusColor = Colors.blue;
+                    statusColor = _colors.info;
                     statusIcon = Icons.block;
                     statusLabel = 'Exento';
                   } else if (status == 'future') {
-                    statusColor = Colors.grey.shade300;
+                    statusColor = _colors.neutral;
                     statusIcon = Icons.lock_outline;
                     statusLabel = 'Futuro';
                   } else {
-                    statusColor = Colors.red.shade300;
+                    statusColor = _colors.danger;
                     statusIcon = Icons.radio_button_unchecked;
                     statusLabel = 'Impago';
                   }
@@ -1775,7 +1818,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       )),
                       DataCell(Text(
                         fine > 0 ? _money(fine) : '—',
-                        style: TextStyle(fontSize: 11, color: fine > 0 ? Colors.orange.shade700 : null),
+                        style: TextStyle(fontSize: 11, color: fine > 0 ? _colors.warning : null),
                       )),
                       DataCell(Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1783,10 +1826,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           Text(
                             total > 0 ? _money(total) : '—',
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                                color: status == 'paid' ? Colors.green.shade700 : null),
+                                color: status == 'paid' ? _colors.success : null),
                           ),
                           const SizedBox(width: 2),
-                          Icon(Icons.chevron_right, size: 16, color: Colors.grey.shade400),
+                          Icon(Icons.chevron_right, size: 16,
+                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
                         ],
                       )),
                     ],
@@ -1916,15 +1960,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                               Text(r.month, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                               if (hasExpenses) ...[
                                 const SizedBox(width: 4),
-                                Text('💸', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(120))),
+                                Text('💸', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.47))),
                               ],
                             ],
                           )),
                           DataCell(_barCell(theme, r.collected, maxCollected)),
                           DataCell(Text(r.fines > 0 ? _money(r.fines) : '—', style: const TextStyle(fontSize: 11))),
-                          DataCell(Text(r.expenses > 0 ? _money(r.expenses) : '—', style: TextStyle(fontSize: 11, color: Colors.orange.shade700))),
-                          DataCell(Text(r.total > 0 ? _money(r.total) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.green.shade700))),
-                          DataCell(Text(r.total > 0 ? _money(r.net) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: r.net >= 0 ? Colors.green.shade700 : Colors.red.shade700))),
+                          DataCell(Text(r.expenses > 0 ? _money(r.expenses) : '—', style: TextStyle(fontSize: 11, color: _colors.warning))),
+                          DataCell(Text(r.total > 0 ? _money(r.total) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _colors.success))),
+                          DataCell(Text(r.total > 0 ? _money(r.net) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: r.net >= 0 ? _colors.success : _colors.danger))),
                           DataCell(Text('${r.paymentCount}', style: const TextStyle(fontSize: 11))),
                         ],
                       );
@@ -1943,27 +1987,27 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest.withAlpha(60),
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.24),
                     border: Border(top: BorderSide(color: theme.dividerColor)),
                   ),
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                     children: [
-                      Text('Rec: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
+                      Text('Rec: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
                       Text('C\$${totals.collected.toStringAsFixed(2)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                      const Text('  |  ', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                      Text('Multas: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
+                      Text('  |  ', style: TextStyle(fontSize: 11, color: theme.colorScheme.outlineVariant)),
+                      Text('Multas: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
                       Text('C\$${totals.fines.toStringAsFixed(2)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                      const Text('  |  ', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                      Text('Gastos: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
-                      Text('C\$${totals.expenses.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.orange.shade700)),
-                      const Text('  |  ', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                      Text('Neto: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
-                      Text('C\$${totals.net.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: totals.net >= 0 ? Colors.green.shade700 : Colors.red.shade700)),
+                      Text('  |  ', style: TextStyle(fontSize: 11, color: theme.colorScheme.outlineVariant)),
+                      Text('Gastos: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                      Text('C\$${totals.expenses.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _colors.warning)),
+                      Text('  |  ', style: TextStyle(fontSize: 11, color: theme.colorScheme.outlineVariant)),
+                      Text('Neto: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                      Text('C\$${totals.net.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: totals.net >= 0 ? _colors.success : _colors.danger)),
                       const SizedBox(width: 16),
                       Text('${totals.paymentCount} pago${totals.paymentCount != 1 ? 's' : ''}',
-                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withAlpha(180))),
+                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
                     ],
                   ),
                   ),
@@ -1981,7 +2025,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return Container(
       height: 28,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withAlpha(80),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.31),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Stack(
@@ -1991,7 +2035,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             child: Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [theme.colorScheme.primary.withAlpha(180), theme.colorScheme.primary],
+                  colors: [theme.colorScheme.primary.withValues(alpha: 0.71), theme.colorScheme.primary],
                 ),
                 borderRadius: BorderRadius.circular(6),
               ),
@@ -2093,7 +2137,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface.withAlpha(180),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.71),
                 ),
               ),
             ],
@@ -2132,14 +2176,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                       '👈',
                                       style: TextStyle(
                                         fontSize: 40,
-                                        color: theme.colorScheme.onSurface.withAlpha(80),
+                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.31),
                                       ),
                                     ),
                                     const SizedBox(height: 12),
                                     Text(
                                       'Selecciona un estudiante',
                                       style: TextStyle(
-                                        color: theme.colorScheme.onSurface.withAlpha(120),
+                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.47),
                                       ),
                                     ),
                                   ],
@@ -2164,12 +2208,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.check_circle, size: 44, color: Colors.green),
+                Icon(Icons.check_circle, size: 44, color: _colors.success),
                 const SizedBox(height: 10),
                 Text(
                   'No hay estudiantes con este nivel de retraso',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120)),
+                  style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.47)),
                 ),
               ],
             ),
@@ -2191,7 +2235,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                   decoration: BoxDecoration(
                     color: selected ? theme.colorScheme.primaryContainer : null,
-                    border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(60))),
+                    border: Border(bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.24))),
                   ),
                   child: Row(
                     children: [
@@ -2199,7 +2243,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: selected ? theme.colorScheme.primary : Colors.red.shade50,
+                          color: selected ? theme.colorScheme.primary : _colors.dangerSurface,
                           borderRadius: BorderRadius.circular(17),
                         ),
                         child: Center(
@@ -2208,7 +2252,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13,
-                              color: selected ? theme.colorScheme.onPrimary : Colors.red.shade700,
+                              color: selected ? theme.colorScheme.onPrimary : _colors.danger,
                             ),
                           ),
                         ),
@@ -2229,7 +2273,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                   : '$months mes${months != 1 ? 'es' : ''}',
                               style: TextStyle(
                                 fontSize: 11,
-                                color: theme.colorScheme.onSurface.withAlpha(120),
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.47),
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -2245,14 +2289,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Colors.red.shade700,
+                              color: _colors.danger,
                             ),
                           ),
                           Text(
                             '$months mes${months != 1 ? 'es' : ''}',
                             style: TextStyle(
                               fontSize: 10,
-                              color: theme.colorScheme.onSurface.withAlpha(140),
+                              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
                             ),
                           ),
                         ],
@@ -2285,8 +2329,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer.withAlpha(60),
-            border: Border(bottom: BorderSide(color: theme.dividerColor.withAlpha(80))),
+            color: theme.colorScheme.primaryContainer.withValues(alpha: 0.24),
+            border: Border(bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.31))),
           ),
           child: Row(
             children: [
@@ -2328,7 +2372,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         teacherName,
                         style: TextStyle(
                           fontSize: 12,
-                          color: theme.colorScheme.onSurface.withAlpha(150),
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.59),
                         ),
                       ),
                   ],
@@ -2342,20 +2386,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 16,
-                      color: Colors.red.shade700,
+                      color: _colors.danger,
                     ),
                   ),
                   Text(
                     '${months.length} mes${months.length != 1 ? 'es' : ''} pendiente${months.length != 1 ? 's' : ''}',
                     style: TextStyle(
                       fontSize: 11,
-                      color: theme.colorScheme.onSurface.withAlpha(150),
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.59),
                     ),
                   ),
                   if (fines > 0)
                     Text(
                       'Incluye ${_money(fines, decimals: true)} de multas',
-                      style: TextStyle(fontSize: 10, color: Colors.orange.shade700),
+                      style: TextStyle(fontSize: 10, color: _colors.warning),
                     ),
                 ],
               ),
@@ -2367,7 +2411,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               ? Center(
                   child: Text(
                     'Sin meses pendientes',
-                    style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120)),
+                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.47)),
                   ),
                 )
               : Scrollbar(
@@ -2382,11 +2426,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: theme.dividerColor.withAlpha(80)),
+                        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.31)),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.radio_button_unchecked, size: 16, color: Colors.red.shade300),
+                          Icon(Icons.radio_button_unchecked, size: 16,
+                              color: _colors.danger.withValues(alpha: 0.5)),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -2403,8 +2448,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: m.fine > 0
-                                        ? Colors.orange.shade700
-                                        : theme.colorScheme.onSurface.withAlpha(140),
+                                        ? _colors.warning
+                                        : theme.colorScheme.onSurface.withValues(alpha: 0.55),
                                   ),
                                 ),
                               ],
@@ -2415,7 +2460,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: Colors.red.shade700,
+                              color: _colors.danger,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -2546,22 +2591,19 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
         ? _amount - _discount + totalFine
         : (_amount * monthCount) - _discount + totalFine;
 
-    return AlertDialog(
-      title: Text(isEditing ? 'Editar Pago' : 'Nuevo Pago'),
+    return AppDialogFrame(
+      title: isEditing ? 'Editar pago' : 'Nuevo pago',
+      subtitle: '${widget.studentName} · ${widget.year}',
+      icon: isEditing ? Icons.edit_outlined : Icons.payments_outlined,
+      maxWidth: 440,
       content: Form(
         key: _formKey,
-        child: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Estudiante: ${widget.studentName}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                const SizedBox(height: 4),
-                Text('Año: ${widget.year}', style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(150))),
-                const SizedBox(height: 16),
-                if (!isEditing && widget.availableMonths.isNotEmpty) ...[
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isEditing && widget.availableMonths.isNotEmpty) ...[
                   Text('Meses a pagar (${widget.availableMonths.length} disponible${widget.availableMonths.length != 1 ? 's' : ''})',
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
@@ -2658,13 +2700,13 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                 if (!isEditing && monthCount > 0) ...[
                   Row(
                     children: [
-                      Text('Multa (C\$/mes): ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(180))),
+                      Text('Multa (C\$/mes): ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
                       Text(perMonthFine > 0 ? 'C\$${perMonthFine.round()}' : '—',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: perMonthFine > 0 ? Colors.orange.shade700 : null)),
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: perMonthFine > 0 ? AppColors.of(context).warning : null)),
                       const SizedBox(width: 24),
-                      Text('Total multa: ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(180))),
+                      Text('Total multa: ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
                       Text(totalFine > 0 ? 'C\$${totalFine.round()}' : '—',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: totalFine > 0 ? Colors.orange.shade700 : null)),
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: totalFine > 0 ? AppColors.of(context).warning : null)),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -2672,7 +2714,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer.withAlpha(60),
+                    color: theme.colorScheme.primaryContainer.withValues(alpha: 0.24),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -2736,7 +2778,6 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
             ),
           ),
         ),
-      ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
         FilledButton(
@@ -2751,10 +2792,10 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
             _submitting
                 ? 'Guardando...'
                 : isEditing
-                    ? 'Guardar Cambios'
+                    ? 'Guardar cambios'
                     : monthCount > 1
                         ? 'Registrar ($monthCount meses)'
-                        : 'Registrar Pago',
+                        : 'Registrar pago',
           ),
         ),
       ],
@@ -2809,17 +2850,16 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
     final theme = Theme.of(context);
     final count = widget.students.length * _selectedMonths.length;
 
-    return AlertDialog(
-      title: const Text('Exoneración Masiva'),
-      content: SizedBox(
-        width: 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''}',
-                style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withAlpha(150))),
-            const SizedBox(height: 12),
+    return AppDialogFrame(
+      title: 'Exoneración masiva',
+      subtitle:
+          '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} seleccionado${widget.students.length != 1 ? 's' : ''}',
+      icon: Icons.block_outlined,
+      maxWidth: 420,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
             Row(
               children: [
                 const Text('Meses a exonerar:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
@@ -2892,8 +2932,8 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withAlpha(40),
-                  borderRadius: BorderRadius.circular(8),
+                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
+                  borderRadius: AppRadius.inputBorder,
                 ),
                 child: Text(
                   '${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''} a '
@@ -2903,11 +2943,13 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                 ),
               ),
             ],
-          ],
-        ),
+        ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
         FilledButton(
           onPressed: _selectedMonths.isEmpty ? null : () {
             Navigator.of(context).pop(_selectedMonths);
