@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../utils/date_format.dart';
+import '../design/app_badge.dart';
+import '../design/app_card.dart';
+import '../design/app_loader.dart';
+import '../design/app_tokens.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -152,6 +156,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final isMobile = MediaQuery.sizeOf(context).width < 600;
     final user = ref.watch(authStateProvider);
     final greeting = _greeting();
@@ -159,51 +164,46 @@ class _HomePageState extends ConsumerState<HomePage> {
     final canPayments = user?.hasPageAccess('payments') == true;
 
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoader(label: 'Cargando panel...');
     }
 
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (isMobile)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              _schoolName,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+        if (isMobile) ...[
+          Text(
+            _schoolName,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: cs.primary,
+              fontWeight: FontWeight.w600,
             ),
           ),
+          const SizedBox(height: AppSpace.xs),
+        ],
         if (user != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: isMobile ? 4 : 8),
-            child: Text(
-              '$greeting, ${user.username}',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+          Text(
+            '$greeting, ${user.username}',
+            style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
+        const SizedBox(height: AppSpace.xs),
         Row(
           children: [
             Expanded(
               child: Text(
                 'Panel de control',
-                style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                ),
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '$_studentCount estudiantes activos',
-                style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-              ),
+            const SizedBox(width: AppSpace.md),
+            AppBadge.neutral(
+              '$_studentCount estudiantes activos',
+              icon: Icons.people_outline_rounded,
+              dense: true,
             ),
           ],
         ),
@@ -211,8 +211,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
 
     final attendancePanel = _AttendancePanel(
-      theme: theme,
-      flat: isMobile,
       date: _attendanceDate,
       present: _present,
       absent: _absent,
@@ -222,8 +220,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
 
     final overduePanel = _OverduePanel(
-      theme: theme,
-      flat: isMobile,
       count: _overdueCount,
       items: _overdue,
       onOpen: canPayments ? () => context.go('/payments') : null,
@@ -235,7 +231,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             children: [
               attendancePanel,
               if (canPayments) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpace.lg),
                 overduePanel,
               ],
             ],
@@ -245,22 +241,24 @@ class _HomePageState extends ConsumerState<HomePage> {
             children: [
               Expanded(child: attendancePanel),
               if (canPayments) ...[
-                const SizedBox(width: 20),
+                const SizedBox(width: AppSpace.xl),
                 Expanded(child: overduePanel),
               ],
             ],
           );
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(isMobile ? 0 : 32, isMobile ? 12 : 24, isMobile ? 0 : 32, isMobile ? 24 : 32),
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? AppSpace.lg : AppSpace.xxl,
+        isMobile ? AppSpace.md : AppSpace.xl,
+        isMobile ? AppSpace.lg : AppSpace.xxl,
+        AppSpace.xxl,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 0),
-            child: header,
-          ),
-          SizedBox(height: isMobile ? 16 : 24),
+          header,
+          SizedBox(height: isMobile ? AppSpace.lg : AppSpace.xl),
           panels,
         ],
       ),
@@ -276,8 +274,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 }
 
 class _Panel extends StatelessWidget {
-  final ThemeData theme;
-  final bool flat;
   final IconData icon;
   final String title;
   final String subtitle;
@@ -286,8 +282,6 @@ class _Panel extends StatelessWidget {
   final VoidCallback? onAction;
 
   const _Panel({
-    required this.theme,
-    required this.flat,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -298,93 +292,112 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(flat ? 16 : 20, flat ? 16 : 20, flat ? 12 : 16, 8),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(10),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.lg,
+              AppSpace.md,
+              AppSpace.md,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.10),
+                    borderRadius: AppRadius.inputBorder,
+                  ),
+                  child: Icon(icon, size: 19, color: cs.primary),
                 ),
-                child: Icon(icon, size: 18, color: theme.colorScheme.primary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 1),
-                    Text(subtitle,
-                        style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
-                  ],
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(flat ? 16 : 20, 4, flat ? 16 : 20, flat ? 14 : 18),
-          child: child,
-        ),
-        if (actionLabel != null) ...[
-          Divider(height: 1, color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
-          InkWell(
-            onTap: onAction,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: flat ? 16 : 20, vertical: 12),
-              child: Row(
-                children: [
-                  Text(actionLabel!,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: onAction == null ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.primary,
-                      )),
-                  const Spacer(),
-                  Icon(Icons.arrow_forward, size: 15, color: theme.colorScheme.primary),
-                ],
-              ),
+              ],
             ),
           ),
-        ],
-      ],
-    );
-
-    if (flat) {
-      return Container(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          border: Border(
-            top: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
-            bottom: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.xs,
+              AppSpace.lg,
+              AppSpace.lg,
+            ),
+            child: child,
           ),
-        ),
-        child: body,
-      );
-    }
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          if (actionLabel != null) ...[
+            Divider(
+              height: 1,
+              color: cs.outlineVariant.withValues(alpha: 0.45),
+            ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onAction,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.md,
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        actionLabel!,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: onAction == null ? cs.onSurfaceVariant : cs.primary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: onAction == null
+                            ? cs.onSurfaceVariant
+                            : cs.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
-      color: theme.colorScheme.surface,
-      clipBehavior: Clip.antiAlias,
-      child: body,
     );
   }
 }
 
 class _AttendancePanel extends StatelessWidget {
-  final ThemeData theme;
-  final bool flat;
   final String date;
   final int present;
   final int absent;
@@ -393,8 +406,6 @@ class _AttendancePanel extends StatelessWidget {
   final VoidCallback? onOpen;
 
   const _AttendancePanel({
-    required this.theme,
-    required this.flat,
     required this.date,
     required this.present,
     required this.absent,
@@ -405,12 +416,13 @@ class _AttendancePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
     final total = present + absent + excused + unmarked;
     final rate = total == 0 ? 0.0 : present / total;
 
     return _Panel(
-      theme: theme,
-      flat: flat,
       icon: Icons.fact_check_outlined,
       title: 'Asistencia',
       subtitle: date.isEmpty ? 'Sin registros' : date,
@@ -420,41 +432,47 @@ class _AttendancePanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 '${(rate * 100).round()}%',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+                style: theme.textTheme.displaySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
                   height: 1,
+                  letterSpacing: -1,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('de asistencia',
-                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  'de asistencia',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             child: LinearProgressIndicator(
               value: rate,
               minHeight: 8,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              color: const Color(0xFF22c55e),
+              backgroundColor: cs.surfaceContainerHighest,
+              color: colors.success,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.lg),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
             children: [
-              _chip('Presentes', present, const Color(0xFF22c55e)),
-              _chip('Ausentes', absent, const Color(0xFFef4444)),
-              _chip('Justificados', excused, const Color(0xFF3b82f6)),
-              _chip('Sin registrar', unmarked, theme.colorScheme.onSurfaceVariant),
+              _chip(context, 'Presentes', present, colors.success),
+              _chip(context, 'Ausentes', absent, colors.danger),
+              _chip(context, 'Justificados', excused, colors.info),
+              _chip(context, 'Sin registrar', unmarked, colors.neutral),
             ],
           ),
         ],
@@ -462,12 +480,13 @@ class _AttendancePanel extends StatelessWidget {
     );
   }
 
-  Widget _chip(String label, int value, Color color) {
+  Widget _chip(BuildContext context, String label, int value, Color color) {
+    final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppRadius.inputBorder,
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Row(
@@ -479,10 +498,20 @@ class _AttendancePanel extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text('$value',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
+          Text(
+            '$value',
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
           const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
@@ -490,15 +519,11 @@ class _AttendancePanel extends StatelessWidget {
 }
 
 class _OverduePanel extends StatelessWidget {
-  final ThemeData theme;
-  final bool flat;
   final int count;
   final List<_Overdue> items;
   final VoidCallback? onOpen;
 
   const _OverduePanel({
-    required this.theme,
-    required this.flat,
     required this.count,
     required this.items,
     this.onOpen,
@@ -506,12 +531,12 @@ class _OverduePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const red = Color(0xFFef4444);
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
     final shown = items.take(6).toList();
 
     return _Panel(
-      theme: theme,
-      flat: flat,
       icon: Icons.receipt_long_outlined,
       title: 'Retrasos de pago',
       subtitle: count == 0
@@ -521,14 +546,18 @@ class _OverduePanel extends StatelessWidget {
       onAction: onOpen,
       child: count == 0
           ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.check_circle_outline, size: 18, color: Color(0xFF22c55e)),
-                  const SizedBox(width: 8),
-                  Text('Sin retrasos registrados',
-                      style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant)),
+                  Icon(Icons.check_circle_outline_rounded, size: 18, color: colors.success),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    'Sin retrasos registrados',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               ),
             )
@@ -537,43 +566,43 @@ class _OverduePanel extends StatelessWidget {
               children: [
                 for (var i = 0; i < shown.length; i++) ...[
                   if (i > 0)
-                    Divider(height: 1, color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35)),
+                    Divider(
+                      height: 1,
+                      color: cs.outlineVariant.withValues(alpha: 0.35),
+                    ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.sm + 1),
                     child: Row(
                       children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(shown[i].name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                              Text(
+                                shown[i].name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                               const SizedBox(height: 1),
                               Text(
                                 shown[i].monthNames.take(3).join(', ') +
                                     (shown[i].monthNames.length > 3 ? '…' : ''),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: red.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${shown[i].months} ${shown[i].months == 1 ? 'mes' : 'meses'}',
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.w600, color: red),
-                          ),
+                        const SizedBox(width: AppSpace.md),
+                        AppBadge.danger(
+                          '${shown[i].months} ${shown[i].months == 1 ? 'mes' : 'meses'}',
+                          dense: true,
                         ),
                       ],
                     ),
@@ -581,9 +610,13 @@ class _OverduePanel extends StatelessWidget {
                 ],
                 if (items.length > shown.length)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text('+${items.length - shown.length} más',
-                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                    padding: const EdgeInsets.only(top: AppSpace.sm),
+                    child: Text(
+                      '+${items.length - shown.length} más',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                   ),
               ],
             ),

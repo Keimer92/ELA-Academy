@@ -1,9 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../services/activation_service.dart';
+import '../design/app_dialog.dart';
+import '../design/app_loader.dart';
+import '../design/app_tokens.dart';
 
+/// Diálogo de activación de licencia. Devuelve `true` si se activó.
 class ActivationDialog extends StatefulWidget {
   const ActivationDialog({super.key});
+
+  static Future<bool?> show(BuildContext context) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const ActivationDialog(),
+    );
+  }
 
   @override
   State<ActivationDialog> createState() => _ActivationDialogState();
@@ -21,15 +33,20 @@ class _ActivationDialogState extends State<ActivationDialog> {
   }
 
   Future<void> _activate() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final ok = await activateWithKey(_keyCtrl.text);
-      if (ok && mounted) {
+      if (!mounted) return;
+      if (ok) {
         Navigator.of(context).pop(true);
-      } else if (mounted) {
+      } else {
         setState(() => _error = 'Clave de activación incorrecta');
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = 'Error: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -39,56 +56,55 @@ class _ActivationDialogState extends State<ActivationDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AlertDialog(
-      title: Row(
+    final colors = AppColors.of(context);
+
+    return AppDialogFrame(
+      title: 'Activar licencia',
+      subtitle: 'Ingresa la clave para seguir usando ELA Academy.',
+      icon: Icons.vpn_key_rounded,
+      maxWidth: 400,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.vpn_key, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
-          const Text('Activar Licencia'),
+          TextField(
+            controller: _keyCtrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              labelText: 'Clave de activación',
+              prefixIcon: Icon(Icons.vpn_key_outlined, size: 19),
+            ),
+            onSubmitted: (_) => _activate(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.md),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.sm,
+              ),
+              decoration: BoxDecoration(
+                color: colors.dangerSurface,
+                borderRadius: AppRadius.inputBorder,
+              ),
+              child: Text(
+                _error!,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+              ),
+            ),
+          ],
         ],
       ),
-      content: SizedBox(
-        width: 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Ingresa la clave de activación para continuar usando ELA Academy.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface.withAlpha(180),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _keyCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Clave de activación',
-                prefixIcon: Icon(Icons.vpn_key_outlined),
-              ),
-              autofocus: true,
-              onSubmitted: (_) => _activate(),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            ],
-          ],
-        ),
-      ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+        OutlinedButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(false),
           child: const Text('Salir'),
         ),
-        ElevatedButton(
+        FilledButton(
           onPressed: _loading ? null : _activate,
           child: _loading
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const AppButtonLoader(size: 18)
               : const Text('Activar'),
         ),
       ],

@@ -9,6 +9,9 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart';
 import '../../services/d1_defaults.dart';
 import '../../services/d1_sync.dart';
+import '../design/app_card.dart';
+import '../design/app_loader.dart';
+import '../design/app_tokens.dart';
 
 class CloudSetupPage extends StatefulWidget {
   const CloudSetupPage({super.key});
@@ -158,102 +161,198 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
+
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Icon(Icons.cloud_outlined, size: 64, color: theme.colorScheme.primary),
-                      const SizedBox(height: 16),
-                      Text('Conexión a la nube',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      Text('Cloudflare D1 · ELA Academy',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13)),
-                      const SizedBox(height: 28),
-                      TextField(
-                        controller: _urlCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'URL del worker',
-                          hintText: 'https://...workers.dev',
-                          prefixIcon: Icon(Icons.link, size: 18),
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _keyCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Clave de sincronización',
-                          prefixIcon: Icon(Icons.key_outlined, size: 18),
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      if (_databaseId != null) ...[
-                        const SizedBox(height: 12),
-                        Text('Base de datos: $_databaseId',
-                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
-                      ],
-                      if (_status != null) ...[
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Icon(
-                              _testOk == true
-                                  ? Icons.check_circle
-                                  : _testOk == false
-                                      ? Icons.error_outline
-                                      : Icons.info_outline,
-                              size: 18,
-                              color: _testOk == false ? Colors.red : theme.colorScheme.primary,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [cs.surface, cs.primary.withValues(alpha: 0.06)],
+          ),
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpace.xl),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: _loading
+                  ? const AppLoader(label: 'Cargando configuración...')
+                  : AppCard(
+                      padding: const EdgeInsets.all(AppSpace.xl + AppSpace.sm),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    cs.primary,
+                                    cs.primary.withValues(alpha: 0.70),
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: cs.primary.withValues(alpha: 0.26),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.cloud_outlined,
+                                size: 32,
+                                color: Colors.white,
+                              ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(child: Text(_status!, style: const TextStyle(fontSize: 13))),
+                          ),
+                          const SizedBox(height: AppSpace.lg),
+                          Text(
+                            'Conexión a la nube',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.xs),
+                          Text(
+                            'Cloudflare D1 · ELA Academy',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.xl),
+                          TextField(
+                            controller: _urlCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'URL del worker',
+                              hintText: 'https://...workers.dev',
+                              prefixIcon: Icon(Icons.link_rounded, size: 19),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.md),
+                          TextField(
+                            controller: _keyCtrl,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Clave de sincronización',
+                              prefixIcon: Icon(Icons.key_outlined, size: 19),
+                            ),
+                          ),
+                          if (_databaseId != null) ...[
+                            const SizedBox(height: AppSpace.md),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.storage_rounded,
+                                  size: 15,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Base de datos: $_databaseId',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      OutlinedButton.icon(
-                        onPressed: _testing || _syncing ? null : _importKey,
-                        icon: const Icon(Icons.file_open_outlined, size: 18),
-                        label: const Text('Importar archivo .key'),
+                          if (_status != null) ...[
+                            const SizedBox(height: AppSpace.md),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.md,
+                                vertical: AppSpace.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (_testOk == false
+                                        ? colors.dangerSurface
+                                        : _testOk == true
+                                            ? colors.successSurface
+                                            : colors.infoSurface),
+                                borderRadius: AppRadius.inputBorder,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    _testOk == true
+                                        ? Icons.check_circle_rounded
+                                        : _testOk == false
+                                            ? Icons.error_rounded
+                                            : Icons.info_rounded,
+                                    size: 17,
+                                    color: _testOk == true
+                                        ? colors.success
+                                        : _testOk == false
+                                            ? colors.danger
+                                            : colors.info,
+                                  ),
+                                  const SizedBox(width: AppSpace.sm),
+                                  Expanded(
+                                    child: Text(
+                                      _status!,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: _testOk == true
+                                            ? colors.success
+                                            : _testOk == false
+                                                ? colors.danger
+                                                : colors.info,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpace.xl),
+                          OutlinedButton.icon(
+                            onPressed: _testing || _syncing ? null : _importKey,
+                            icon: const Icon(Icons.file_open_outlined, size: 18),
+                            label: const Text('Importar archivo .key'),
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                          OutlinedButton.icon(
+                            onPressed: _testing ? null : _test,
+                            icon: _testing
+                                ? const AppButtonLoader(size: 16)
+                                : const Icon(Icons.wifi_find_rounded, size: 18),
+                            label: Text(_testing ? 'Probando...' : 'Probar conexión'),
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                          FilledButton.icon(
+                            onPressed: _syncing ? null : _saveAndSync,
+                            icon: _syncing
+                                ? const AppButtonLoader(size: 17)
+                                : const Icon(Icons.cloud_sync_outlined, size: 18),
+                            label: Text(
+                              _syncing ? 'Sincronizando...' : 'Guardar y sincronizar',
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.xs),
+                          TextButton.icon(
+                            onPressed: _syncing ? null : _useOffline,
+                            icon: const Icon(Icons.offline_bolt_outlined, size: 18),
+                            label: const Text('Usar sin conexión'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: _testing ? null : _test,
-                        icon: _testing
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.wifi_find, size: 18),
-                        label: Text(_testing ? 'Probando...' : 'Probar conexión'),
-                      ),
-                      const SizedBox(height: 8),
-                      FilledButton.icon(
-                        onPressed: _syncing ? null : _saveAndSync,
-                        icon: _syncing
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.cloud_sync, size: 18),
-                        label: Text(_syncing ? 'Sincronizando...' : 'Guardar y sincronizar'),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: _syncing ? null : _useOffline,
-                        icon: const Icon(Icons.offline_bolt_outlined, size: 18),
-                        label: const Text('Usar sin conexión'),
-                      ),
-                    ],
-                  ),
+                    ),
+            ),
           ),
         ),
       ),
