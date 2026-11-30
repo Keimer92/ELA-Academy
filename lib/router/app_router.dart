@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,9 +10,11 @@ import '../services/auth_provider.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_store.dart';
 import '../services/sync_provider.dart';
+import '../services/update_service.dart';
 import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
+import '../ui/components/update_dialog.dart';
 import '../ui/design/app_dialog.dart';
 import '../ui/design/app_nav.dart';
 import '../ui/design/app_snack.dart';
@@ -137,6 +140,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   final _userBtnKey = GlobalKey<State>();
   final _logoutSentinel = Object();
   List<Map<String, dynamic>> _allUsers = [];
+  Timer? _updateTimer;
 
   @override
   void initState() {
@@ -144,6 +148,24 @@ class _AppShellState extends ConsumerState<AppShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ReceiptRenderer.init(Overlay.of(context));
     });
+    // Comprobación silenciosa al arrancar: se retrasa para no competir con la
+    // carga inicial ni interrumpir al usuario en el primer segundo.
+    _updateTimer = Timer(const Duration(seconds: 4), _checkUpdatesOnStart);
+  }
+
+  Future<void> _checkUpdatesOnStart() async {
+    if (!mounted) return;
+    final result = await UpdateService.check();
+    if (!mounted) return;
+    if (result.status == UpdateStatus.available) {
+      await showUpdateDialog(context, result);
+    }
+  }
+
+  @override
+  void dispose() {
+    _updateTimer?.cancel();
+    super.dispose();
   }
 
   @override

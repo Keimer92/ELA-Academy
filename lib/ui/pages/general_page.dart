@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
+import '../../services/app_version.dart';
 import '../../services/auth_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/factory_reset.dart';
 import '../../services/sync_provider.dart';
+import '../../services/update_service.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
+import '../components/update_dialog.dart';
 import '../design/app_card.dart';
 import '../design/app_dialog.dart';
 import '../design/app_loader.dart';
@@ -76,6 +79,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   String? _logoUrl;
 
+  String _versionLabel = '';
+  bool _checkingUpdate = false;
+
   List<File> _backups = [];
   String _backupPath = '';
   bool _backupBusy = false;
@@ -84,6 +90,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   void initState() {
     super.initState();
     _load();
+    _loadVersion();
     _loadAutoStart();
     if (_isWindows) _loadPrinters();
     _loadBackups();
@@ -661,9 +668,62 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                 ),
             ],
           ),
+          const SizedBox(height: 24),
+          _GroupLabel(theme: theme, text: 'Aplicación', narrow: _isNarrow),
+          _SettingsCard(
+            flat: _isNarrow,
+            children: [
+              _buildRow(
+                icon: Icons.system_update_alt_rounded,
+                title: 'Actualizaciones',
+                desc: _versionLabel.isEmpty
+                    ? 'Comprueba si hay una versión nueva'
+                    : 'Versión $_versionLabel · se revisa sola cada 6 horas',
+                child: SizedBox(
+                  height: 32,
+                  child: FilledButton.tonal(
+                    onPressed: _checkingUpdate ? null : _checkUpdates,
+                    child: _checkingUpdate
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Buscar actualizaciones',
+                            style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _loadVersion() async {
+    final label = await AppVersion.loadLabel();
+    if (mounted) setState(() => _versionLabel = label);
+  }
+
+  Future<void> _checkUpdates() async {
+    setState(() => _checkingUpdate = true);
+    final result = await UpdateService.check(force: true);
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+
+    if (result.status == UpdateStatus.error) {
+      AppSnack.error(context, result.error ?? 'No se pudo comprobar la actualización.');
+      return;
+    }
+    if (result.status == UpdateStatus.upToDate) {
+      AppSnack.success(
+        context,
+        'Ya tienes la última versión (${result.currentVersion} (${result.currentBuild})).',
+      );
+      return;
+    }
+    await showUpdateDialog(context, result);
   }
 
   Widget _fieldWithAction(Widget field, Widget action) {

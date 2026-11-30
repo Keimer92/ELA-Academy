@@ -1,0 +1,12 @@
+# Copiar a android/key.properties y completar con tus datos.
+# El archivo real está en .gitignore: nunca se sube al repositorio.
+#
+# Crear el keystore (una sola vez, guardarlo fuera del repo):
+#   keytool -genkey -v -keystore ela-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias ela
+#
+# storeFile acepta ruta absoluta o relativa a android/app/.
+
+storePassword=CAMBIAR
+keyPassword=CAMBIAR
+keyAlias=ela
+storeFile=../ela-release.jks

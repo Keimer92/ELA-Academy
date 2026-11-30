@@ -54,11 +54,21 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Con `key.properties` presente se firma con la clave de release,
+            // imprescindible para que las actualizaciones de APK se instalen
+            // sobre la versión anterior. Sin él se usa debug (solo pruebas).
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
+}
+
+dependencies {
+    // FileProvider para entregar el APK descargado al instalador del sistema.
+    implementation("androidx.core:core-ktx:1.13.1")
 }
 
 flutter {

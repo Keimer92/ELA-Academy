@@ -424,6 +424,36 @@ radios ni paddings sueltos en las páginas.
 Regla: si un valor visual aparece en más de una página, primero se convierte
 en token o en parámetro del componente; nunca se copia el número.
 
+## Actualizaciones (auto-update)
+
+- Manifiesto: `GET <UPDATE_MANIFEST_URL>` (`latest.json`). Por defecto
+  `https://ela-academy-flutter.pedroluisnfc.workers.dev/updates/latest.json`;
+  se cambia con `--dart-define=UPDATE_MANIFEST_URL=...`. Toda la lógica está en
+  `lib/services/update_service.dart`.
+- Formato: `version`, `build`, `min_supported`, `released_at`, `notes[]`,
+  `windows{url,sha256,size}` y `android{url,sha256,size,version_code}`.
+- Flujo: comprobación silenciosa 4 s después de entrar (caché de 6 h y ETag),
+  y manual en **Configuración → General → Actualizaciones**. Si hay versión
+  nueva se abre `showUpdateDialog` (notas, progreso, hash). "Omitir esta
+  versión" se guarda en `settings.update_skipped_version`; por debajo de
+  `min_supported` no se puede posponer.
+- Windows: descarga el instalador de Inno Setup, hace un backup de la BD y lo
+  ejecuta con `/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS`; Inno cierra
+  la app y la vuelve a abrir al terminar. Requiere `installer/ela_academy.iss`
+  (AppId fijo, no cambiarlo) e Inno Setup 6 instalado para compilarlo.
+- Android: descarga el APK y lo entrega con `FileProvider` al instalador del
+  sistema (`MethodChannel ela_academy/updater`, `REQUEST_INSTALL_PACKAGES`).
+  **El APK debe firmarse con la misma clave y con `versionCode` mayor**: usar
+  `android/key.properties` (ver `android/key.properties.example`).
+- Versión: única fuente `pubspec.yaml` (`1.2.3+45`); `AppVersion` expone
+  nombre y build. El `+N` es el `versionCode` de Android.
+- Publicación: `tool/release.ps1` compila, genera el instalador y el APK,
+  calcula SHA-256 y escribe `build/release/latest.json`. Con `-Upload` sube todo
+  a R2 (`npx wrangler r2 object put ... --remote`). Las notas salen de
+  `CHANGELOG.md`, sección de la versión publicada.
+- Nunca publicar un manifiesto cuyo `sha256` no corresponda al archivo subido, y
+  nunca bajar `build` respecto al publicado.
+
 ## Status
 - All 11 core pages implemented
 - Activation bypassed (no license key required)

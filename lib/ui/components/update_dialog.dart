@@ -1,0 +1,248 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../services/app_version.dart';
+import '../../services/update_service.dart';
+import '../design/app_badge.dart';
+import '../design/app_dialog.dart';
+import '../design/app_tokens.dart';
+
+/// Diálogo de actualización: muestra las notas de la versión y permite
+/// descargar y aplicar el paquete de la plataforma actual.
+Future<void> showUpdateDialog(BuildContext context, UpdateCheckResult result) {
+  final info = result.info;
+  if (info == null) return Future<void>.value();
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: !result.mandatory,
+    builder: (_) => _UpdateDialog(info: info, mandatory: result.mandatory),
+  );
+}
+
+class _UpdateDialog extends StatefulWidget {
+  const _UpdateDialog({required this.info, required this.mandatory});
+
+  final UpdateInfo info;
+  final bool mandatory;
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  bool _downloading = false;
+  double _progress = 0;
+  String? _error;
+
+  UpdateInfo get _info => widget.info;
+
+  Future<void> _start() async {
+    setState(() {
+      _downloading = true;
+      _progress = 0;
+      _error = null;
+    });
+    try {
+      final file = await UpdateService.download(
+        _info,
+        onProgress: (value) {
+          if (!mounted) return;
+          setState(() => _progress = value);
+        },
+      );
+      if (!mounted) return;
+      await UpdateService.apply(file);
+      // En Windows la app se cierra aquí; en Android ya se abrió el instalador.
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _error = e is UpdateException ? e.message : 'No se pudo actualizar: $e';
+      });
+    }
+  }
+
+  Future<void> _skip() async {
+    await UpdateService.skip(_info);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final package = _info.packageForPlatform;
+
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            AppBadge('Instalada: ${_installed ?? '…'}', tone: AppTone.neutral),
+            const SizedBox(width: AppSpace.sm),
+            Icon(Icons.arrow_forward_rounded,
+                size: 14, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: AppSpace.sm),
+            AppBadge('Nueva: ${_info.label}', tone: AppTone.success),
+          ],
+        ),
+        if (_info.notes.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.lg),
+          Text('Novedades',
+              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: AppSpace.sm),
+          for (final note in _info.notes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 8),
+                    child: Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(note, style: theme.textTheme.bodySmall),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        if (package != null) ...[
+          const SizedBox(height: AppSpace.md),
+          Text(
+            '${_formatSize(package.size)} · ${Platform.isWindows ? 'instalador de Windows' : 'APK de Android'}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (widget.mandatory) ...[
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: colors.warningSurface,
+              borderRadius: AppRadius.inputBorder,
+            ),
+            child: Text(
+              'Esta versión es obligatoria: incluye cambios necesarios para seguir usando la app.',
+              style: theme.textTheme.labelSmall?.copyWith(color: colors.warning),
+            ),
+          ),
+        ],
+        if (_downloading) ...[
+          const SizedBox(height: AppSpace.lg),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: LinearProgressIndicator(
+              value: _progress == 0 ? null : _progress,
+              minHeight: 6,
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            _progress == 0
+                ? 'Conectando…'
+                : 'Descargando ${(_progress * 100).toStringAsFixed(0)}%',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: colors.dangerSurface,
+              borderRadius: AppRadius.inputBorder,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, size: 18, color: colors.danger),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+
+    return AppDialogFrame(
+      title: 'Actualización disponible',
+      subtitle: 'Versión ${_info.label}',
+      icon: Icons.system_update_alt_rounded,
+      maxWidth: 460,
+      content: body,
+      actions: [
+        if (!widget.mandatory && !_downloading) ...[
+          TextButton(
+            onPressed: _skip,
+            child: const Text('Omitir esta versión'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Más tarde'),
+          ),
+        ],
+        FilledButton(
+          onPressed: _downloading || package == null ? null : _start,
+          child: _downloading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Actualizar ahora'),
+        ),
+      ],
+    );
+  }
+
+  String? _installed;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInstalled();
+  }
+
+  Future<void> _loadInstalled() async {
+    final name = await AppVersion.load();
+    final build = await AppVersion.loadBuild();
+    if (!mounted) return;
+    setState(() => _installed = '$name ($build)');
+  }
+
+  static String _formatSize(int bytes) {
+    if (bytes <= 0) return 'Tamaño desconocido';
+    final mb = bytes / (1024 * 1024);
+    if (mb >= 1) return '${mb.toStringAsFixed(1)} MB';
+    return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+}
