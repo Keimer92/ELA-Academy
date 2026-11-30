@@ -15,7 +15,7 @@ const _allPermissionPages = [
   'attendance', 'grades', 'users', 'settings',
 ];
 
-const _alwaysEnabledPages = ['attendance', 'grades', 'students', 'info'];
+const _alwaysEnabledPages = ['attendance', 'grades', 'students', 'teachers', 'info'];
 
 final _pageLabels = <String, String>{
   'students': 'Estudiantes',
@@ -112,6 +112,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               children: [
                 const Text('Selecciona las páginas a las que los usuarios Staff tendrán acceso por defecto.',
                     style: TextStyle(fontSize: 13)),
+                const SizedBox(height: 6),
+                Text(
+                  'Profesores siempre está disponible, pero el Staff solo puede editar su propia información y avatar.',
+                  style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                ),
                 const SizedBox(height: 16),
                 ..._allPermissionPages.map((page) {
                   final alwaysOn = _alwaysEnabledPages.contains(page);

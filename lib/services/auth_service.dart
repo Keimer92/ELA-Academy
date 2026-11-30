@@ -27,7 +27,13 @@ class AuthUser {
 
   bool hasPageAccess(String pageKey) {
     if (isAdmin) return true;
-    if (pageKey == 'attendance' || pageKey == 'grades' || pageKey == 'students' || pageKey == 'info') {
+    // Páginas base de todo usuario Staff. Profesores entra aquí porque el Staff
+    // solo puede verse a sí mismo y editar su información y avatar.
+    if (pageKey == 'attendance' ||
+        pageKey == 'grades' ||
+        pageKey == 'students' ||
+        pageKey == 'teachers' ||
+        pageKey == 'info') {
       return true;
     }
     return permissions.contains(pageKey);

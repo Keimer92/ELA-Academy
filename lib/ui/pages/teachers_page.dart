@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/auth_provider.dart';
+import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
 import '../components/country_phone_field.dart';
@@ -45,9 +47,26 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     if (mounted) _load();
   }
 
+  /// El Staff solo entra a esta página en modo autoservicio: ve su propio
+  /// registro y puede editar su información y avatar, nada más.
+  AuthUser? get _authUser => ref.read(authStateProvider);
+  bool get _staffMode {
+    final u = _authUser;
+    return u != null && !u.isAdmin;
+  }
+
+  bool _isMe(TeacherWithCount t) {
+    final u = _authUser;
+    if (u == null) return false;
+    if (u.teacherId != null) return t.id == u.teacherId;
+    return t.name.toLowerCase() == u.username.toLowerCase();
+  }
+
   List<TeacherWithCount> get _filtered {
-    if (_query.isEmpty) return _teachers;
-    return _teachers
+    var items = _teachers;
+    if (_staffMode) items = items.where(_isMe).toList();
+    if (_query.isEmpty) return items;
+    return items
         .where((t) => t.name.toLowerCase().contains(_query.toLowerCase()))
         .toList();
   }
@@ -136,85 +155,118 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   Future<void> _showCredentialsModal(
       String teacherName, String username, String password, bool generated,
       {bool isReset = false, String role = 'Staff'}) async {
+    final cs = Theme.of(context).colorScheme;
     await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
+        icon: Icon(
+          isReset ? Icons.lock_reset : Icons.person_add_alt_1,
+          color: cs.primary,
+        ),
         title: Text(isReset ? 'Contraseña restablecida' : 'Usuario creado'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(isReset
-                ? 'Se generó una nueva contraseña para $teacherName:'
-                : generated
-                    ? 'Se ha creado un usuario $role para $teacherName.\nSe generó esta contraseña segura:'
-                    : 'Se ha creado un usuario $role para $teacherName.\nEstos son sus datos de acceso:'),
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(8),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isReset
+                    ? 'Se generó una nueva contraseña para $teacherName:'
+                    : 'Se creó la cuenta $role de $teacherName:',
+                style: const TextStyle(fontSize: 13),
+                textAlign: TextAlign.center,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Usuario', style: TextStyle(fontSize: 11, color: Colors.black54)),
-                  SelectableText(username,
-                      style: const TextStyle(fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  const Text('Contraseña', style: TextStyle(fontSize: 11, color: Colors.black54)),
-                  SelectableText(password,
-                      style: const TextStyle(fontFamily: 'monospace', fontSize: 16, fontWeight: FontWeight.bold)),
-                ],
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _credentialRow(ctx, 'USUARIO', username),
+                    Divider(height: 22, color: cs.outlineVariant),
+                    _credentialRow(ctx, 'CONTRASEÑA', password),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton.icon(
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: 'Usuario: $username\nContraseña: $password'));
+                  Clipboard.setData(
+                      ClipboardData(text: 'Usuario: $username\nContraseña: $password'));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Datos copiados'), behavior: SnackBarBehavior.floating),
+                    const SnackBar(
+                        content: Text('Datos copiados'),
+                        behavior: SnackBarBehavior.floating),
                   );
                 },
-                icon: const Icon(Icons.copy, size: 16),
-                label: const Text('Copiar'),
+                icon: const Icon(Icons.copy_all_outlined, size: 16),
+                label: const Text('Copiar usuario y contraseña'),
               ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade50,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.warning_amber_rounded, size: 18, color: Colors.orange.shade700),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Guarda esta contraseña y compártela con el profesor. '
-                      'No podrás verla de nuevo después de cerrar esta ventana.',
-                      style: TextStyle(fontSize: 12, color: Colors.orange.shade900),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.warning_amber_rounded, size: 18, color: Colors.amber.shade700),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Guarda esta contraseña ahora: no se puede volver a ver '
+                        'después de cerrar esta ventana.',
+                        style: TextStyle(fontSize: 12, color: cs.onSurface.withAlpha(220)),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cerrar'),
+            child: const Text('Entendido'),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _credentialRow(BuildContext ctx, String label, String value) {
+    final cs = Theme.of(ctx).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 0.8,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurfaceVariant)),
+        const SizedBox(height: 3),
+        SelectableText(
+          value,
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: cs.onSurface,
+          ),
+        ),
+      ],
     );
   }
 
@@ -248,7 +300,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
 
   Future<void> _edit(TeacherWithCount t) async {
     final originalLevel = t.level;
-    final result = await _showFormDialog(t);
+    final result = await _showFormDialog(t, restricted: _staffMode);
     if (result != null) {
       final updatedUsername = await updateTeacher(
         t.id,
@@ -287,7 +339,11 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     }
   }
 
-  Future<Map<String, String?>?> _showFormDialog(TeacherWithCount? initial) async {
+  /// [restricted] es el modo autoservicio del Staff: solo avatar, correo,
+  /// teléfono y dirección. El nombre queda de solo lectura porque al cambiarlo
+  /// se regenera el usuario y el profesor perdería su acceso.
+  Future<Map<String, String?>?> _showFormDialog(TeacherWithCount? initial,
+      {bool restricted = false}) async {
     final nameCtrl = TextEditingController(text: initial?.name ?? '');
     final emailCtrl = TextEditingController(text: initial?.email ?? '');
     final phoneCtrl = TextEditingController(text: phoneLocalPart(initial?.phone));
@@ -298,6 +354,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     Country selectedCountry = countryFromPhone(initial?.phone);
     String? selectedAvatar = AvatarStore.of(initial?.username ?? initial?.name);
     String selectedRole = 'Staff';
+    bool obscurePassword = true;
     String? avatarError;
     final formKey = GlobalKey<FormState>();
     final levels = _levels;
@@ -375,11 +432,16 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: nameCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
+                    autofocus: !restricted,
+                    readOnly: restricted,
+                    decoration: InputDecoration(
                       labelText: 'Nombre completo',
                       hintText: 'Ej: Juan Pérez',
-                      prefixIcon: Icon(Icons.person_outline, size: 20),
+                      prefixIcon: const Icon(Icons.person_outline, size: 20),
+                      helperText: restricted
+                          ? 'Un administrador debe cambiarlo: al renombrar se regenera el usuario'
+                          : null,
+                      helperMaxLines: 2,
                     ),
                     validator: (v) => v == null || v.trim().isEmpty ? 'Requerido' : null,
                   ),
@@ -409,31 +471,33 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     maxLines: 2,
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: levels.any((l) => l.name == selectedLevel) ? selectedLevel : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Nivel asignado',
-                      prefixIcon: Icon(Icons.layers_outlined, size: 20),
+                  if (!restricted) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: levels.any((l) => l.name == selectedLevel) ? selectedLevel : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Nivel asignado',
+                        prefixIcon: Icon(Icons.layers_outlined, size: 20),
+                      ),
+                      items: levels.map((l) => DropdownMenuItem(
+                        value: l.name,
+                        child: Text(l.name),
+                      )).toList(),
+                      onChanged: (v) => setDialogState(() => selectedLevel = v),
                     ),
-                    items: levels.map((l) => DropdownMenuItem(
-                      value: l.name,
-                      child: Text(l.name),
-                    )).toList(),
-                    onChanged: (v) => setDialogState(() => selectedLevel = v),
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: modalities.any((m) => m.name == selectedModality) ? selectedModality : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Modalidad',
-                      prefixIcon: Icon(Icons.schedule_outlined, size: 20),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: modalities.any((m) => m.name == selectedModality) ? selectedModality : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Modalidad',
+                        prefixIcon: Icon(Icons.schedule_outlined, size: 20),
+                      ),
+                      items: modalities.map((m) => DropdownMenuItem(
+                        value: m.name,
+                        child: Text(m.name),
+                      )).toList(),
+                      onChanged: (v) => setDialogState(() => selectedModality = v),
                     ),
-                    items: modalities.map((m) => DropdownMenuItem(
-                      value: m.name,
-                      child: Text(m.name),
-                    )).toList(),
-                    onChanged: (v) => setDialogState(() => selectedModality = v),
-                  ),
+                  ],
                   if (!isEdit) ...[
                     const SizedBox(height: 20),
                     const Divider(height: 1),
@@ -449,7 +513,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Se creará un usuario con acceso al sistema. Si dejas la contraseña vacía, se generará una segura.',
+                      'Se creará un usuario con acceso al sistema. La contraseña inicial es obligatoria: compártela con el profesor al terminar.',
                       style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),
@@ -468,13 +532,23 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: passwordCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Contraseña inicial (opcional)',
-                        prefixIcon: Icon(Icons.key_outlined, size: 20),
+                      obscureText: obscurePassword,
+                      decoration: InputDecoration(
+                        labelText: 'Contraseña inicial',
+                        helperText: 'Mínimo 6 caracteres',
+                        prefixIcon: const Icon(Icons.key_outlined, size: 20),
+                        suffixIcon: IconButton(
+                          icon: Icon(obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined, size: 18),
+                          tooltip: obscurePassword ? 'Mostrar' : 'Ocultar',
+                          onPressed: () =>
+                              setDialogState(() => obscurePassword = !obscurePassword),
+                        ),
                       ),
                       validator: (v) {
                         final value = v?.trim() ?? '';
-                        if (value.isEmpty) return null;
+                        if (value.isEmpty) return 'Requerido';
                         return value.length < 6 ? 'Mínimo 6 caracteres' : null;
                       },
                     ),
@@ -505,10 +579,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     'modality': selectedModality,
                     'avatar': selectedAvatar,
                     if (!isEdit) 'role': selectedRole,
-                    if (!isEdit)
-                      'password': passwordCtrl.text.trim().isEmpty
-                          ? null
-                          : passwordCtrl.text.trim(),
+                    if (!isEdit) 'password': passwordCtrl.text.trim(),
                   });
               },
               child: const Text('Guardar'),
@@ -529,6 +600,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authStateProvider);
     final theme = Theme.of(context);
     final filtered = _filtered;
 
@@ -542,7 +614,9 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
             children: [
               Padding(
                 padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 24, hp, 0),
-                child: isMobile
+                child: _staffMode
+                    ? _buildStaffBanner(theme)
+                    : isMobile
                     ? Row(
                         children: [
                           Expanded(
@@ -633,6 +707,29 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     );
   }
 
+  Widget _buildStaffBanner(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline, size: 16, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Solo puedes ver y actualizar tu propia información y avatar. '
+              'Para nivel, contraseña o eliminación, contacta a un administrador.',
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(190)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildEmpty() {
     final theme = Theme.of(context);
     return Center(
@@ -649,7 +746,13 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
             child: Icon(Icons.school_outlined, size: 30, color: theme.colorScheme.primary),
           ),
           const SizedBox(height: 16),
-          Text(_query.isNotEmpty ? 'No se encontraron profesores' : 'No hay profesores registrados',
+          Text(
+              _staffMode
+                  ? 'Tu usuario no está vinculado a un profesor.\nContacta a un administrador.'
+                  : _query.isNotEmpty
+                      ? 'No se encontraron profesores'
+                      : 'No hay profesores registrados',
+              textAlign: TextAlign.center,
               style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150))),
         ],
       ),
@@ -719,18 +822,20 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.key_outlined, size: 18),
-                      tooltip: 'Restablecer contraseña',
-                      onPressed: () => _resetPassword(t),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.menu_book_outlined, size: 18),
-                      tooltip: 'Cursos',
-                      onPressed: () => _showCursos(),
-                      visualDensity: VisualDensity.compact,
-                    ),
+                    if (!_staffMode) ...[
+                      IconButton(
+                        icon: const Icon(Icons.key_outlined, size: 18),
+                        tooltip: 'Restablecer contraseña',
+                        onPressed: () => _resetPassword(t),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        tooltip: 'Cursos',
+                        onPressed: () => _showCursos(),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
                     IconButton(
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       tooltip: 'Editar',
@@ -834,19 +939,21 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         style: TextStyle(fontSize: 12, color: t.address != null ? null : theme.colorScheme.onSurface.withAlpha(80)))),
                     DataCell(Row(
                       children: [
-                        IconButton(
-                          icon: const Icon(Icons.key_outlined, size: 18),
-                          tooltip: 'Restablecer contraseña',
-                          onPressed: () => _resetPassword(t),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.menu_book_outlined, size: 18),
-                          tooltip: 'Cursos',
-                          onPressed: () => _showCursos(),
-                        ),
+                        if (!_staffMode) ...[
+                          IconButton(
+                            icon: const Icon(Icons.key_outlined, size: 18),
+                            tooltip: 'Restablecer contraseña',
+                            onPressed: () => _resetPassword(t),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.menu_book_outlined, size: 18),
+                            tooltip: 'Cursos',
+                            onPressed: () => _showCursos(),
+                          ),
+                        ],
                         IconButton(
                           icon: const Icon(Icons.edit_outlined, size: 18),
-                          tooltip: 'Editar',
+                          tooltip: _staffMode ? 'Editar mi información' : 'Editar',
                           onPressed: () => _edit(t),
                         ),
                       ],

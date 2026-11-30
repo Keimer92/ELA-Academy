@@ -839,7 +839,10 @@ Future<CreatedTeacher> createTeacherWithUser({
         username,
         role == 'Administrador' ? 'Administrador' : 'Staff',
         sha256Hex(plainPassword),
-        '["students","teachers","levels","payments","attendance","grades","users","settings"]',
+        // Un profesor nuevo arranca con lo mínimo: las páginas base del Staff
+        // (asistencia, notas, estudiantes, profesores, información) más lo que
+        // el administrador conceda después. Nunca pagos, usuarios o ajustes.
+        '["students"]',
         teacherId,
         teacherSyncId,
         newSyncId(),
