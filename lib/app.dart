@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'database/database.dart' show kAppName;
 import 'database/database_provider.dart';
 import 'router/app_router.dart' show appRouterProvider;
 import 'services/auth_provider.dart';
@@ -30,7 +31,7 @@ class ElaAcademyApp extends ConsumerWidget {
           return ref.watch(themeInitProvider).when(
             loading: () => _loadingApp(activeTheme, themeMode, 'Cargando tema...'),
             error: (_, _) => MaterialApp.router(
-              title: 'ELA Academy',
+              title: kAppName,
               debugShowCheckedModeBanner: false,
               routerConfig: ref.watch(appRouterProvider),
               theme: activeTheme.lightTheme,
@@ -38,7 +39,7 @@ class ElaAcademyApp extends ConsumerWidget {
               themeMode: themeMode,
             ),
             data: (_) => MaterialApp.router(
-              title: 'ELA Academy',
+              title: kAppName,
               debugShowCheckedModeBanner: false,
               routerConfig: ref.watch(appRouterProvider),
               theme: activeTheme.lightTheme,
@@ -53,6 +54,7 @@ class ElaAcademyApp extends ConsumerWidget {
 
   Widget _loadingApp(AppTheme theme, ThemeMode mode, String msg) {
     return MaterialApp(
+      title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: theme.lightTheme,
       darkTheme: theme.darkTheme,
@@ -74,6 +76,7 @@ class ElaAcademyApp extends ConsumerWidget {
 
   Widget _errorApp(String msg) {
     return MaterialApp(
+      title: kAppName,
       debugShowCheckedModeBanner: false,
       home: Scaffold(body: Center(child: Text(msg))),
     );

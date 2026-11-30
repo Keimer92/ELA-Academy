@@ -226,7 +226,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                           ),
                           const SizedBox(height: AppSpace.xs),
                           Text(
-                            'Cloudflare D1 · ELA Academy',
+                            'Cloudflare D1 · $kAppName',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: cs.onSurfaceVariant,

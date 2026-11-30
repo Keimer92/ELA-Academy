@@ -13,6 +13,7 @@ import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
 import '../ui/design/app_dialog.dart';
+import '../ui/design/app_nav.dart';
 import '../ui/design/app_snack.dart';
 import '../ui/design/app_tokens.dart';
 import '../ui/themes/app_theme.dart';
@@ -173,13 +174,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   ) {
     final cs = theme.colorScheme;
     final navSel = navDests.indexWhere((d) => d.branchIndex == widget.navigationShell.currentIndex);
-    final showLabels = maxHeight >= 700;
+    final showLabels = maxHeight >= AppNavStyle.standard.showLabelsFromHeight;
 
     return Scaffold(
       body: Row(
         children: [
           Container(
-            width: 92,
+            width: AppNavStyle.standard.railWidth,
             decoration: BoxDecoration(
               color: cs.surface,
               border: Border(right: BorderSide(color: theme.dividerColor)),
@@ -190,27 +191,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                 children: [
                   const SizedBox(height: AppSpace.sm),
                   Tooltip(
-                    message: 'ELA Academy',
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [cs.primary, cs.primary.withValues(alpha: 0.72)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(AppRadius.input),
-                        boxShadow: [
-                          BoxShadow(
-                            color: cs.primary.withValues(alpha: 0.30),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 22),
-                    ),
+                    message: kAppName,
+                    child: const AppBrandMark(size: 40, iconSize: 22),
                   ),
                   const SizedBox(height: AppSpace.sm),
                   Divider(
@@ -225,8 +207,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                       child: Column(
                         children: [
                           for (var i = 0; i < navDests.length; i++)
-                            _RailItem(
-                              dest: navDests[i],
+                            AppRailItem(
+                              icon: navDests[i].icon,
+                              selectedIcon: navDests[i].selectedIcon,
+                              label: navDests[i].label,
                               selected: i == navSel,
                               showLabel: showLabels,
                               onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
@@ -298,7 +282,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
       ),
       drawer: Drawer(
-        width: 248,
+        width: AppNavStyle.standard.drawerWidth,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.horizontal(right: Radius.circular(AppRadius.dialog)),
         ),
@@ -309,22 +293,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                 padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
                 child: Row(
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [cs.primary, cs.primary.withValues(alpha: 0.72)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 18),
+                    const AppBrandMark(
+                      size: 34,
+                      iconSize: 18,
+                      radius: BorderRadius.all(Radius.circular(10)),
+                      withShadow: false,
                     ),
                     const SizedBox(width: AppSpace.md),
                     Text(
-                      'ELA Academy',
+                      kAppName,
                       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ],
@@ -339,8 +316,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                   children: navDests.map((d) {
                     final selected = widget.navigationShell.currentIndex == d.branchIndex;
-                    return _DrawerItem(
-                      dest: d,
+                    return AppDrawerItem(
+                      icon: d.icon,
+                      selectedIcon: d.selectedIcon,
+                      label: d.label,
                       selected: selected,
                       onTap: () {
                         Navigator.pop(context);
@@ -954,148 +933,6 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: const Text('Cerrar'),
         ),
       ],
-    );
-  }
-}
-
-/// Elemento de la barra lateral de escritorio: píldora con degradado tenue
-/// cuando está activo.
-class _RailItem extends StatelessWidget {
-  const _RailItem({
-    required this.dest,
-    required this.selected,
-    required this.showLabel,
-    required this.onTap,
-  });
-
-  final _NavDest dest;
-  final bool selected;
-  final bool showLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final fg = selected ? cs.primary : cs.onSurfaceVariant;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 2),
-      child: Tooltip(
-        message: showLabel ? null : dest.label,
-        waitDuration: const Duration(milliseconds: 500),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: AppRadius.inputBorder,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: AppRadius.inputBorder,
-            child: AnimatedContainer(
-              duration: AppDurations.fast,
-              curve: Curves.easeOut,
-              height: showLabel ? 60 : 46,
-              decoration: BoxDecoration(
-                borderRadius: AppRadius.inputBorder,
-                gradient: selected
-                    ? LinearGradient(
-                        colors: [
-                          cs.primary.withValues(alpha: 0.16),
-                          cs.primary.withValues(alpha: 0.06),
-                        ],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      )
-                    : null,
-                border: Border.all(
-                  color: selected ? cs.primary.withValues(alpha: 0.22) : Colors.transparent,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(selected ? dest.selectedIcon : dest.icon, size: 21, color: fg),
-                  if (showLabel) ...[
-                    const SizedBox(height: 3),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: Text(
-                        dest.label,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          height: 1.15,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                          color: fg,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Elemento del menú lateral móvil.
-class _DrawerItem extends StatelessWidget {
-  const _DrawerItem({
-    required this.dest,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _NavDest dest;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final fg = selected ? cs.primary : cs.onSurface;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? cs.primary.withValues(alpha: 0.10) : Colors.transparent,
-        borderRadius: AppRadius.inputBorder,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: AppRadius.inputBorder,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.md,
-            ),
-            child: Row(
-              children: [
-                Icon(selected ? dest.selectedIcon : dest.icon, size: 20, color: fg),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: Text(
-                    dest.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: fg,
-                    ),
-                  ),
-                ),
-                if (selected)
-                  Icon(Icons.chevron_right_rounded, size: 18, color: cs.primary),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

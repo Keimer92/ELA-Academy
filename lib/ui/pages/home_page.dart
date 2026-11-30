@@ -32,7 +32,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   int _studentCount = 0;
-  String _schoolName = 'ELA Academy';
+  String _schoolName = kAppName;
   bool _loading = true;
 
   String _attendanceDate = '';
@@ -138,7 +138,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (!mounted) return;
       setState(() {
         _studentCount = students.length;
-        _schoolName = sn ?? 'ELA Academy';
+        _schoolName = sn ?? kAppName;
         _attendanceDate = 'Sábado ${formatDate(sat)}';
         _present = present;
         _absent = absent;

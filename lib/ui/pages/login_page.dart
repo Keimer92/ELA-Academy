@@ -29,7 +29,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   bool _checkingUsers = true;
   List<UserRecord> _users = [];
   String? _selectedUser;
-  String _schoolName = 'ELA Academy';
+  String _schoolName = kAppName;
   final _passwordFocus = FocusNode();
   final _userFocus = FocusNode();
 

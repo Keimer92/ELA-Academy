@@ -722,7 +722,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   Future<void> _showReceiptPreview() async {
     final schoolName = _schoolNameCtrl.text.trim().isEmpty
-        ? 'ELA Academy'
+        ? kAppName
         : _schoolNameCtrl.text.trim();
     final receivedBy = _receivedCtrl.text.trim();
     final fineAmount = double.tryParse(_fineCtrl.text.trim()) ?? 0;

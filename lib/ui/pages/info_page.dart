@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../database/database.dart' show kAppName;
 import '../../services/app_version.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
@@ -82,7 +83,7 @@ class _Hero extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.lg),
           Text(
-            'ELA Academy',
+            kAppName,
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
               letterSpacing: -0.4,
@@ -228,7 +229,7 @@ class _Footer extends StatelessWidget {
         ),
         const SizedBox(height: AppSpace.xs),
         Text(
-          '© ${DateTime.now().year} ELA Academy',
+          '© ${DateTime.now().year} $kAppName',
           style: theme.textTheme.bodySmall?.copyWith(
             color: cs.onSurfaceVariant.withValues(alpha: 0.6),
           ),

@@ -134,7 +134,7 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
                     ),
                     const SizedBox(height: AppSpace.xs),
                     Text(
-                      'Crea el primer usuario administrador de ELA Academy',
+                      'Crea el primer usuario administrador de $kAppName',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant,

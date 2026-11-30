@@ -404,6 +404,25 @@ radios ni paddings sueltos en las páginas.
 - Los diálogos que necesitan estado propio (errores de validación, listas que
   se recargan) se envuelven en `StatefulBuilder` **dentro** de `content` o
   alrededor de `AppDialogFrame` cuando el título depende del estado.
+- `app_nav.dart`: `AppNavStyle` (anchos, altos, iconos, tipografía y
+  transparencias del rail/drawer), `AppRailItem`, `AppDrawerItem` y
+  `AppBrandMark` (el logo cuadrado con degradado). El router solo compone.
+
+### Dónde se cambia cada cosa (para no refactorizar después)
+
+| Quiero cambiar… | Se toca solo… |
+| --- | --- |
+| Paleta de un tema (colores base, superficies) | `ui/themes/app_theme.dart` |
+| Colores semánticos (éxito, aviso, peligro, info) | `AppColors` en `ui/design/app_tokens.dart` |
+| Radios, espaciados, duraciones, sombras | `AppRadius` / `AppSpace` / `AppDurations` / `AppShadows` en `app_tokens.dart` |
+| Ancho del rail, altos de ítem, cuándo se ven las etiquetas, transparencias de la navegación | `AppNavStyle` en `ui/design/app_nav.dart` |
+| Logo del shell (tamaño, radio, sombra, icono) | `AppBrandMark` en `app_nav.dart` |
+| Nombre de la app en toda la UI y en la BD | `kAppName` en `database/database.dart` |
+| Tamaño del diálogo, cuándo pasa a pantalla completa, acciones apiladas | `kAppDialogBreakpoint` y `AppDialogFrame` en `app_dialog.dart` |
+| Estilo de tarjetas, badges, avisos, encabezados | su archivo en `ui/design/` (`app_card`, `app_badge`, `app_snack`, `app_page_header`) |
+
+Regla: si un valor visual aparece en más de una página, primero se convierte
+en token o en parámetro del componente; nunca se copia el número.
 
 ## Status
 - All 11 core pages implemented
