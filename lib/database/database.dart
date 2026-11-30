@@ -778,8 +778,10 @@ String _slugifyUsername(String input) {
 
 String uniqueUsername(Database d, String name, {int? excludeId}) {
   bool taken(String candidate) {
+    // Los usuarios eliminados (soft delete) liberan su nombre: si no se
+    // ignoran, crear un profesor con el mismo nombre cae en un slug genérico.
     final rows = d.select(
-      'SELECT id FROM users WHERE username = ? LIMIT 1',
+      'SELECT id FROM users WHERE username = ? AND deleted_at IS NULL LIMIT 1',
       [candidate],
     );
     if (rows.isEmpty) return false;
@@ -809,12 +811,17 @@ Future<CreatedTeacher> createTeacherWithUser({
   int? startYear,
   int? endYear,
   String? initialPassword,
+  String? username,
   String role = 'Staff',
 }) async {
   final d = await getDb();
   final ts = now();
   final trimmedName = name.trim();
-  final username = uniqueUsername(d, trimmedName);
+  // Si no se indica un usuario se usa el nombre tal cual se escribió, para que
+  // lo que muestra el modal de credenciales coincida con lo que se registró.
+  final desiredUsername =
+      (username == null || username.trim().isEmpty) ? trimmedName : username.trim();
+  final resolvedUsername = uniqueUsername(d, desiredUsername);
   final generated = initialPassword == null || initialPassword.isEmpty;
   final plainPassword = generated ? generateRandomPassword() : initialPassword;
 
@@ -836,7 +843,7 @@ Future<CreatedTeacher> createTeacherWithUser({
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         trimmedName,
-        username,
+        resolvedUsername,
         role == 'Administrador' ? 'Administrador' : 'Staff',
         sha256Hex(plainPassword),
         // Un profesor nuevo arranca con lo mínimo: las páginas base del Staff
@@ -878,7 +885,7 @@ Future<CreatedTeacher> createTeacherWithUser({
     }
     return CreatedTeacher(
       teacherId: teacherId,
-      username: username,
+      username: resolvedUsername,
       password: plainPassword,
       passwordGenerated: generated,
     );

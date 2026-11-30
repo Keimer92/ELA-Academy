@@ -122,7 +122,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ? theme.colorScheme.primary
                         : theme.colorScheme.secondary;
                     return DropdownMenuItem<String>(
-                      value: u.name,
+                      // `login()` busca por `users.username`; el nombre visible
+                      // puede ser distinto (ej. "Pedro Barrera" vs "pedro.barrera").
+                      value: (u.username ?? u.name),
                       child: Row(
                         children: [
                           CircleAvatar(

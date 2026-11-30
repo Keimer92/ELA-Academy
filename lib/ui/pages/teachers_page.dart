@@ -114,6 +114,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         level: result['level'],
         modality: result['modality'],
         initialPassword: result['password'],
+        username: result['username'],
         role: result['role'] ?? 'Staff',
       );
       if (mounted) {
@@ -349,6 +350,8 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final phoneCtrl = TextEditingController(text: phoneLocalPart(initial?.phone));
     final addressCtrl = TextEditingController(text: initial?.address ?? '');
     final passwordCtrl = TextEditingController();
+    final usernameCtrl = TextEditingController(text: initial?.name ?? '');
+    bool usernameAuto = true;
     String? selectedLevel = initial?.level;
     String? selectedModality = initial?.modality;
     Country selectedCountry = countryFromPhone(initial?.phone);
@@ -371,6 +374,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           phoneCtrl,
           addressCtrl,
           passwordCtrl,
+          usernameCtrl,
         ],
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
@@ -444,6 +448,9 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                       helperMaxLines: 2,
                     ),
                     validator: (v) => v == null || v.trim().isEmpty ? 'Requerido' : null,
+                    onChanged: (v) {
+                      if (usernameAuto) usernameCtrl.text = v;
+                    },
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -517,6 +524,21 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                       style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),
+                    TextFormField(
+                      controller: usernameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Usuario',
+                        helperText: 'Es el nombre con el que el profesor inicia sesión',
+                        prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                      ),
+                      onChanged: (_) => setDialogState(() => usernameAuto = false),
+                      validator: (v) {
+                        final value = v?.trim() ?? '';
+                        if (value.isEmpty) return 'Requerido';
+                        return value.length < 3 ? 'Mínimo 3 caracteres' : null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: selectedRole,
                       decoration: const InputDecoration(
@@ -579,6 +601,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     'modality': selectedModality,
                     'avatar': selectedAvatar,
                     if (!isEdit) 'role': selectedRole,
+                    if (!isEdit) 'username': usernameCtrl.text.trim(),
                     if (!isEdit) 'password': passwordCtrl.text.trim(),
                   });
               },

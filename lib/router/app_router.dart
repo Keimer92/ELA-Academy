@@ -651,13 +651,24 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (ok != true || pwCtrl.text.isEmpty) return;
 
     try {
+      // `login()` busca por `users.username`, no por el nombre visible: el
+      // nombre del profesor ("Pedro Barrera") y su usuario ("pedro.barrera")
+      // son distintos, y antes se intentaba entrar con el nombre.
+      final loginName =
+          ((target['username'] as String?) ?? (target['name'] as String)).trim();
+      // Se valida el acceso antes de cerrar la sesión actual, para no dejar al
+      // usuario fuera si la contraseña es incorrecta.
+      final newUser = await login(loginName, pwCtrl.text, remember: false);
       await logout();
-      final newUser = await login(target['name'] as String, pwCtrl.text, remember: false);
       ref.read(authStateProvider.notifier).state = newUser;
     } catch (e) {
       if (mounted) {
+        final msg = e.toString().replaceFirst('Exception: ', '');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al cambiar: $e')),
+          SnackBar(
+            content: Text('No se pudo cambiar de usuario: $msg'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
     }
