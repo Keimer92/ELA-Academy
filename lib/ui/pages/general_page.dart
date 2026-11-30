@@ -13,6 +13,11 @@ import '../../services/factory_reset.dart';
 import '../../services/sync_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
+import '../design/app_card.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
 import '../components/receipt_viewer.dart';
 
@@ -210,9 +215,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final val = int.tryParse(_cycleCtrl.text.trim());
     if (val == null || val < 1 || val > 24) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('La cadencia debe estar entre 1 y 24 meses')),
-        );
+        AppSnack.warning(context, 'La cadencia debe estar entre 1 y 24 meses');
       }
       return;
     }
@@ -237,9 +240,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final file = result.files.first;
     if (file.size > 2 * 1024 * 1024) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('La imagen no debe superar los 2 MB')),
-        );
+        AppSnack.warning(context, 'La imagen no debe superar los 2 MB');
       }
       return;
     }
@@ -401,9 +402,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
         await factoryReset();
         afterMutation();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Todos los datos han sido restaurados')),
-          );
+          AppSnack.success(context, 'Todos los datos han sido restaurados');
         }
         await _load();
       } catch (e) {
@@ -415,9 +414,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   void _showError(Object e) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      AppSnack.error(context, 'Error: $e');
     }
   }
 
@@ -451,9 +448,23 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       length: tabs.length,
       child: Scaffold(
         body: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const AppLoader(label: 'Cargando configuración...')
             : Column(
                 children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      _isNarrow ? AppSpace.lg : AppSpace.xxl,
+                      _isNarrow ? AppSpace.md : AppSpace.xl,
+                      _isNarrow ? AppSpace.lg : AppSpace.xxl,
+                      0,
+                    ),
+                    child: AppPageHeader(
+                      title: 'Configuración',
+                      subtitle: 'Apariencia, respaldos, impresora y WhatsApp',
+                      icon: Icons.settings_outlined,
+                      padding: const EdgeInsets.only(bottom: AppSpace.md),
+                    ),
+                  ),
                   Material(
                     color: theme.colorScheme.surface,
                     child: TabBar(
@@ -1062,13 +1073,11 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   void _backupSnack(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-      ),
-    );
+    if (error) {
+      AppSnack.error(context, message);
+    } else {
+      AppSnack.success(context, message);
+    }
   }
 
   Future<void> _loadBackups() async {
@@ -1532,14 +1541,9 @@ class _SettingsCard extends StatelessWidget {
         child: body,
       );
     }
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: t.colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      color: t.colorScheme.surface,
-      clipBehavior: Clip.antiAlias,
+    return AppCard(
+      padding: EdgeInsets.zero,
+      elevated: false,
       child: body,
     );
   }

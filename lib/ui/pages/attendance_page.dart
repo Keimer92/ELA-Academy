@@ -12,6 +12,12 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/file_saver.dart';
 import '../components/search_overlay_button.dart';
+import '../design/app_card.dart';
+import '../design/app_empty_state.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
 
 const _monthNames = [
@@ -302,9 +308,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     }
     await _loadAttendance();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Asistencia guardada'), behavior: SnackBarBehavior.floating),
-      );
+      AppSnack.success(context, 'Asistencia guardada');
     }
   }
 
@@ -341,7 +345,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                 _buildToolbar(theme, filtered, isMobile, hp),
                 Expanded(
                   child: _loading
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const AppLoader(label: 'Cargando asistencia...')
                       : _reportMode ? _buildReport(theme, filtered, hp) : _buildMark(theme, filtered, isMobile, hp),
                 ),
               ],
@@ -363,6 +367,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          AppPageHeader(
+            title: 'Asistencia',
+            subtitle: _reportMode
+                ? 'Reporte · ${_monthNames[_reportMonthInt - 1]} $_reportYearInt'
+                : 'Sábado ${formatDate(_selectedDate)}',
+            icon: Icons.fact_check_outlined,
+            padding: const EdgeInsets.only(bottom: AppSpace.md),
+          ),
           if (isMobile)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -815,7 +827,12 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
 
   Widget _buildMark(ThemeData theme, List<StudentRecord> filtered, bool isMobile, double hp) {
     final body = filtered.isEmpty
-        ? const Center(child: Text('No hay estudiantes activos'))
+        ? const AppEmptyState(
+            icon: Icons.fact_check_outlined,
+            title: 'No hay estudiantes activos',
+            message: 'Registra o activa estudiantes para tomar asistencia.',
+            compact: true,
+          )
         : Column(
             children: [
               _markHeader(theme, isMobile: isMobile),
@@ -831,8 +848,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           );
     if (isMobile) return body;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: hp),
-      child: Card(clipBehavior: Clip.antiAlias, child: body),
+      padding: EdgeInsets.fromLTRB(hp, 0, hp, hp),
+      child: AppCard(padding: EdgeInsets.zero, child: body),
     );
   }
 
@@ -1051,9 +1068,7 @@ Future<void> _printReport() async {
       if (Platform.isAndroid) {
         final path = await FileSaver.savePdfToDownloads(fileName, bytes);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('PDF guardado en $path'), behavior: SnackBarBehavior.floating),
-          );
+          AppSnack.success(context, 'PDF guardado en $path');
         }
       } else {
         await Printing.layoutPdf(
@@ -1063,9 +1078,7 @@ Future<void> _printReport() async {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo imprimir: $e'), behavior: SnackBarBehavior.floating),
-        );
+        AppSnack.error(context, 'No se pudo imprimir: $e');
       }
     }
   }
@@ -1100,14 +1113,23 @@ Future<void> _printReport() async {
 
     final isMobile = MediaQuery.of(context).size.width < 600;
     return _reportLoading
-        ? const Center(child: CircularProgressIndicator())
+        ? const AppLoader(label: 'Calculando reporte...')
         : saturdays.isEmpty || filtered.isEmpty
-            ? const Center(child: Text('No hay datos para el reporte'))
+            ? const AppEmptyState(
+                icon: Icons.table_chart_outlined,
+                title: 'No hay datos para el reporte',
+                message: 'Elige otro mes o registra asistencia para ver el resumen.',
+                compact: true,
+              )
             : Padding(
-                padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : hp),
-                child: Card(
-                  margin: isMobile ? EdgeInsets.zero : null,
-                  shape: isMobile ? const RoundedRectangleBorder() : null,
+                padding: EdgeInsets.fromLTRB(
+                  isMobile ? 0 : hp,
+                  0,
+                  isMobile ? 0 : hp,
+                  isMobile ? 0 : hp,
+                ),
+                child: AppCard(
+                  padding: EdgeInsets.zero,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final rawNameWidth = constraints.maxWidth - saturdays.length * 40 - 48;

@@ -9,6 +9,12 @@ import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
 import '../components/receipt_viewer.dart';
 import '../components/search_overlay_button.dart';
+import '../design/app_card.dart';
+import '../design/app_empty_state.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
 
 extension _FirstOrNull<T> on List<T> {
@@ -893,9 +899,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   void _showSnack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
-    );
+    if (!mounted) return;
+    AppSnack.info(context, msg);
   }
 
   String _expenseConcept = '';
@@ -1095,10 +1100,28 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           : null,
       body: Column(
         children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              isPhone ? AppSpace.lg : AppSpace.xl,
+              isPhone ? AppSpace.sm : AppSpace.xl,
+              isPhone ? AppSpace.lg : AppSpace.xl,
+              0,
+            ),
+            child: AppPageHeader(
+              title: 'Pagos',
+              subtitle: _viewMode == 'earnings'
+                  ? 'Resumen de ingresos y gastos · $_year'
+                  : _viewMode == 'pending'
+                      ? 'Mensualidades pendientes · $_year'
+                      : 'Cobros y estado de cuenta · $_year',
+              icon: Icons.payments_outlined,
+              padding: const EdgeInsets.only(bottom: AppSpace.md),
+            ),
+          ),
           _buildToolbar(theme, students.length, paymentsTotal, finesTotal, moraTotal),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const AppLoader(label: 'Cargando pagos...')
                 : _buildContent(theme, students),
           ),
         ],
@@ -1564,10 +1587,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               },
             );
     if (flat) return content;
-    return Card(
-      margin: margin ?? const EdgeInsets.fromLTRB(24, 0, 8, 24),
-      clipBehavior: Clip.antiAlias,
-      child: content,
+    return Padding(
+      padding: margin ?? const EdgeInsets.fromLTRB(24, 0, 8, 24),
+      child: AppCard(padding: EdgeInsets.zero, child: content),
     );
   }
 
@@ -1592,16 +1614,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 24, 24),
                 child: _selectedStudentId == null
-                    ? Card(
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('👈', style: TextStyle(fontSize: 40, color: theme.colorScheme.onSurface.withAlpha(80))),
-                              const SizedBox(height: 12),
-                              Text('Selecciona un estudiante', style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(120))),
-                            ],
-                          ),
+                    ? AppCard(
+                        padding: EdgeInsets.zero,
+                        child: AppEmptyState(
+                          icon: Icons.person_search_outlined,
+                          title: 'Selecciona un estudiante',
+                          message: 'Elige un alumno de la lista para ver su estado de cuenta.',
+                          compact: true,
                         ),
                       )
                     : _buildStudentDetail(theme, _selectedStudentId!),
@@ -1820,13 +1839,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             child: LayoutBuilder(
             builder: (_, constraints) {
               final w = constraints.maxWidth;
+              final colors = AppColors.of(context);
               final cards = <Widget>[
-                _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments_outlined, Colors.green),
-                _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, Colors.orange),
-                _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.calculate_outlined, Colors.indigo),
-                _earningsCard(theme, 'Total Mora', _money(mora, decimals: true), Icons.schedule, Colors.red),
-                _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart_outlined, Colors.red),
-                _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up_rounded, totals.net >= 0 ? Colors.green : Colors.red),
+                _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments_outlined, colors.success),
+                _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, colors.warning),
+                _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.calculate_outlined, colors.info),
+                _earningsCard(theme, 'Total Mora', _money(mora, decimals: true), Icons.schedule, colors.danger),
+                _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart_outlined, colors.danger),
+                _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up_rounded, totals.net >= 0 ? colors.success : colors.danger),
               ];
               if (w < _phoneBreak) {
                 final cardW = (w - 12) / 2;
@@ -1989,36 +2009,34 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
-  Widget _earningsCard(ThemeData theme, String label, String value, IconData icon, MaterialColor color) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(
-                color: color.shade50,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: color.shade600, size: 20),
+  Widget _earningsCard(ThemeData theme, String label, String value, IconData icon, Color color) {
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 40, height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: AppRadius.inputBorder,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color.shade700)),
-                  ),
-                  Text(label, style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurface.withAlpha(140))),
-                ],
-              ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color)),
+                ),
+                Text(label, style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant)),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

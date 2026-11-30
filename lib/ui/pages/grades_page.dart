@@ -12,6 +12,13 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/certificate_service.dart' hide formatDate;
 import '../components/search_overlay_button.dart';
+import '../design/app_card.dart';
+import '../design/app_dialog.dart';
+import '../design/app_empty_state.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
 
 class GradesPage extends ConsumerStatefulWidget {
@@ -343,9 +350,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     _originalMap = Map.from(_gradeMap);
     setState(() => _dirtyKeys.clear());
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Notas guardadas'), behavior: SnackBarBehavior.floating),
-      );
+      AppSnack.success(context, 'Notas guardadas');
     }
   }
 
@@ -739,9 +744,23 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  hp,
+                  isMobile ? AppSpace.sm : AppSpace.xl,
+                  hp,
+                  0,
+                ),
+                child: AppPageHeader(
+                  title: 'Notas',
+                  subtitle: '${filtered.length} estudiantes · ${levels.length} niveles',
+                  icon: Icons.grade_outlined,
+                  padding: const EdgeInsets.only(bottom: AppSpace.md),
+                ),
+              ),
               // Toolbar + filters
               Padding(
-                padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 20, hp, 0),
+                padding: EdgeInsets.fromLTRB(hp, 0, hp, 0),
                 child: isCompact
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -827,13 +846,18 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     ],
                   )
                 : Padding(
-                    padding: EdgeInsets.symmetric(horizontal: hp),
-                    child: Card(
-                      clipBehavior: Clip.antiAlias,
+                    padding: EdgeInsets.fromLTRB(hp, 0, hp, hp),
+                    child: AppCard(
+                      padding: EdgeInsets.zero,
                       child: _loading
-                          ? const Center(child: CircularProgressIndicator())
+                          ? const AppLoader(label: 'Cargando notas...')
                           : filtered.isEmpty
-                              ? const Center(child: Text('No hay estudiantes activos'))
+                              ? const AppEmptyState(
+                                  icon: Icons.grade_outlined,
+                                  title: 'No hay estudiantes activos',
+                                  message: 'Registra o activa estudiantes para calificarlos.',
+                                  compact: true,
+                                )
                               : Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
@@ -1400,19 +1424,19 @@ class _GradeEditDialogState extends State<_GradeEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Nota — ${widget.level}'),
+    return AppDialogFrame(
+      title: 'Nota · ${widget.level}',
+      subtitle: 'Ingresa una calificación de 1 a 100',
+      icon: Icons.edit_outlined,
+      maxWidth: 320,
       content: TextField(
         controller: _ctrl,
         keyboardType: TextInputType.number,
         autofocus: true,
-        decoration: InputDecoration(
-          labelText: 'Nota (1-100)',
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        ),
+        decoration: const InputDecoration(labelText: 'Nota (1-100)'),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
         FilledButton(onPressed: () => Navigator.pop(context, _ctrl.text), child: const Text('Aceptar')),
       ],
     );
