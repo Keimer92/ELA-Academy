@@ -2306,6 +2306,7 @@ const kSecurityQuestions = <String>[
   '¿Cuál es el nombre de tu madre?',
   '¿Cómo se llamaba tu primera escuela?',
   '¿Cuál es tu comida favorita?',
+  '¿Cuál es tu color favorito?',
   '¿Cuál es el nombre de tu mejor amigo de la infancia?',
 ];
 
