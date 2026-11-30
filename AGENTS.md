@@ -341,6 +341,7 @@ copy /y node.exe "<ruta del proyecto>\whatsapp_engine\node.exe"
 - Static analysis: `flutter analyze` (must pass with 0 issues)
 - Build scripts: `build.bat` / `build.ps1` (menu-driven; each option opens a new console window)
 - Environment: pass `--dart-define=D1_WORKER_URL=... --dart-define=D1_SCHOOL_KEY=...` o configurar desde la pantalla "Conexión a la nube" (se guarda en la tabla local `d1_config`)
+- **Pitfall: `CMAKE_INSTALL_PREFIX` cacheado.** Si `flutter run` compila pero la app muere al instante (`Error waiting for a debug connection`) y `build\windows\x64\runner\Debug` solo contiene el `.exe`, mira `CMAKE_INSTALL_PREFIX` en `build\windows\x64\CMakeCache.txt`: si apunta a `C:/Program Files/...`, el bundle (`data/`, DLLs, `whatsapp_engine/`) se instaló fuera del árbol y el runner quedó sin assets. Basta borrar esa línea del cache y recompilar; `windows/CMakeLists.txt` restaura el prefijo a `$<TARGET_FILE_DIR>` en el siguiente configure. No compilar con Compass Go y `flutter run` a la vez: comparten `build/`.
 
 ## Key Patterns
 ```dart
