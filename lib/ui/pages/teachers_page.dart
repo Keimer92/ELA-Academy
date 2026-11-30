@@ -11,6 +11,15 @@ import '../components/confirm_dialog.dart';
 import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
 import '../components/user_avatar.dart';
+import '../design/app_badge.dart';
+import '../design/app_card.dart';
+import '../design/app_dialog.dart';
+import '../design/app_empty_state.dart';
+import '../design/app_loader.dart';
+import '../design/app_page_header.dart';
+import '../design/app_row_actions.dart';
+import '../design/app_snack.dart';
+import '../design/app_tokens.dart';
 
 class TeachersPage extends ConsumerStatefulWidget {
   const TeachersPage({super.key});
@@ -128,12 +137,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       }
       await AvatarStore.set(created.username, result['avatar']);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Profesor "$name" creado'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        AppSnack.success(context, 'Profesor "$name" creado');
       }
     } catch (e) {
       if (mounted) {
@@ -141,13 +145,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         final message = raw.contains('UNIQUE constraint failed: teacher.email')
             ? 'Ya existe un profesor con ese correo electrónico.'
             : 'No se pudo crear el profesor.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        AppSnack.error(context, message);
       }
     }
     await _load();
@@ -156,93 +154,85 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   Future<void> _showCredentialsModal(
       String teacherName, String username, String password, bool generated,
       {bool isReset = false, String role = 'Staff'}) async {
-    final cs = Theme.of(context).colorScheme;
-    await showDialog(
-      context: context,
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
+
+    await showAppDialog<void>(
+      context,
+      title: isReset ? 'Contraseña restablecida' : 'Usuario creado',
+      subtitle: isReset
+          ? 'Se generó una nueva contraseña para $teacherName'
+          : 'Se creó la cuenta $role de $teacherName',
+      icon: isReset ? Icons.lock_reset_rounded : Icons.person_add_alt_1_rounded,
+      maxWidth: 420,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        icon: Icon(
-          isReset ? Icons.lock_reset : Icons.person_add_alt_1,
-          color: cs.primary,
-        ),
-        title: Text(isReset ? 'Contraseña restablecida' : 'Usuario creado'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                isReset
-                    ? 'Se generó una nueva contraseña para $teacherName:'
-                    : 'Se creó la cuenta $role de $teacherName:',
-                style: const TextStyle(fontSize: 13),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: cs.outlineVariant),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _credentialRow(ctx, 'USUARIO', username),
-                    Divider(height: 22, color: cs.outlineVariant),
-                    _credentialRow(ctx, 'CONTRASEÑA', password),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Clipboard.setData(
-                      ClipboardData(text: 'Usuario: $username\nContraseña: $password'));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Datos copiados'),
-                        behavior: SnackBarBehavior.floating),
-                  );
-                },
-                icon: const Icon(Icons.copy_all_outlined, size: 16),
-                label: const Text('Copiar usuario y contraseña'),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.warning_amber_rounded, size: 18, color: Colors.amber.shade700),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Guarda esta contraseña ahora: no se puede volver a ver '
-                        'después de cerrar esta ventana.',
-                        style: TextStyle(fontSize: 12, color: cs.onSurface.withAlpha(220)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.md + 2,
+            ),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
+              borderRadius: AppRadius.inputBorder,
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _credentialRow(context, 'USUARIO', username),
+                Divider(height: 22, color: cs.outlineVariant),
+                _credentialRow(context, 'CONTRASEÑA', password),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Entendido'),
+          const SizedBox(height: AppSpace.md),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(
+                  ClipboardData(text: 'Usuario: $username\nContraseña: $password'));
+              AppSnack.success(context, 'Datos copiados');
+            },
+            icon: const Icon(Icons.copy_all_outlined, size: 16),
+            label: const Text('Copiar usuario y contraseña'),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: colors.warningSurface,
+              borderRadius: AppRadius.inputBorder,
+              border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded, size: 18, color: colors.warning),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Text(
+                    'Guarda esta contraseña ahora: no se puede volver a ver '
+                    'después de cerrar esta ventana.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.warning,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Entendido'),
+        ),
+      ],
     );
   }
 
@@ -282,12 +272,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final result = await resetTeacherPassword(t.id);
     if (!mounted) return;
     if (result == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Este profesor no tiene un usuario activo'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnack.warning(context, 'Este profesor no tiene un usuario activo');
       return;
     }
     await _showCredentialsModal(
@@ -327,13 +312,11 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         await AvatarStore.set(oldAvatarKey, null);
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: newLevel != originalLevel && newLevel != null
-                ? Text('Profesor actualizado. Nivel migrado a todos sus estudiantes.')
-                : Text('Profesor "${result['name']}" actualizado'),
-            behavior: SnackBarBehavior.floating,
-          ),
+        AppSnack.success(
+          context,
+          newLevel != originalLevel && newLevel != null
+              ? 'Profesor actualizado. Nivel migrado a todos sus estudiantes.'
+              : 'Profesor "${result['name']}" actualizado',
         );
       }
       await _load();
@@ -377,12 +360,16 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           usernameCtrl,
         ],
         child: StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(isEdit ? 'Editar Profesor' : 'Nuevo Profesor'),
+          builder: (ctx, setDialogState) => AppDialogFrame(
+          title: isEdit ? 'Editar profesor' : 'Nuevo profesor',
+          subtitle: isEdit
+              ? 'Actualiza los datos del docente'
+              : 'Crea el docente y su cuenta de acceso',
+          icon: isEdit ? Icons.edit_outlined : Icons.person_add_alt_1_rounded,
+          maxWidth: 480,
           content: Form(
             key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
+            child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -578,7 +565,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                 ],
               ),
             ),
-          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
@@ -630,93 +616,82 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
-        final hp = isMobile ? 12.0 : 24.0;
+        final hp = isMobile ? AppSpace.lg : AppSpace.xl;
 
         return Scaffold(
           body: Column(
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 24, hp, 0),
+                padding: EdgeInsets.fromLTRB(
+                  hp,
+                  isMobile ? AppSpace.sm : AppSpace.xl,
+                  hp,
+                  0,
+                ),
                 child: _staffMode
                     ? _buildStaffBanner(theme)
-                    : isMobile
-                    ? Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: _create,
-                              icon: const Icon(Icons.add, size: 18),
-                              label: const Text('Nuevo Profesor'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton.outlined(
-                            onPressed: _showCursos,
-                            icon: const Icon(Icons.class_outlined, size: 20),
-                            tooltip: 'Cursos',
-                          ),
-                          const SizedBox(width: 4),
-                          SearchOverlayButton(
-                            hintText: 'Buscar profesor...',
-                            initialQuery: _query,
-                            onChanged: (v) => setState(() => _query = v),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          SizedBox(
-                            width: 320,
-                            child: TextField(
-                              controller: _searchCtrl,
-                              decoration: InputDecoration(
-                                hintText: 'Buscar profesor...',
-                                prefixIcon: const Icon(Icons.search, size: 20),
-                                suffixIcon: _query.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(Icons.clear, size: 18),
-                                        onPressed: () {
-                                          _searchCtrl.clear();
-                                          setState(() => _query = '');
-                                        },
-                                      )
-                                    : null,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                                contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                                isDense: true,
-                              ),
+                    : AppPageHeader(
+                        title: 'Profesores',
+                        subtitle: _query.isEmpty
+                            ? '${filtered.length} docentes registrados'
+                            : '${filtered.length} de ${_teachers.length} docentes',
+                        icon: Icons.school_outlined,
+                        padding: EdgeInsets.zero,
+                        actions: [
+                          if (isMobile)
+                            SearchOverlayButton(
+                              hintText: 'Buscar profesor...',
+                              initialQuery: _query,
                               onChanged: (v) => setState(() => _query = v),
+                            )
+                          else
+                            SizedBox(
+                              width: 280,
+                              child: TextField(
+                                controller: _searchCtrl,
+                                decoration: InputDecoration(
+                                  hintText: 'Buscar profesor...',
+                                  prefixIcon: const Icon(Icons.search, size: 19),
+                                  suffixIcon: _query.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(Icons.clear, size: 18),
+                                          onPressed: () {
+                                            _searchCtrl.clear();
+                                            setState(() => _query = '');
+                                          },
+                                        )
+                                      : null,
+                                ),
+                                onChanged: (v) => setState(() => _query = v),
+                              ),
                             ),
-                          ),
-                          const Spacer(),
                           OutlinedButton.icon(
                             onPressed: _showCursos,
                             icon: const Icon(Icons.class_outlined, size: 18),
                             label: const Text('Cursos'),
                           ),
-                          const SizedBox(width: 8),
                           FilledButton.icon(
                             onPressed: _create,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Nuevo Profesor'),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Nuevo profesor'),
                           ),
                         ],
                       ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.lg),
               Expanded(
                 child: isMobile
                     ? (_loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const AppLoader()
                         : filtered.isEmpty
                             ? _buildEmpty()
                             : _buildTeacherCardList(theme, filtered))
                     : Padding(
-                        padding: EdgeInsets.symmetric(horizontal: hp),
-                        child: Card(
-                          clipBehavior: Clip.antiAlias,
+                        padding: EdgeInsets.fromLTRB(hp, 0, hp, hp),
+                        child: AppCard(
+                          padding: EdgeInsets.zero,
                           child: _loading
-                              ? const Center(child: CircularProgressIndicator())
+                              ? const AppLoader()
                               : filtered.isEmpty
                                   ? _buildEmpty()
                                   : _buildTable(theme, filtered),
@@ -731,21 +706,26 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   }
 
   Widget _buildStaffBanner(ThemeData theme) {
+    final colors = AppColors.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.sm + 2,
+      ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(10),
+        color: colors.infoSurface,
+        borderRadius: AppRadius.inputBorder,
+        border: Border.all(color: colors.info.withValues(alpha: 0.25)),
       ),
       child: Row(
         children: [
-          Icon(Icons.lock_outline, size: 16, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
+          Icon(Icons.lock_outline, size: 16, color: colors.info),
+          const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
               'Solo puedes ver y actualizar tu propia información y avatar. '
               'Para nivel, contraseña o eliminación, contacta a un administrador.',
-              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(190)),
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.info),
             ),
           ),
         ],
@@ -754,142 +734,145 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
   }
 
   Widget _buildEmpty() {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(Icons.school_outlined, size: 30, color: theme.colorScheme.primary),
-          ),
-          const SizedBox(height: 16),
-          Text(
-              _staffMode
-                  ? 'Tu usuario no está vinculado a un profesor.\nContacta a un administrador.'
-                  : _query.isNotEmpty
-                      ? 'No se encontraron profesores'
-                      : 'No hay profesores registrados',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150))),
-        ],
-      ),
+    return AppEmptyState(
+      icon: Icons.school_outlined,
+      title: _staffMode
+          ? 'Tu usuario no está vinculado a un profesor'
+          : _query.isNotEmpty
+              ? 'No se encontraron profesores'
+              : 'No hay profesores registrados',
+      message: _staffMode
+          ? 'Contacta a un administrador para que vincule tu cuenta.'
+          : _query.isNotEmpty
+              ? 'Prueba con otro nombre o borra la búsqueda.'
+              : 'Crea el primer docente para empezar a organizar los cursos.',
+      actionLabel: _staffMode || _query.isNotEmpty ? null : 'Nuevo profesor',
+      onAction: _staffMode || _query.isNotEmpty ? null : _create,
+      compact: true,
     );
   }
 
   Widget _buildTeacherCardList(ThemeData theme, List<TeacherWithCount> items) {
+    final cs = theme.colorScheme;
     return ListView.builder(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
       itemCount: items.length,
       itemBuilder: (context, i) {
         final t = items[i];
         final activeCurso = _activeCursos[t.id];
-        return Container(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.md),
+          child: AppCard(
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    UserAvatar(username: t.username ?? t.name, size: 36),
-                    const SizedBox(width: 10),
+                    UserAvatar(username: t.username ?? t.name, size: 38),
+                    const SizedBox(width: AppSpace.md),
                     Expanded(
-                      child: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(20),
+                      child: Text(
+                        t.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      child: Text('${t.studentCount} est.',
-                          style: TextStyle(color: theme.colorScheme.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+                    ),
+                    AppBadge(
+                      '${t.studentCount} est.',
+                      tone: AppTone.primary,
+                      dense: true,
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 4, children: [
-                  if (activeCurso != null)
-                    _infoChip(theme, Icons.book, activeCurso.name),
-                  if (t.level != null && t.level!.isNotEmpty)
-                    _infoChip(theme, Icons.layers, t.level!),
-                  if (t.modality != null && t.modality!.isNotEmpty)
-                    _infoChip(theme, Icons.category, t.modality!),
-                ]),
-                const SizedBox(height: 6),
-                Row(
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: 4,
                   children: [
-                    if (t.email != null && t.email!.isNotEmpty)
-                      Flexible(child: Text(t.email!, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
-                    if (t.email != null && t.email!.isNotEmpty && t.phone != null && t.phone!.isNotEmpty)
-                      const SizedBox(width: 8),
-                    if (t.phone != null && t.phone!.isNotEmpty)
-                      Text(t.phone!, style: const TextStyle(fontSize: 12)),
+                    if (activeCurso != null)
+                      AppBadge.neutral(
+                        activeCurso.name,
+                        icon: Icons.menu_book_outlined,
+                        dense: true,
+                      ),
+                    if (t.level != null && t.level!.isNotEmpty)
+                      AppBadge.neutral(
+                        t.level!,
+                        icon: Icons.layers_outlined,
+                        dense: true,
+                      ),
+                    if (t.modality != null && t.modality!.isNotEmpty)
+                      AppBadge.neutral(
+                        t.modality!,
+                        icon: Icons.schedule_outlined,
+                        dense: true,
+                      ),
                   ],
                 ),
-                if (t.address != null && t.address!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(t.address!, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(150))),
+                if ((t.email ?? '').isNotEmpty || (t.phone ?? '').isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Row(
+                    children: [
+                      if ((t.email ?? '').isNotEmpty)
+                        Flexible(
+                          child: Text(
+                            t.email!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      if ((t.email ?? '').isNotEmpty && (t.phone ?? '').isNotEmpty)
+                        const SizedBox(width: AppSpace.sm),
+                      if ((t.phone ?? '').isNotEmpty)
+                        Text(t.phone!, style: theme.textTheme.bodySmall),
+                    ],
                   ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (!_staffMode) ...[
-                      IconButton(
-                        icon: const Icon(Icons.key_outlined, size: 18),
-                        tooltip: 'Restablecer contraseña',
-                        onPressed: () => _resetPassword(t),
-                        visualDensity: VisualDensity.compact,
+                ],
+                if ((t.address ?? '').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      t.address!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.menu_book_outlined, size: 18),
-                        tooltip: 'Cursos',
-                        onPressed: () => _showCursos(),
-                        visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.xs),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: AppRowActions(
+                    actions: [
+                      if (!_staffMode)
+                        AppRowAction(
+                          icon: Icons.key_outlined,
+                          tooltip: 'Restablecer contraseña',
+                          onPressed: () => _resetPassword(t),
+                        ),
+                      if (!_staffMode)
+                        AppRowAction(
+                          icon: Icons.menu_book_outlined,
+                          tooltip: 'Cursos',
+                          onPressed: _showCursos,
+                        ),
+                      AppRowAction(
+                        icon: Icons.edit_outlined,
+                        tooltip: _staffMode ? 'Editar mi información' : 'Editar',
+                        onPressed: () => _edit(t),
                       ),
                     ],
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      tooltip: 'Editar',
-                      onPressed: () => _edit(t),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _infoChip(ThemeData theme, IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withAlpha(80),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-        ],
-      ),
     );
   }
 
@@ -937,45 +920,41 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                                   color: theme.colorScheme.onSurface.withAlpha(120))),
                     ),
                     DataCell(t.level != null && t.level!.isNotEmpty
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(t.level!, style: TextStyle(
-                                color: theme.colorScheme.primary, fontSize: 12, fontWeight: FontWeight.w500)),
+                        ? AppBadge(
+                            t.level!,
+                            tone: AppTone.primary,
+                            dense: true,
                           )
-                        : Text('-', style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(80)))),
+                        : Text('-', style: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)))),
                     DataCell(Text(t.modality ?? '-', style: TextStyle(
-                        color: t.modality != null ? null : theme.colorScheme.onSurface.withAlpha(80)))),
+                        color: t.modality != null ? null : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)))),
                     DataCell(Center(
                       child: Text('${t.studentCount}', style: TextStyle(
                           fontWeight: FontWeight.w600,
-                          color: t.studentCount > 0 ? theme.colorScheme.primary : theme.colorScheme.onSurface.withAlpha(80))),
+                          color: t.studentCount > 0 ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5))),
                     )),
                     DataCell(Text(t.email ?? '-',
-                        style: TextStyle(fontSize: 12, color: t.email != null ? null : theme.colorScheme.onSurface.withAlpha(80)))),
+                        style: TextStyle(fontSize: 12, color: t.email != null ? null : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)))),
                     DataCell(Text(t.phone ?? '-',
-                        style: TextStyle(fontSize: 12, color: t.phone != null ? null : theme.colorScheme.onSurface.withAlpha(80)))),
+                        style: TextStyle(fontSize: 12, color: t.phone != null ? null : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)))),
                     DataCell(Text(t.address ?? '-',
-                        style: TextStyle(fontSize: 12, color: t.address != null ? null : theme.colorScheme.onSurface.withAlpha(80)))),
-                    DataCell(Row(
-                      children: [
-                        if (!_staffMode) ...[
-                          IconButton(
-                            icon: const Icon(Icons.key_outlined, size: 18),
+                        style: TextStyle(fontSize: 12, color: t.address != null ? null : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)))),
+                    DataCell(AppRowActions(
+                      actions: [
+                        if (!_staffMode)
+                          AppRowAction(
+                            icon: Icons.key_outlined,
                             tooltip: 'Restablecer contraseña',
                             onPressed: () => _resetPassword(t),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        if (!_staffMode)
+                          AppRowAction(
+                            icon: Icons.menu_book_outlined,
                             tooltip: 'Cursos',
-                            onPressed: () => _showCursos(),
+                            onPressed: _showCursos,
                           ),
-                        ],
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined, size: 18),
+                        AppRowAction(
+                          icon: Icons.edit_outlined,
                           tooltip: _staffMode ? 'Editar mi información' : 'Editar',
                           onPressed: () => _edit(t),
                         ),
@@ -996,13 +975,17 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
             children: [
               Text(
                 '${items.length} profesor${items.length != 1 ? 'es' : ''}',
-                style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(150), fontSize: 13),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
               if (_query.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Text(
                   '(filtrados de ${_teachers.length})',
-                  style: TextStyle(color: theme.colorScheme.onSurface.withAlpha(100), fontSize: 12),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
                 ),
               ],
             ],
