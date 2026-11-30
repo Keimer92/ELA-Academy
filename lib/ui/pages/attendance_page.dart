@@ -363,7 +363,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     final excused = filtered.where((s) => (_attendanceMap[s.id] ?? '') == 'excused').length;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(hp, isMobile ? 8 : 20, hp, 0),
+      padding: EdgeInsets.fromLTRB(hp, 0, hp, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

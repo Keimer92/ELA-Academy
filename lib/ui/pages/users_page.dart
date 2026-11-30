@@ -186,7 +186,6 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         ),
       ],
     );
-    submitting.dispose();
   }
 
   // ── Create ──

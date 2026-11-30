@@ -577,7 +577,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                 ),
                 if (_editingCurso == null && _unassigned.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.md),
-                  _enrollHint(theme, compact: true),
+                  _enrollHint(theme),
                 ],
                 const SizedBox(height: AppSpace.lg),
                 if (_cursos.isEmpty)
@@ -638,7 +638,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     );
   }
 
-  Widget _enrollHint(ThemeData theme, {bool compact = false}) {
+  Widget _enrollHint(ThemeData theme) {
     final cs = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(

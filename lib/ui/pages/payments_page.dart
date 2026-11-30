@@ -1222,7 +1222,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, isPhone ? 8 : 20, isPhone ? 12 : 24, 0),
+      padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

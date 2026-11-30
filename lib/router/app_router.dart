@@ -791,10 +791,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
       onSave: () async => true,
     );
-    if (ok != true) {
-      pwCtrl.dispose();
-      return;
-    }
+    if (ok != true) return;
 
     try {
       // `login()` busca por `users.username`, no por el nombre visible: el
@@ -812,8 +809,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         final msg = e.toString().replaceFirst('Exception: ', '');
         AppSnack.error(context, 'No se pudo cambiar de usuario: $msg');
       }
-    } finally {
-      pwCtrl.dispose();
     }
   }
 
@@ -987,7 +982,7 @@ class _RailItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 2),
       child: Tooltip(
-        message: showLabel ? '' : dest.label,
+        message: showLabel ? null : dest.label,
         waitDuration: const Duration(milliseconds: 500),
         child: Material(
           color: Colors.transparent,
