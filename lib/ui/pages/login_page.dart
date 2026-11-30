@@ -14,7 +14,7 @@ class LoginPage extends ConsumerStatefulWidget {
   ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProviderStateMixin {
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
@@ -26,6 +26,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String _schoolName = 'ELA Academy';
   final _passwordFocus = FocusNode();
 
+  // Animación de entrada: el panel de marca aparece primero y la tarjeta
+  // entra con un leve desplazamiento.
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 760),
+  );
+  late final Animation<double> _brandFade = CurvedAnimation(
+    parent: _intro,
+    curve: const Interval(0, 0.6, curve: Curves.easeOut),
+  );
+  late final Animation<Offset> _brandSlide = Tween(
+    begin: const Offset(-0.03, 0),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(
+    parent: _intro,
+    curve: const Interval(0, 0.7, curve: Curves.easeOutCubic),
+  ));
+  late final Animation<double> _cardFade = CurvedAnimation(
+    parent: _intro,
+    curve: const Interval(0.12, 1, curve: Curves.easeOut),
+  );
+  late final Animation<Offset> _cardSlide = Tween(
+    begin: const Offset(0, 0.05),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(
+    parent: _intro,
+    curve: const Interval(0.12, 1, curve: Curves.easeOutCubic),
+  ));
+  late final Animation<double> _cardScale = Tween(begin: 0.985, end: 1.0).animate(
+    CurvedAnimation(parent: _intro, curve: const Interval(0.12, 1, curve: Curves.easeOutCubic)),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -34,6 +66,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   void dispose() {
+    _intro.dispose();
     _passwordCtrl.dispose();
     _passwordFocus.dispose();
     super.dispose();
@@ -55,6 +88,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _schoolName = (school == null || school.trim().isEmpty) ? 'ELA Academy' : school.trim();
       _checkingUsers = false;
     });
+    _intro.forward();
     final stored = await checkAuth();
     if (stored != null && mounted) {
       ref.read(authStateProvider.notifier).state = stored;
@@ -515,6 +549,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ),
     );
 
+    final animatedCard = ScaleTransition(
+      scale: _cardScale,
+      child: FadeTransition(
+        opacity: _cardFade,
+        child: SlideTransition(position: _cardSlide, child: formCard),
+      ),
+    );
+
     return Scaffold(
       body: Stack(
         children: [
@@ -533,14 +575,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             children: [
                               Expanded(
                                 flex: 11,
-                                child: _BrandPanel(theme: theme, schoolName: _schoolName),
+                                child: FadeTransition(
+                                  opacity: _brandFade,
+                                  child: SlideTransition(
+                                    position: _brandSlide,
+                                    child: _BrandPanel(theme: theme, schoolName: _schoolName),
+                                  ),
+                                ),
                               ),
                               const SizedBox(width: 24),
-                              Expanded(flex: 10, child: formCard),
+                              Expanded(flex: 10, child: animatedCard),
                             ],
                           ),
                         )
-                      : formCard,
+                      : animatedCard,
                 ),
               ),
             ),
