@@ -81,3 +81,7 @@ ehthumbs.db
 
 # Compass project ignore rules
 bin/
+
+# --- Wrangler (caché local de despliegues) ---
+.wrangler/
+**/.wrangler/

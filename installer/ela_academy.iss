@@ -1,4 +1,4 @@
-; Instalador de ELA Academy (Inno Setup 6).
+; Instalador de ELA Academy (Inno Setup 6 o 7).
 ;
 ; La versión se pasa desde tool/release.ps1:
 ;   ISCC.exe /DAppVersion=1.2.3 installer\ela_academy.iss

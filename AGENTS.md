@@ -427,7 +427,7 @@ en token o en parámetro del componente; nunca se copia el número.
 ## Actualizaciones (auto-update)
 
 - Manifiesto: `GET <UPDATE_MANIFEST_URL>` (`latest.json`). Por defecto
-  `https://ela-academy-flutter.pedroluisnfc.workers.dev/updates/latest.json`;
+  `https://ela-updates.pedroluisnfc.workers.dev/latest.json`;
   se cambia con `--dart-define=UPDATE_MANIFEST_URL=...`. Toda la lógica está en
   `lib/services/update_service.dart`.
 - Formato: `version`, `build`, `min_supported`, `released_at`, `notes[]`,
@@ -440,7 +440,7 @@ en token o en parámetro del componente; nunca se copia el número.
 - Windows: descarga el instalador de Inno Setup, hace un backup de la BD y lo
   ejecuta con `/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS`; Inno cierra
   la app y la vuelve a abrir al terminar. Requiere `installer/ela_academy.iss`
-  (AppId fijo, no cambiarlo) e Inno Setup 6 instalado para compilarlo.
+  (AppId fijo, no cambiarlo) e Inno Setup 6 o 7 instalado para compilarlo.
 - Android: descarga el APK y lo entrega con `FileProvider` al instalador del
   sistema (`MethodChannel ela_academy/updater`, `REQUEST_INSTALL_PACKAGES`).
   **El APK debe firmarse con la misma clave y con `versionCode` mayor**: usar
@@ -448,9 +448,11 @@ en token o en parámetro del componente; nunca se copia el número.
 - Versión: única fuente `pubspec.yaml` (`1.2.3+45`); `AppVersion` expone
   nombre y build. El `+N` es el `versionCode` de Android.
 - Publicación: `tool/release.ps1` compila, genera el instalador y el APK,
-  calcula SHA-256 y escribe `build/release/latest.json`. Con `-Upload` sube todo
-  a R2 (`npx wrangler r2 object put ... --remote`). Las notas salen de
-  `CHANGELOG.md`, sección de la versión publicada.
+  calcula SHA-256 y escribe `build/release/latest.json`. Con `-Upload` despliega
+  `tool/updates/wrangler.jsonc`, un Worker sin código que sirve `build/release`
+  como estáticos (`npx wrangler deploy`), así que manifiesto, instalador y APK
+  se publican en un solo paso. Las notas salen de `CHANGELOG.md`, sección de la
+  versión publicada.
 - Nunca publicar un manifiesto cuyo `sha256` no corresponda al archivo subido, y
   nunca bajar `build` respecto al publicado.
 

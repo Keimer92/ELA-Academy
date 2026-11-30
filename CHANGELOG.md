@@ -15,7 +15,8 @@ el diálogo de actualización.
 - Diálogo de actualización con notas de la versión, progreso de descarga y verificación SHA-256.
 - Windows: descarga del instalador y ejecución silenciosa con Inno Setup.
 - Android: descarga del APK y apertura del instalador del sistema.
-- Script de publicación `tool/release.ps1` (instalador + APK + manifiesto en R2).
+- Script de publicación `tool/release.ps1` (instalador + APK + manifiesto) que
+  despliega todo en Cloudflare con un solo comando.
 
 ### Corregido
 - Los avatares de los usuarios aparecen en el selector de login.

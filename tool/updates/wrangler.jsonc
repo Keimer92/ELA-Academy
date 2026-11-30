@@ -1,0 +1,14 @@
+// Worker que publica los archivos de actualización (latest.json, instalador y APK).
+//
+// No tiene código: solo sirve los estáticos de `build/release`, que genera
+// `tool/release.ps1`. Se despliega con:
+//   pwsh -File tool/release.ps1 -Upload
+//
+// URL resultante: https://ela-updates.pedroluisnfc.workers.dev/latest.json
+{
+  "name": "ela-updates",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "../../build/release"
+  }
+}

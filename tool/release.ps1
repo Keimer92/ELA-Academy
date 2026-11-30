@@ -1,15 +1,15 @@
 # Release de ELA Academy
 #
 # Compila Windows (instalador Inno Setup) y Android (APK), calcula los hashes y
-# genera `build/release/latest.json`. Con -Upload lo publica en Cloudflare R2.
+# genera `build/release/latest.json`. Con -Upload lo publica en Cloudflare.
 #
 # Uso:
 #   pwsh -File tool/release.ps1                       # compila y genera manifiesto
 #   pwsh -File tool/release.ps1 -SkipBuild            # solo empaqueta lo ya compilado
-#   pwsh -File tool/release.ps1 -Upload               # además sube a R2
+#   pwsh -File tool/release.ps1 -Upload               # además publica en Cloudflare
 #   pwsh -File tool/release.ps1 -MinSupported 1.0.0   # fuerza actualización por debajo
 #
-# Requisitos para -Upload: `npx wrangler` autenticado y el bucket creado.
+# Requisitos para -Upload: `npx wrangler` autenticado (wrangler login).
 
 [CmdletBinding()]
 param(
@@ -17,8 +17,7 @@ param(
     [switch]$SkipWindows,
     [switch]$SkipAndroid,
     [switch]$Upload,
-    [string]$Bucket = 'ela-updates',
-    [string]$BaseUrl = 'https://ela-academy-flutter.pedroluisnfc.workers.dev/updates',
+    [string]$BaseUrl = 'https://ela-updates.pedroluisnfc.workers.dev',
     [string]$MinSupported = '1.0.0'
 )
 
@@ -82,14 +81,24 @@ if (-not $SkipBuild) {
 
 $setupPath = $null
 if (-not $SkipWindows) {
-    $iscc = @(
+    # Inno Setup 7 primero, luego 6; si cambia el nombre de la carpeta en una
+    # versión futura, se busca cualquier "Inno Setup *".
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
         (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')
-    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    )
+    $candidates += @(
+        Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)} -Filter 'Inno Setup *' -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName 'ISCC.exe' }
+    )
+    $iscc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
     if (-not $iscc) {
-        throw 'Inno Setup 6 no está instalado (ISCC.exe). Instálalo desde jrsoftware.org/isdl.php'
+        throw 'Inno Setup no está instalado (ISCC.exe). Instálalo desde jrsoftware.org/isdl.php'
     }
+    Write-Host "Inno Setup: $iscc" -ForegroundColor DarkGray
 
     Write-Host 'Generando instalador...' -ForegroundColor Cyan
     & $iscc "/DAppVersion=$version" (Join-Path $root 'installer\ela_academy.iss')
@@ -142,17 +151,21 @@ $manifest | ConvertTo-Json -Depth 6 | Set-Content -Path $manifestPath -Encoding 
 Write-Host "Manifiesto: $manifestPath" -ForegroundColor Green
 Get-Content $manifestPath
 
-# ── 5. Publicación en R2 ──────────────────────────────────────────────────────
+# ── 5. Publicación en Cloudflare ──────────────────────────────────────────────
 
 if ($Upload) {
-    Write-Host "Subiendo a R2 (bucket $Bucket)..." -ForegroundColor Cyan
-    foreach ($file in @($setupPath, $apkPath, $manifestPath)) {
-        if (-not $file) { continue }
-        $key = "$Bucket/$(Split-Path $file -Leaf)"
-        & npx wrangler r2 object put $key --file $file --remote
-        if ($LASTEXITCODE -ne 0) { throw "wrangler falló al subir $file" }
+    # El Worker `ela-updates` (tool/updates/wrangler.jsonc) sirve todo
+    # `build/release` como estáticos. Un solo `deploy` publica manifiesto,
+    # instalador y APK juntos.
+    Write-Host 'Publicando en Cloudflare...' -ForegroundColor Cyan
+    Push-Location (Join-Path $root 'tool\updates')
+    try {
+        & npx --yes wrangler deploy
+        if ($LASTEXITCODE -ne 0) { throw 'wrangler deploy falló' }
+    } finally {
+        Pop-Location
     }
-    Write-Host 'Publicado.' -ForegroundColor Green
+    Write-Host "Publicado en $BaseUrl/latest.json" -ForegroundColor Green
 } else {
     Write-Host 'Sin -Upload: los archivos quedaron en build\release para subirlos a mano.' -ForegroundColor Yellow
 }

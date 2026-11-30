@@ -16,7 +16,7 @@ import 'backup_service.dart';
 /// `--dart-define=UPDATE_MANIFEST_URL=https://.../latest.json`.
 const String kUpdateManifestUrl = String.fromEnvironment(
   'UPDATE_MANIFEST_URL',
-  defaultValue: 'https://ela-academy-flutter.pedroluisnfc.workers.dev/updates/latest.json',
+  defaultValue: 'https://ela-updates.pedroluisnfc.workers.dev/latest.json',
 );
 
 /// Cada cuánto se comprueba sola la existencia de una versión nueva.
