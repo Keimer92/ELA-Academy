@@ -330,6 +330,10 @@ copy /y node.exe "<ruta del proyecto>\whatsapp_engine\node.exe"
 > carpeta es de Compass y se sobrescribe en cada build.
 
 ## Build
+> **REGLA: no compilar.** El agente nunca ejecuta `flutter build` (ni `--debug` ni
+> `--release`) ni `flutter run`. La compilación la hace el usuario. La única
+> verificación permitida es `flutter analyze` (debe quedar en 0 issues).
+
 - Windows (dev): `flutter run -d windows`
 - Android (dev): `flutter run`
 - Windows (release): `flutter build windows --release`
