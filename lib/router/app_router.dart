@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +12,9 @@ import '../services/sync_provider.dart';
 import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
+import '../ui/design/app_dialog.dart';
+import '../ui/design/app_snack.dart';
+import '../ui/design/app_tokens.dart';
 import '../ui/themes/app_theme.dart';
 import '../ui/themes/theme_provider.dart';
 import '../ui/pages/attendance_page.dart';
@@ -169,43 +171,78 @@ class _AppShellState extends ConsumerState<AppShell> {
     List<_NavDest> navDests,
     double maxHeight,
   ) {
+    final cs = theme.colorScheme;
     final navSel = navDests.indexWhere((d) => d.branchIndex == widget.navigationShell.currentIndex);
-    final showLabels = maxHeight >= 760;
-    final itemExtent = showLabels ? 72.0 : 56.0;
-    final railHeight = math.max(navDests.length * itemExtent + 72, maxHeight);
+    final showLabels = maxHeight >= 700;
+
     return Scaffold(
       body: Row(
         children: [
-          SizedBox(
-            width: showLabels ? 96 : 72,
-            child: SingleChildScrollView(
-              child: SizedBox(
-                height: railHeight,
-                child: NavigationRail(
-                  selectedIndex: navSel >= 0 ? navSel : 0,
-                  onDestinationSelected: (i) => widget.navigationShell.goBranch(navDests[i].branchIndex),
-                  labelType: showLabels ? NavigationRailLabelType.all : NavigationRailLabelType.none,
-                  backgroundColor: theme.colorScheme.surface,
-                  minWidth: 56,
-                  destinations: navDests.map((d) => NavigationRailDestination(
-                    icon: Tooltip(message: d.label, child: Icon(d.icon)),
-                    selectedIcon: Tooltip(message: d.label, child: Icon(d.selectedIcon)),
-                    label: Text(d.label,
-                        style: const TextStyle(fontSize: 11),
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis),
-                  )).toList(),
-                ),
+          Container(
+            width: 92,
+            decoration: BoxDecoration(
+              color: cs.surface,
+              border: Border(right: BorderSide(color: theme.dividerColor)),
+            ),
+            child: SafeArea(
+              right: false,
+              child: Column(
+                children: [
+                  const SizedBox(height: AppSpace.sm),
+                  Tooltip(
+                    message: 'ELA Academy',
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [cs.primary, cs.primary.withValues(alpha: 0.72)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadius.input),
+                        boxShadow: [
+                          BoxShadow(
+                            color: cs.primary.withValues(alpha: 0.30),
+                            blurRadius: 14,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 22),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Divider(
+                    height: AppSpace.lg,
+                    indent: AppSpace.lg,
+                    endIndent: AppSpace.lg,
+                    color: theme.dividerColor,
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(bottom: AppSpace.md),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < navDests.length; i++)
+                            _RailItem(
+                              dest: navDests[i],
+                              selected: i == navSel,
+                              showLabel: showLabels,
+                              onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const VerticalDivider(width: 1),
           Expanded(
             child: Column(
               children: [
                 _buildTopbar(theme, currentUser),
-                const Divider(height: 1),
                 Expanded(child: widget.navigationShell),
               ],
             ),
@@ -216,9 +253,17 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _buildMobileLayout(ThemeData theme, AuthUser? currentUser, AppTheme activeTheme, List<_NavDest> navDests) {
+    final cs = theme.colorScheme;
+    final current = _allDests
+        .where((d) => d.branchIndex == widget.navigationShell.currentIndex)
+        .firstOrNull;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ELA Academy'),
+        title: Text(
+          current?.label ?? 'Inicio',
+          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
         actions: [
           _buildThemeButton(theme),
           const SizedBox(width: 4),
@@ -228,31 +273,75 @@ class _AppShellState extends ConsumerState<AppShell> {
               key: _userBtnKey,
               onTap: () => _openUserMenu(context, currentUser),
               child: Padding(
-                padding: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.only(right: 8),
                 child: _buildAvatar(
                   username: currentUser.username,
-                  size: 38,
+                  size: 34,
                 ),
               ),
             ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            height: 1,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  cs.primary.withValues(alpha: 0.5),
+                  cs.primary.withValues(alpha: 0.05),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
       drawer: Drawer(
-        width: 220,
+        width: 248,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(AppRadius.dialog)),
+        ),
         child: SafeArea(
           child: Column(
             children: [
-              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [cs.primary, cs.primary.withValues(alpha: 0.72)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 18),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Text(
+                      'ELA Academy',
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: theme.dividerColor),
               Expanded(
                 child: ListView(
-                  padding: EdgeInsets.zero,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm,
+                    vertical: AppSpace.sm,
+                  ),
                   children: navDests.map((d) {
                     final selected = widget.navigationShell.currentIndex == d.branchIndex;
-                    return ListTile(
-                      leading: Icon(selected ? d.selectedIcon : d.icon),
-                      title: Text(d.label),
+                    return _DrawerItem(
+                      dest: d,
                       selected: selected,
-                      selectedTileColor: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
                       onTap: () {
                         Navigator.pop(context);
                         widget.navigationShell.goBranch(d.branchIndex);
@@ -261,13 +350,19 @@ class _AppShellState extends ConsumerState<AppShell> {
                   }).toList(),
                 ),
               ),
-              const Divider(height: 1),
-              ListTile(
-                leading: Icon(Icons.palette_outlined, color: activeTheme.light),
-                title: const Text('Apariencia', style: TextStyle(fontSize: 13)),
-                onTap: _showThemePicker,
+              Divider(height: 1, color: theme.dividerColor),
+              Padding(
+                padding: const EdgeInsets.all(AppSpace.sm),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: AppRadius.inputBorder),
+                  leading: Icon(Icons.palette_outlined, color: activeTheme.light, size: 20),
+                  title: Text(
+                    'Apariencia',
+                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                  ),
+                  onTap: _showThemePicker,
+                ),
               ),
-
             ],
           ),
         ),
@@ -282,12 +377,12 @@ class _AppShellState extends ConsumerState<AppShell> {
       message: 'Apariencia',
       child: InkWell(
         onTap: _showThemePicker,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            color: theme.colorScheme.surfaceContainerHighest.withAlpha(60),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
           ),
           child: Icon(Icons.palette_outlined, size: 18, color: accent.light),
         ),
@@ -319,7 +414,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withAlpha(8),
+                color: Colors.black.withValues(alpha: 0.03),
                 blurRadius: size * 0.15,
                 offset: Offset(0, size * 0.06),
               ),
@@ -357,6 +452,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         final hide = ref.watch(hideSyncIconProvider);
         if (hide) return const SizedBox.shrink();
         final theme = Theme.of(context);
+        final colors = AppColors.of(context);
 
         final Color color;
         final String label;
@@ -364,16 +460,16 @@ class _AppShellState extends ConsumerState<AppShell> {
           color = theme.colorScheme.primary;
           label = 'Sincronizando';
         } else if (s.lastError != null) {
-          color = const Color(0xFFEF4444);
+          color = colors.danger;
           label = 'Error de sync';
         } else if (!s.realtime) {
-          color = const Color(0xFF94A3B8);
+          color = colors.neutral;
           label = 'Sin conexión';
         } else if (s.pending) {
-          color = const Color(0xFFF59E0B);
+          color = colors.warning;
           label = 'Cambios pendientes';
         } else {
-          color = const Color(0xFF22C55E);
+          color = colors.success;
           label = 'Al día';
         }
 
@@ -382,7 +478,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
               onTap: () => showSyncHistoryDialog(context),
               onLongPress: s.syncing
                   ? null
@@ -393,7 +489,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 9),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                   border: Border.all(color: color.withValues(alpha: 0.30)),
                 ),
                 child: Row(
@@ -452,61 +548,112 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _buildTopbar(ThemeData theme, AuthUser? currentUser) {
+    final cs = theme.colorScheme;
+    final current = _allDests
+        .where((d) => d.branchIndex == widget.navigationShell.currentIndex)
+        .firstOrNull;
+
     return Container(
-      height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(bottom: BorderSide(color: theme.dividerColor)),
-      ),
-      child: Row(
+      color: cs.surface,
+      child: Column(
         children: [
-          Text('ELA Academy',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-                color: theme.colorScheme.primary,
-              )),
-          const Spacer(),
-          _buildThemeButton(theme),
-          const SizedBox(width: 8),
-          _buildSyncIndicator(),
-          const SizedBox(width: 8),
-          if (Platform.isWindows) _buildWhatsappButton(),
-          if (Platform.isWindows) const SizedBox(width: 8),
-          const SizedBox(width: 4),
-          if (currentUser != null)
-            GestureDetector(
-              key: _userBtnKey,
-              onTap: () => _openUserMenu(context, currentUser),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    color: theme.colorScheme.surfaceContainerHighest.withAlpha(60),
-                  ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildAvatar(
-                      username: currentUser.username,
-                      size: 36,
-                    ),
-                    const SizedBox(width: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 140),
-                      child: Text(currentUser.username,
+          SizedBox(
+            height: 64,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'ELA ACADEMY',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            letterSpacing: 1.6,
+                            fontWeight: FontWeight.w700,
+                            color: cs.primary.withValues(alpha: 0.85),
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          current?.label ?? 'Inicio',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Icon(Icons.arrow_drop_down, size: 18, color: theme.colorScheme.onSurfaceVariant),
-                  ],
-                ),
+                  ),
+                  _buildThemeButton(theme),
+                  const SizedBox(width: AppSpace.sm),
+                  _buildSyncIndicator(),
+                  const SizedBox(width: AppSpace.sm),
+                  if (Platform.isWindows) _buildWhatsappButton(),
+                  if (Platform.isWindows) const SizedBox(width: AppSpace.sm),
+                  const SizedBox(width: AppSpace.xs),
+                  if (currentUser != null)
+                    _buildUserChip(theme, currentUser),
+                ],
               ),
             ),
+          ),
+          Container(
+            height: 1,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  cs.primary.withValues(alpha: 0.5),
+                  cs.primary.withValues(alpha: 0.05),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildUserChip(ThemeData theme, AuthUser currentUser) {
+    final cs = theme.colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: _userBtnKey,
+        onTap: () => _openUserMenu(context, currentUser),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 3, 10, 3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildAvatar(username: currentUser.username, size: 30),
+              const SizedBox(width: AppSpace.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(
+                  currentUser.username,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: cs.onSurfaceVariant),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -535,7 +682,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         offset.dx + size.width,
         offset.dy + size.height,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.inputBorder),
       items: [
         PopupMenuItem(
           enabled: false,
@@ -620,46 +767,34 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Future<void> _switchToUser(Map<String, dynamic> target) async {
     final pwCtrl = TextEditingController();
-    final obscured = ValueNotifier(true);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text('Cambiar a ${target['name']}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Ingresa la contraseña de ${target['name']}',
-                  style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pwCtrl,
-                obscureText: obscured.value,
-                decoration: InputDecoration(
-                  labelText: 'Contraseña',
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                  suffixIcon: IconButton(
-                    icon: Icon(obscured.value ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                    onPressed: () {
-                      obscured.value = !obscured.value;
-                      setDialogState(() {});
-                    },
-                  ),
-                ),
-                autofocus: true,
-                onSubmitted: (_) => Navigator.of(ctx).pop(true),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Cambiar')),
-          ],
+    final formKey = GlobalKey<FormState>();
+    final name = target['name'] as String;
+
+    final ok = await showAppFormDialog(
+      context,
+      title: 'Cambiar a $name',
+      subtitle: 'Ingresa la contraseña de $name',
+      icon: Icons.switch_account_outlined,
+      formKey: formKey,
+      saveLabel: 'Cambiar',
+      contentBuilder: (_) => TextFormField(
+        controller: pwCtrl,
+        obscureText: true,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Contraseña',
+          prefixIcon: Icon(Icons.lock_outline_rounded, size: 19),
         ),
+        validator: (v) =>
+            (v == null || v.isEmpty) ? 'Escribe la contraseña' : null,
+        onFieldSubmitted: (_) => formKey.currentState?.validate(),
       ),
+      onSave: () async => true,
     );
-    if (ok != true || pwCtrl.text.isEmpty) return;
+    if (ok != true) {
+      pwCtrl.dispose();
+      return;
+    }
 
     try {
       // `login()` busca por `users.username`, no por el nombre visible: el
@@ -675,13 +810,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     } catch (e) {
       if (mounted) {
         final msg = e.toString().replaceFirst('Exception: ', '');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('No se pudo cambiar de usuario: $msg'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        AppSnack.error(context, 'No se pudo cambiar de usuario: $msg');
       }
+    } finally {
+      pwCtrl.dispose();
     }
   }
 
@@ -695,106 +827,280 @@ class _AppShellState extends ConsumerState<AppShell> {
     ThemeMode currentMode = ref.read(themeModeProvider);
     AppTheme currentTheme = ref.read(activeThemeProvider);
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDState) => AlertDialog(
-          titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          title: const Text('Apariencia', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-          content: SizedBox(
-            width: 380,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('MODO', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant, letterSpacing: 0.8)),
-                const SizedBox(height: 8),
-                SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(value: ThemeMode.system, label: Text('Sistema'), icon: Icon(Icons.brightness_auto, size: 16)),
-                    ButtonSegment(value: ThemeMode.light, label: Text('Claro'), icon: Icon(Icons.light_mode_outlined, size: 16)),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Oscuro'), icon: Icon(Icons.dark_mode_outlined, size: 16)),
-                  ],
-                  selected: {currentMode},
-                  onSelectionChanged: (sel) async {
-                    final mode = sel.first;
-                    setDState(() => currentMode = mode);
-                    ref.read(themeModeProvider.notifier).state = mode;
-                    final value = mode == ThemeMode.system ? 'system' : mode == ThemeMode.dark ? 'dark' : 'light';
-                    await setSetting('theme_mode', value);
-                  },
-                ),
-                const SizedBox(height: 20),
-                Text('COLOR DE ACENTO', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant, letterSpacing: 0.8)),
-                const SizedBox(height: 8),
-                GridView.count(
-                  crossAxisCount: 3,
-                  shrinkWrap: true,
-                  mainAxisSpacing: 6,
-                  crossAxisSpacing: 6,
-                  childAspectRatio: 2.1,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: AppTheme.allThemes.map((t) {
-                    final isActive = t.id == currentTheme.id;
-                    return InkWell(
-                      onTap: () async {
-                        setDState(() => currentTheme = t);
-                        ref.read(activeThemeProvider.notifier).state = t;
-                        await setSetting('theme', t.id);
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: isActive ? cs.primary : cs.outline,
-                            width: isActive ? 2 : 1,
-                          ),
-                          color: isActive ? cs.primaryContainer.withValues(alpha: 0.35) : null,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: t.light,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: cs.outline),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                t.label,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                                  color: isActive ? cs.primary : cs.onSurface,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
+    showAppDialog<void>(
+      context,
+      title: 'Apariencia',
+      subtitle: 'Modo de color y acento de la aplicación',
+      icon: Icons.palette_outlined,
+      content: StatefulBuilder(
+        builder: (ctx, setDState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'MODO',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+                color: cs.onSurfaceVariant,
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cerrar'),
+            const SizedBox(height: AppSpace.sm),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('Sistema'),
+                    icon: Icon(Icons.brightness_auto_outlined, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Claro'),
+                    icon: Icon(Icons.light_mode_outlined, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Oscuro'),
+                    icon: Icon(Icons.dark_mode_outlined, size: 16),
+                  ),
+                ],
+                selected: {currentMode},
+                onSelectionChanged: (sel) async {
+                  final mode = sel.first;
+                  setDState(() => currentMode = mode);
+                  ref.read(themeModeProvider.notifier).state = mode;
+                  final value = mode == ThemeMode.system
+                      ? 'system'
+                      : mode == ThemeMode.dark
+                          ? 'dark'
+                          : 'light';
+                  await setSetting('theme_mode', value);
+                },
+              ),
+            ),
+            const SizedBox(height: AppSpace.xl),
+            Text(
+              'COLOR DE ACENTO',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              mainAxisSpacing: AppSpace.sm,
+              crossAxisSpacing: AppSpace.sm,
+              childAspectRatio: 2.2,
+              physics: const NeverScrollableScrollPhysics(),
+              children: AppTheme.allThemes.map((t) {
+                final isActive = t.id == currentTheme.id;
+                return InkWell(
+                  onTap: () async {
+                    setDState(() => currentTheme = t);
+                    ref.read(activeThemeProvider.notifier).state = t;
+                    await setSetting('theme', t.id);
+                  },
+                  borderRadius: AppRadius.inputBorder,
+                  child: AnimatedContainer(
+                    duration: AppDurations.fast,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.inputBorder,
+                      border: Border.all(
+                        color: isActive ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
+                        width: isActive ? 1.6 : 1,
+                      ),
+                      color: isActive ? cs.primary.withValues(alpha: 0.10) : null,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 15,
+                          height: 15,
+                          decoration: BoxDecoration(
+                            color: t.light,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: cs.outlineVariant),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Text(
+                            t.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                              color: isActive ? cs.primary : cs.onSurface,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (isActive)
+                          Icon(Icons.check_rounded, size: 15, color: cs.primary),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cerrar'),
+        ),
+      ],
     );
   }
+}
 
+/// Elemento de la barra lateral de escritorio: píldora con degradado tenue
+/// cuando está activo.
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.dest,
+    required this.selected,
+    required this.showLabel,
+    required this.onTap,
+  });
+
+  final _NavDest dest;
+  final bool selected;
+  final bool showLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final fg = selected ? cs.primary : cs.onSurfaceVariant;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 2),
+      child: Tooltip(
+        message: showLabel ? '' : dest.label,
+        waitDuration: const Duration(milliseconds: 500),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: AppRadius.inputBorder,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: AppRadius.inputBorder,
+            child: AnimatedContainer(
+              duration: AppDurations.fast,
+              curve: Curves.easeOut,
+              height: showLabel ? 60 : 46,
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.inputBorder,
+                gradient: selected
+                    ? LinearGradient(
+                        colors: [
+                          cs.primary.withValues(alpha: 0.16),
+                          cs.primary.withValues(alpha: 0.06),
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      )
+                    : null,
+                border: Border.all(
+                  color: selected ? cs.primary.withValues(alpha: 0.22) : Colors.transparent,
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(selected ? dest.selectedIcon : dest.icon, size: 21, color: fg),
+                  if (showLabel) ...[
+                    const SizedBox(height: 3),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Text(
+                        dest.label,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          height: 1.15,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Elemento del menú lateral móvil.
+class _DrawerItem extends StatelessWidget {
+  const _DrawerItem({
+    required this.dest,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _NavDest dest;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final fg = selected ? cs.primary : cs.onSurface;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: selected ? cs.primary.withValues(alpha: 0.10) : Colors.transparent,
+        borderRadius: AppRadius.inputBorder,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.inputBorder,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.md,
+            ),
+            child: Row(
+              children: [
+                Icon(selected ? dest.selectedIcon : dest.icon, size: 20, color: fg),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Text(
+                    dest.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                if (selected)
+                  Icon(Icons.chevron_right_rounded, size: 18, color: cs.primary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
