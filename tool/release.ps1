@@ -9,6 +9,9 @@
 #   pwsh -File tool/release.ps1 -Upload               # además publica en Cloudflare
 #   pwsh -File tool/release.ps1 -MinSupported 1.0.0   # fuerza actualización por debajo
 #
+# Si compilas desde Compass Go, usa -SkipBuild (y -SkipAndroid si solo hiciste
+# Windows): el script empaqueta lo que Compass Go dejó en build\ y lo publica.
+#
 # Requisitos para -Upload: `npx wrangler` autenticado (wrangler login).
 
 [CmdletBinding()]
@@ -99,6 +102,13 @@ if (-not $SkipWindows) {
         throw 'Inno Setup no está instalado (ISCC.exe). Instálalo desde jrsoftware.org/isdl.php'
     }
     Write-Host "Inno Setup: $iscc" -ForegroundColor DarkGray
+
+    # Con -SkipBuild se empaqueta lo que haya en Release. Si falta el bundle
+    # (data\flutter_assets) el instalador saldría roto, así que se corta aquí.
+    $releaseDir = Join-Path $root 'build\windows\x64\runner\Release'
+    if (-not (Test-Path (Join-Path $releaseDir 'data\flutter_assets'))) {
+        throw "No hay build de Windows en $releaseDir. Compila primero (Compass Go o 'flutter build windows --release')."
+    }
 
     Write-Host 'Generando instalador...' -ForegroundColor Cyan
     & $iscc "/DAppVersion=$version" (Join-Path $root 'installer\ela_academy.iss')
