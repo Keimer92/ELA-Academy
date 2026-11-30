@@ -2236,7 +2236,7 @@ String normalizeSecurityAnswer(String raw) {
   var s = raw.trim().toLowerCase();
   const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
   accents.forEach((k, v) => s = s.replaceAll(k, v));
-  s = s.replaceAll(RegExp(r'[.,;:!?¡¿"\'()\[\]/\\_\-]'), ' ');
+  s = s.replaceAll(RegExp(r'''[.,;:!?¡¿"'()\[\]/\\_\-]'''), ' ');
   return s.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
@@ -2282,12 +2282,6 @@ Future<bool> verifySecurityAnswer(int userId, String answer) async {
   final stored = entry['h'] as String?;
   if (stored == null || stored.isEmpty) return false;
   return stored == sha256Hex(normalizeSecurityAnswer(answer));
-}
-
-/// ¿Algún usuario tiene pregunta de seguridad? Sirve para avisar en Configuración.
-Future<bool> hasAnySecurityAnswer() async {
-  final all = await _securityAnswersRaw();
-  return all.values.any((e) => e is Map && (e['h'] as String?)?.isNotEmpty == true);
 }
 
 Future<void> updateAppUserRole(int id, String role) async {

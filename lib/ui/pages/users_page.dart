@@ -215,6 +215,12 @@ class _UsersPageState extends ConsumerState<UsersPage> {
           oldKey.toLowerCase() != newKey.toLowerCase()) {
         await AvatarStore.set(oldKey, null);
       }
+      if (result['secClear'] == '1') {
+        await clearSecurityAnswer(u.id);
+      } else if ((result['secQuestion'] ?? '').isNotEmpty &&
+          (result['secAnswer'] ?? '').isNotEmpty) {
+        await setSecurityAnswer(u.id, result['secQuestion']!, result['secAnswer']!);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Usuario "$updatedName" actualizado'), behavior: SnackBarBehavior.floating),
@@ -444,9 +450,10 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     var passwordCtrl = TextEditingController();
     var answerCtrl = TextEditingController();
     String? passwordError;
+    String? answerError;
     final currentQuestion = await getSecurityQuestion(user.id);
+    if (!mounted) return null;
     String? selectedQuestion = currentQuestion;
-    var changingQuestion = false;
 
     final parsedPerms = user.permissions != null
         ? List<String>.from(jsonDecode(user.permissions!) as List)
@@ -625,7 +632,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                     ],
                     onChanged: (v) => setDialogState(() {
                       selectedQuestion = (v == null || v.isEmpty) ? null : v;
-                      changingQuestion = true;
+                      answerError = null;
                       if (selectedQuestion == null) answerCtrl.clear();
                     }),
                   ),
@@ -633,11 +640,18 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: answerCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Respuesta',
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: currentQuestion == selectedQuestion
+                            ? 'Nueva respuesta (dejar vacío para conservarla)'
+                            : 'Respuesta',
                         isDense: true,
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
+                        errorText: answerError,
                       ),
+                      onChanged: (_) {
+                        if (answerError != null) setDialogState(() => answerError = null);
+                      },
                     ),
                   ],
                 ],
@@ -659,6 +673,12 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   setDialogState(() => passwordError = 'Debes establecer una contraseña para el nuevo Administrador');
                   return;
                 }
+                final answer = answerCtrl.text.trim();
+                final needsAnswer = selectedQuestion != null && currentQuestion != selectedQuestion;
+                if (needsAnswer && answer.isEmpty) {
+                  setDialogState(() => answerError = 'Escribe la respuesta');
+                  return;
+                }
                 final finalPerms = selectedRole == 'Administrador'
                     ? null
                     : jsonEncode(parsedPerms.contains('students')
@@ -671,6 +691,9 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   'permissions': finalPerms,
                   'password': passwordCtrl.text.trim().isNotEmpty ? passwordCtrl.text.trim() : null,
                   'avatar': selectedAvatar ?? '',
+                  'secQuestion': selectedQuestion,
+                  'secAnswer': answer,
+                  'secClear': (selectedQuestion == null && currentQuestion != null) ? '1' : null,
                 });
               },
               child: const Text('Guardar'),

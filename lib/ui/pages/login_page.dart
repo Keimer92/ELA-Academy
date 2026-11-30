@@ -239,7 +239,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  String _extractError(Object e) {    final msg = e.toString();
+  String _extractError(Object e) {
+    final msg = e.toString();
     if (msg.contains('no encontrado')) return 'Usuario no encontrado';
     if (msg.contains('incorrecta')) return 'Contraseña incorrecta';
     return 'Error al iniciar sesión';
