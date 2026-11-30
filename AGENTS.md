@@ -357,9 +357,43 @@ class XxxPage extends ConsumerStatefulWidget {
 class _XxxPageState extends ConsumerState<XxxPage> {
   @override void initState() { super.initState(); _load(); }
   Future<void> _load() async { /* setState */ }
-  @override Widget build(BuildContext context) { /* Scaffold → Column → Card → DataTable */ }
+  @override Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(children: [
+        AppPageHeader(title: 'Página', subtitle: '...', icon: Icons.x, actions: [...]),
+        Expanded(child: AppCard(padding: EdgeInsets.zero, child: /* tabla o lista */)),
+      ]),
+    );
+  }
 }
 ```
+
+## Sistema de diseño (UI)
+Todo lo visual sale de `lib/ui/design/` y del tema global; no inventar colores,
+radios ni paddings sueltos en las páginas.
+
+- `app_tokens.dart`: `AppRadius` (input/button 12, card 16, dialog 20, pill 999),
+  `AppSpace` (4/8/12/16/24/32), `AppDurations` (160/240/400 ms),
+  `AppShadows.card/dialog` y `AppColors` (ThemeExtension con success/warning/
+  info/danger/neutral + superficies). Leer con `AppColors.of(context)`.
+- `app_card.dart`: `AppCard` (superficie + borde + radio 16 + sombra) y
+  `SectionCard` (cabecera con icono/título/subtítulo/acciones + cuerpo).
+- `app_dialog.dart`: `showAppDialog` / `showAppFormDialog` / `AppDialogFrame`.
+  Responsive: < 600 px se abre a pantalla completa con `AppBar`; ≥ 600 px es
+  `AlertDialog` radio 20. `AppDialogFrame` es el reemplazo directo de
+  `AlertDialog` (título String, icono, subtítulo, acciones).
+- `app_badge.dart`: `AppBadge.success/warning/info/danger/neutral`,
+  `AppInfoChip` y `AppPill` (filtros seleccionables).
+- `app_page_header.dart`, `app_empty_state.dart`, `app_loader.dart`
+  (`AppLoader`, `AppButtonLoader`), `app_row_actions.dart` (`AppRowAction` /
+  `AppRowActions` con overflow automático) y `app_snack.dart`
+  (`AppSnack.success/error/info/warning`).
+- `confirm_dialog.dart` usa `AppDialogFrame`; `onConfirm` es `Future<bool>
+  Function()?` y admite `content`, `isDestructive` y textos personalizados.
+- Reglas: `withAlpha` → `withValues(alpha:)`; radios con `AppRadius.*`;
+  colores semánticos con `AppColors`; botones primarios `FilledButton`,
+  secundarios `OutlinedButton`. No tocar `receipt_template.dart` (colores de
+  marca del recibo) ni los colores de los temas en `app_theme.dart`.
 
 ## Status
 - All 11 core pages implemented
