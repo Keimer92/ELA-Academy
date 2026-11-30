@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../database/database.dart';
+
 class WhatsappStatus {
   final String status; // disconnected, connecting, qr, connected, error
   final String? qr;
@@ -63,6 +65,7 @@ class WhatsappService {
 
   Future<void> init() async {
     if (_enginePath != null || _hostPath != null) return;
+    await _migrateLegacyAuthDir();
     // Search order: 0) sidecar whatsapp-host.exe (mismo supervisor que los
     // proyectos Go), 1) kit canónico de Compass (COMPASS_WHATSAPP_ENGINE),
     // 2) cwd/whatsapp_engine (dev), 3) executable dir, 4) app docs.
@@ -77,6 +80,7 @@ class WhatsappService {
     final candidates = [
       '${Directory.current.path}/whatsapp_engine',
       '$exeDir/whatsapp_engine',
+      '${(await appDataDirectory()).path}/whatsapp_engine',
       '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine',
     ];
     // Misma convención que los proyectos Go: en desarrollo se usa el kit
@@ -98,10 +102,23 @@ class WhatsappService {
         return;
       }
     }
-    // Create fallback dir in app documents
-    final dir = await getApplicationDocumentsDirectory();
+    // Create fallback dir in the app data folder (no en Documentos).
+    final dir = await appDataDirectory();
     _enginePath = '${dir.path}/whatsapp_engine'.replaceAll('\\', '/');
     await Directory('$_enginePath').create(recursive: true);
+  }
+
+  /// Mueve la sesión de WhatsApp (`whatsapp_auth`) desde Documentos a la
+  /// carpeta de datos de la app, para no perder el vínculo ya escaneado.
+  Future<void> _migrateLegacyAuthDir() async {
+    final target = Directory('${(await appDataDirectory()).path}/whatsapp_auth');
+    if (await target.exists()) return;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final legacy = Directory('${docs.path}/whatsapp_auth');
+      if (!await legacy.exists()) return;
+      await legacy.rename(target.path);
+    } catch (_) {}
   }
 
   /// Localiza `whatsapp-host.exe`. Primero el kit canónico (dev, sin copia en
@@ -111,6 +128,7 @@ class WhatsappService {
       if (canonical != null) '$canonical/host/whatsapp-host.exe',
       '${Directory.current.path}/whatsapp_engine/whatsapp-host.exe',
       '$exeDir/whatsapp_engine/whatsapp-host.exe',
+      '${(await appDataDirectory()).path}/whatsapp_engine/whatsapp-host.exe',
       '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine/whatsapp-host.exe',
     ];
     for (final p in candidates) {
@@ -134,7 +152,7 @@ class WhatsappService {
       defaultTargetPlatform != TargetPlatform.iOS;
 
   Future<bool> hasAuth() async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await appDataDirectory();
     final authDir = Directory('${dir.path}/whatsapp_auth');
     if (!await authDir.exists()) return false;
     try {
@@ -182,7 +200,7 @@ class WhatsappService {
       WhatsappStatus(status: 'connecting', message: 'Iniciando motor...'),
     );
 
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await appDataDirectory();
     final authDir = '${dir.path}/whatsapp_auth';
     await Directory(authDir).create(recursive: true);
 
@@ -470,7 +488,7 @@ class WhatsappService {
     _loggingOut = true;
     _process?.kill();
     _process = null;
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await appDataDirectory();
     final authDir = Directory('${dir.path}/whatsapp_auth');
     if (await authDir.exists()) {
       await authDir.delete(recursive: true);

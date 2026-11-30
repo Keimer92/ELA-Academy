@@ -62,7 +62,19 @@ final List<DataChangeCallback> dataChangeCallbacks = [];
 
 Database? _db;
 
-const String _dbFileName = 'school_tracker.db';
+/// Nombre visible de la app. Define la carpeta de datos.
+const String kAppName = 'ELA Academy';
+
+/// Slug técnico de la app. **El archivo de base de datos siempre se llama
+/// `<slug>.db`**: si algún día cambia el nombre de la app, cambia este valor y
+/// la base se migra sola (ver `_legacyDbFiles`).
+const String kAppSlug = 'ela_academy';
+
+const String _dbFileName = '$kAppSlug.db';
+
+/// Nombres de archivo usados antes de adoptar `<slug>.db`. Se prueban en orden
+/// cuando la base nueva todavía no existe.
+const List<String> _legacyDbFiles = ['school_tracker.db'];
 
 /// Carpeta de datos de la app. En Windows vive en `%LOCALAPPDATA%\ELA Academy`
 /// (no en Documentos: esa carpeta se sincroniza/respalda por el sistema y es
@@ -72,7 +84,7 @@ Future<Directory> appDataDirectory() async {
   if (Platform.isWindows) {
     final local = Platform.environment['LOCALAPPDATA'];
     if (local != null && local.trim().isNotEmpty) {
-      final dir = Directory(p.join(local, 'ELA Academy'));
+      final dir = Directory(p.join(local, kAppName));
       if (!await dir.exists()) await dir.create(recursive: true);
       return dir;
     }
@@ -82,25 +94,47 @@ Future<Directory> appDataDirectory() async {
   return support;
 }
 
-/// Mueve la base de datos (y su WAL/SHM) desde Documentos a la nueva carpeta.
-/// Solo actúa una vez: si ya existe la base nueva, no toca nada.
+/// Candidatos legacy, en orden de preferencia: carpeta de datos actual con el
+/// nombre viejo y, después, Documentos (ubicación original).
+Future<List<String>> _legacyDbPaths() async {
+  final paths = <String>[];
+  if (Platform.isWindows) {
+    final local = Platform.environment['LOCALAPPDATA'];
+    if (local != null && local.trim().isNotEmpty) {
+      for (final name in _legacyDbFiles) {
+        paths.add(p.join(local, kAppName, name));
+      }
+    }
+  }
+  try {
+    final docs = await getApplicationDocumentsDirectory();
+    for (final name in _legacyDbFiles) {
+      paths.add(p.join(docs.path, name));
+    }
+  } catch (_) {}
+  return paths;
+}
+
+/// Mueve la base de datos (y su WAL/SHM) al nombre nuevo. Solo actúa una vez:
+/// si ya existe la base nueva, no toca nada.
 Future<void> _migrateLegacyDb(String newPath) async {
   if (File(newPath).existsSync()) return;
-  final legacyDir = await getApplicationDocumentsDirectory();
-  final legacyPath = p.join(legacyDir.path, _dbFileName);
-  if (!File(legacyPath).existsSync()) return;
-  for (final suffix in ['', '-wal', '-shm']) {
-    final src = File('$legacyPath$suffix');
-    if (!src.existsSync()) continue;
-    try {
-      await src.rename('$newPath$suffix');
-    } catch (_) {
-      // Distinto volumen o archivo bloqueado: copiar y borrar.
+  for (final legacyPath in await _legacyDbPaths()) {
+    if (!File(legacyPath).existsSync()) continue;
+    for (final suffix in ['', '-wal', '-shm']) {
+      final src = File('$legacyPath$suffix');
+      if (!src.existsSync()) continue;
       try {
-        await src.copy('$newPath$suffix');
-        await src.delete();
-      } catch (_) {}
+        await src.rename('$newPath$suffix');
+      } catch (_) {
+        // Distinto volumen o archivo bloqueado: copiar y borrar.
+        try {
+          await src.copy('$newPath$suffix');
+          await src.delete();
+        } catch (_) {}
+      }
     }
+    if (File(newPath).existsSync()) return;
   }
 }
 

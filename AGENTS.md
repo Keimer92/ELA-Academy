@@ -41,8 +41,9 @@
 - Passwords: SHA-256 via `sha256Hex()` from database.dart
 - Look macOS centralizado en `app_theme.dart`: fondos neutros (el acento tiñe controles, no el background), tipografía del sistema (Segoe UI), todos los component themes definidos ahí — no estilos inline por página
 - Temas: modo `system|light|dark` (setting `theme_mode`, default `system`) + acento (setting `theme`, 9 ids sin sufijo). `AppTheme.fromId()` y `parseThemeMode()` normalizan valores legacy sin escribir en DB. Selector en `_showThemePicker()` de `app_router.dart`
-- Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: archivo DB `school_tracker.db`, los settings `d1_worker_url`/`d1_school_key`/`d1_device_id` (se migran tal cual a `d1_config`), las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
-- **Ubicación de la base de datos:** `appDataDirectory()` en `database.dart` → en Windows `%LOCALAPPDATA%\ELA Academy\school_tracker.db`; en el resto, `getApplicationSupportDirectory()`. **Ya no se usa Documentos** (carpeta expuesta a sincronización/backup del sistema). `getDb()` migra una sola vez el `school_tracker.db` legacy de Documentos junto con `-wal`/`-shm` (rename y, si falla, copia+borrado).
+- Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: los settings `d1_worker_url`/`d1_school_key`/`d1_device_id` (se migran tal cual a `d1_config`), las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
+- **El archivo de la base de datos sigue el nombre de la app: `<kAppSlug>.db`** (`kAppSlug = 'ela_academy'` → `ela_academy.db`, y la carpeta es `kAppName`). Regla: si se renombra la app, se cambian `kAppName`/`kAppSlug` en `database.dart` y la base se migra sola — nunca dejar un nombre histórico tipo `school_tracker.db` en el código. Los nombres viejos viven solo en `_legacyDbFiles` (hoy `['school_tracker.db']`) y `_migrateLegacyDb()` los mueve con su `-wal`/`-shm`.
+- **Ubicación de la base de datos:** `appDataDirectory()` en `database.dart` → en Windows `%LOCALAPPDATA%\ELA Academy\ela_academy.db`; en el resto, `getApplicationSupportDirectory()`. **Ya no se usa Documentos** (carpeta expuesta a sincronización/backup del sistema). Los **respaldos manuales sí siguen en `Documents/ELA Academy/Backups`** por decisión del usuario.
 
 ## Key Files
 | File | Purpose |
@@ -79,7 +80,7 @@
 - `whatsapp_service.dart` spawns `node whatsapp_engine/index.js` as a child process (Windows only; Android returns `supported=false`)
 - Engine reads JSON commands from stdin (`send`, `send_image`)
 - Engine writes status lines to stdout (`STATUS:`, `QR:`, `PAIR_CODE:`, `SENDING:`, etc.) — el QR se emite como `QR:<dataUrl>`, **no** `QR_DATA_URL:`
-- `_findEngine()` (`whatsapp_service.dart:63`) busca el motor en `cwd/whatsapp_engine` → `exeDir/whatsapp_engine` → app docs; `exeDir` se resuelve con `Platform.resolvedExecutable` (no con `Directory.current`)
+- `_findEngine()` (`whatsapp_service.dart:63`) busca el motor en `cwd/whatsapp_engine` → `exeDir/whatsapp_engine` → `appDataDirectory()/whatsapp_engine` (con Documentos solo como legacy de lectura); `exeDir` se resuelve con `Platform.resolvedExecutable` (no con `Directory.current`)
 
 - Dart parses stdout lines and emits state via Riverpod
 - Engine session auth is stored in `{app_data_dir}/whatsapp_auth/`
@@ -175,7 +176,7 @@ empaqueta en el release:
 |---|---|---|
 | Formato del bundle | `whatsapp-engine-bundle/` (assets, varios archivos) | `index.js` único (`--single`) |
 | Destino del staging | `bin/resources/` (salida de build, se borra al terminar) | `whatsapp_engine/` (raíz del proyecto; solo en release) |
-| Resolución runtime | Go: env `COMPASS_WHATSAPP_ENGINE` → `resources/` relativo a cwd/exe | Dart: `whatsapp-host.exe` (mismo supervisor Go); si falta, env `COMPASS_WHATSAPP_ENGINE/single` → cwd → exe → app docs |
+| Resolución runtime | Go: env `COMPASS_WHATSAPP_ENGINE` → `resources/` relativo a cwd/exe | Dart: `whatsapp-host.exe` (mismo supervisor Go); si falta, env `COMPASS_WHATSAPP_ENGINE/single` → cwd → exe → `appDataDirectory()` |
 | Empaquetado | NSIS de Wails embebe `node.exe` + bundle en `%LOCALAPPDATA%\Programs\GymPro\resources` | `windows/CMakeLists.txt` instala `whatsapp_engine/` junto al exe |
 | Portable de un solo exe | Stub Go que extrae el payload a `%LOCALAPPDATA%\<App>\<hash>` | Stub Go similar: extrae la carpeta Release completa (tar.gz) a `%LOCALAPPDATA%\<App>\<hash>` |
 | Instalador | NSIS de Wails | NSIS de carpeta (`File /r` de todo el Release) |
