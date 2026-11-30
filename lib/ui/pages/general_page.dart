@@ -33,8 +33,11 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   final _priceCtrl = TextEditingController();
   final _fineCtrl = TextEditingController();
   final _receivedCtrl = TextEditingController();
+  final _cycleCtrl = TextEditingController();
 
   bool _loading = true;
+  bool _cycleSaving = false;
+  bool _cycleSaved = false;
   bool _schoolSaving = false;
   bool _schoolSaved = false;
   bool _priceSaving = false;
@@ -86,6 +89,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     _priceCtrl.dispose();
     _fineCtrl.dispose();
     _receivedCtrl.dispose();
+    _cycleCtrl.dispose();
     _dailyLimitCtrl.dispose();
     _hourStartCtrl.dispose();
     _hourEndCtrl.dispose();
@@ -122,6 +126,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       final waHEnd = await getSetting('whatsapp_hour_end');
       final waImg = await getSetting('whatsapp_image_receipts');
       final hideSync = await getSetting('hide_sync_icon');
+      final cycle = await getSetting('level_cycle_months');
 
       if (mounted) {
         setState(() {
@@ -129,6 +134,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _priceCtrl.text = price;
           _fineCtrl.text = fine;
           _receivedCtrl.text = received;
+          _cycleCtrl.text = (cycle == null || cycle.isEmpty) ? '3' : cycle;
           _logoUrl = logo;
           _unlimitedPrepay = prepay == 'true';
           _dailyLimitCtrl.text = waLimit ?? '100';
@@ -198,6 +204,27 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       });
     } catch (e) { _showError(e); }
     if (mounted) setState(() => _receivedSaving = false);
+  }
+
+  Future<void> _saveCycle() async {
+    final val = int.tryParse(_cycleCtrl.text.trim());
+    if (val == null || val < 1 || val > 24) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('La cadencia debe estar entre 1 y 24 meses')),
+        );
+      }
+      return;
+    }
+    setState(() { _cycleSaving = true; _cycleSaved = false; });
+    try {
+      await setSetting('level_cycle_months', val.toString());
+      _cycleSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _cycleSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _cycleSaving = false);
   }
 
   Future<void> _handleLogoUpload() async {
@@ -520,6 +547,34 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     Text('PNG, JPG, WebP — Máximo 2 MB',
                         style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
                   ],
+                ),
+              ),
+              _buildRow(
+                icon: Icons.trending_up_outlined,
+                title: 'Cadencia de niveles',
+                desc: 'Meses que un grupo cursa un nivel antes de poder promover',
+                child: _fieldWithAction(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 110),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: TextField(
+                        controller: _cycleCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          suffixText: 'meses',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ),
+                  _SaveButton(
+                    saving: _cycleSaving,
+                    saved: _cycleSaved,
+                    onPressed: _saveCycle,
+                  ),
                 ),
               ),
             ],
