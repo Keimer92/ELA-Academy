@@ -442,7 +442,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     var nameCtrl = TextEditingController(text: user.name);
     var usernameCtrl = TextEditingController(text: user.username ?? '');
     var passwordCtrl = TextEditingController();
+    var answerCtrl = TextEditingController();
     String? passwordError;
+    final currentQuestion = await getSecurityQuestion(user.id);
+    String? selectedQuestion = currentQuestion;
+    var changingQuestion = false;
 
     final parsedPerms = user.permissions != null
         ? List<String>.from(jsonDecode(user.permissions!) as List)
@@ -453,7 +457,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     final result = await showDialog<Map<String, String?>>(
       context: context,
       builder: (ctx) => _ControllerDisposer(
-        controllers: [nameCtrl, usernameCtrl, passwordCtrl],
+        controllers: [nameCtrl, usernameCtrl, passwordCtrl, answerCtrl],
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
           title: Text('Permisos: ${user.name}'),
@@ -583,6 +587,58 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                               },
                       );
                     }),
+                  ],
+                  const SizedBox(height: 20),
+                  const Divider(height: 1),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(Icons.help_outline, size: 18,
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      const Text('Pregunta de seguridad',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    currentQuestion == null
+                        ? 'Sirve para que el usuario recupere su contraseña desde el login.'
+                        : 'Ya está configurada. Puedes cambiarla eligiendo otra pregunta.',
+                    style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedQuestion,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Pregunta',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('— Sin pregunta —')),
+                      ...kSecurityQuestions.map((q) => DropdownMenuItem(
+                            value: q,
+                            child: Text(q, overflow: TextOverflow.ellipsis),
+                          )),
+                    ],
+                    onChanged: (v) => setDialogState(() {
+                      selectedQuestion = (v == null || v.isEmpty) ? null : v;
+                      changingQuestion = true;
+                      if (selectedQuestion == null) answerCtrl.clear();
+                    }),
+                  ),
+                  if (selectedQuestion != null) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: answerCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Respuesta',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
                   ],
                 ],
               ),

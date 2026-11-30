@@ -2215,6 +2215,81 @@ Future<void> updateAppUserPassword(int id, String passwordHash) async {
   }
 }
 
+// ─────────────────────── PREGUNTAS DE SEGURIDAD ───────────────────────
+//
+// Se guardan en el setting `security_answers` como
+// {"<userId>": {"q": "<pregunta>", "h": "<sha256 de la respuesta>"}}.
+// La respuesta se normaliza antes de hashear para que "San José", "san jose"
+// y "SAN  JOSE" cuenten como la misma.
+
+const kSecurityQuestions = <String>[
+  '¿Cuál es el nombre de tu primera mascota?',
+  '¿En qué ciudad naciste?',
+  '¿Cuál es el nombre de tu madre?',
+  '¿Cómo se llamaba tu primera escuela?',
+  '¿Cuál es tu comida favorita?',
+  '¿Cuál es el nombre de tu mejor amigo de la infancia?',
+];
+
+/// Minúsculas, sin tildes, sin signos y con espacios colapsados.
+String normalizeSecurityAnswer(String raw) {
+  var s = raw.trim().toLowerCase();
+  const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
+  accents.forEach((k, v) => s = s.replaceAll(k, v));
+  s = s.replaceAll(RegExp(r'[.,;:!?¡¿"\'()\[\]/\\_\-]'), ' ');
+  return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+Future<Map<String, dynamic>> _securityAnswersRaw() async {
+  final raw = await getSetting('security_answers');
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Pregunta configurada para un usuario, o null si no tiene.
+Future<String?> getSecurityQuestion(int userId) async {
+  final all = await _securityAnswersRaw();
+  final entry = all['$userId'];
+  if (entry is Map && (entry['q'] as String?)?.isNotEmpty == true) {
+    return entry['q'] as String;
+  }
+  return null;
+}
+
+Future<void> setSecurityAnswer(int userId, String question, String answer) async {
+  final all = await _securityAnswersRaw();
+  all['$userId'] = {
+    'q': question.trim(),
+    'h': sha256Hex(normalizeSecurityAnswer(answer)),
+  };
+  await setSetting('security_answers', jsonEncode(all));
+}
+
+Future<void> clearSecurityAnswer(int userId) async {
+  final all = await _securityAnswersRaw();
+  all.remove('$userId');
+  await setSetting('security_answers', jsonEncode(all));
+}
+
+Future<bool> verifySecurityAnswer(int userId, String answer) async {
+  final all = await _securityAnswersRaw();
+  final entry = all['$userId'];
+  if (entry is! Map) return false;
+  final stored = entry['h'] as String?;
+  if (stored == null || stored.isEmpty) return false;
+  return stored == sha256Hex(normalizeSecurityAnswer(answer));
+}
+
+/// ¿Algún usuario tiene pregunta de seguridad? Sirve para avisar en Configuración.
+Future<bool> hasAnySecurityAnswer() async {
+  final all = await _securityAnswersRaw();
+  return all.values.any((e) => e is Map && (e['h'] as String?)?.isNotEmpty == true);
+}
+
 Future<void> updateAppUserRole(int id, String role) async {
   final d = await getDb();
   d.execute('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [
