@@ -875,6 +875,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   List<String> _importErrorMessages = [];
 
   Future<void> _triggerFileImport() async {
+    final go = await _showImportWarning();
+    if (go != true) return;
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -891,6 +893,104 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     } catch (e) {
       _showImportError('No se pudo leer el archivo.\n\n$e');
     }
+  }
+
+  /// Aviso que se muestra siempre antes de elegir el archivo: la importación
+  /// no crea profesores ni cursos, solo estudiantes.
+  Future<bool?> _showImportWarning() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.info_outline, size: 20, color: Colors.amber),
+              SizedBox(width: 8),
+              Text('Antes de importar'),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'La importación solo crea estudiantes. Revisa esto primero:',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  _warningItem(
+                    theme,
+                    Icons.person_outline,
+                    'Los profesores deben existir ya en el sistema',
+                    'El Excel no los crea. Créalos en Profesores antes de importar.',
+                  ),
+                  _warningItem(
+                    theme,
+                    Icons.spellcheck,
+                    'El nombre del profesor debe coincidir',
+                    'No importan mayúsculas, tildes, puntos ni el prefijo "Prof.", '
+                        'pero sí el resto del nombre y apellidos.',
+                  ),
+                  _warningItem(
+                    theme,
+                    Icons.help_outline,
+                    'Si un nombre no coincide, se te pedirá asignarlo',
+                    'Solo podrás elegir entre los profesores existentes. '
+                        'Si cancelas, no se importa ningún estudiante.',
+                  ),
+                  _warningItem(
+                    theme,
+                    Icons.class_outlined,
+                    'Sin curso activo el estudiante queda sin curso',
+                    'Si no hay un curso para su nivel y modalidad se crea igual, '
+                        'y lo puedes matricular después en Niveles y Cursos.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Elegir archivo'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _warningItem(ThemeData theme, IconData icon, String title, String detail) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: theme.colorScheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(detail,
+                    style: TextStyle(
+                        fontSize: 12, color: theme.colorScheme.onSurface.withAlpha(160))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showImportError(String message) {
@@ -918,6 +1018,21 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
     accents.forEach((k, v) => s = s.replaceAll(k, v));
     return s.replaceAll(RegExp(r'\s+'), '_');
+  }
+
+  /// Normaliza nombres de personas para compararlos: sin tildes, sin signos,
+  /// espacios colapsados y sin títulos ("Prof.", "Maestro", "Lic.").
+  String _normName(String raw) {
+    var s = raw.trim().toLowerCase();
+    const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
+    accents.forEach((k, v) => s = s.replaceAll(k, v));
+    s = s.replaceAll(RegExp(r'[.,;:()\[\]/\\_\-]'), ' ');
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    s = s.replaceAll(
+      RegExp(r'^(prof|profe|profesor|profesora|maestro|maestra|docente|teacher|lic|sr|sra|srta)\s+'),
+      '',
+    );
+    return s.trim();
   }
 
   /// Encabezados en español → columna canónica, para que un Excel propio entre
@@ -1123,8 +1238,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final resolved = <String, int>{};
     final unresolved = <String>[];
     for (final tName in uniqueTeachers) {
+      final target = _normName(tName);
       final match = _teachers.cast<TeacherWithCount?>().firstWhere(
-        (t) => t?.name.toLowerCase() == tName.toLowerCase(), orElse: () => null,
+        (t) => t != null && _normName(t.name) == target, orElse: () => null,
       );
       if (match != null) { resolved[tName] = match.id; }
       else { unresolved.add(tName); }
@@ -1583,7 +1699,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 Text('Columnas obligatorias:', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 8),
                 Text('  • name / nombre — Nombre completo del estudiante'),
-                Text('  • teacher / profesor — Nombre del profesor (debe coincidir exactamente)'),
+                Text('  • teacher / profesor — Nombre del profesor (debe existir en el sistema)'),
                 Text('  • gender / género — Masculino / Femenino / Otro (también M o F)'),
                 SizedBox(height: 12),
                 Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),

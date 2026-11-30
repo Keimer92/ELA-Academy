@@ -196,7 +196,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis),
                   )).toList(),
-                  trailing: _buildSidebarThemeButton(theme),
                 ),
               ),
             ),
@@ -221,6 +220,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       appBar: AppBar(
         title: const Text('ELA Academy'),
         actions: [
+          _buildThemeButton(theme),
+          const SizedBox(width: 4),
           _buildSyncIndicator(compact: true),
           if (currentUser != null)
             GestureDetector(
@@ -275,31 +276,20 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _buildSidebarThemeButton(ThemeData theme) {
+  Widget _buildThemeButton(ThemeData theme) {
     final accent = ref.read(activeThemeProvider);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Tooltip(
-        message: 'Apariencia',
-        child: InkWell(
-          onTap: _showThemePicker,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            width: 40,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              color: theme.colorScheme.surfaceContainerHighest.withAlpha(60),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.palette_outlined, size: 20, color: accent.light),
-                const SizedBox(height: 3),
-                Text('Tema', style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant)),
-              ],
-            ),
+    return Tooltip(
+      message: 'Apariencia',
+      child: InkWell(
+        onTap: _showThemePicker,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: theme.colorScheme.surfaceContainerHighest.withAlpha(60),
           ),
+          child: Icon(Icons.palette_outlined, size: 18, color: accent.light),
         ),
       ),
     );
@@ -478,6 +468,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                 color: theme.colorScheme.primary,
               )),
           const Spacer(),
+          _buildThemeButton(theme),
+          const SizedBox(width: 8),
           _buildSyncIndicator(),
           const SizedBox(width: 8),
           if (Platform.isWindows) _buildWhatsappButton(),

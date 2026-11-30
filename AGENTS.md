@@ -292,8 +292,9 @@ La tarjeta **Windows Build** ofrece tres subcards:
 ## Importación de estudiantes desde Excel
 
 - En `students_page.dart`: botón **Plantilla** descarga un `.xlsx` y **Importar** lee el archivo. Hoja preferida `Estudiantes`.
-- Columnas canónicas: `name`, `teacher`, `gender`, `year` (obligatorias); `level`, `modality`, `email`, `phone`, `birth_date`, `enrollment_date` (opcionales); `amount`, `month` (pago opcional por fila).
-- `_headerAliases` acepta encabezados en español (`nombre`, `profesor`, `nivel`, `modalidad`, `género`, `año`, `fecha de inscripción`, …) y los traduce a la columna canónica; `_normKey` quita acentos y espacios.
+- Columnas canónicas: `name`, `teacher`, `gender` (obligatorias); `level`, `modality`, `email`, `phone`, `birth_date`, `enrollment_date` (opcionales); `amount`, `month`, `year` (pago opcional por fila — `year` solo hace falta si hay pago).
+- `_headerAliases` acepta encabezados en español (`nombre`, `profesor`, `nivel`, `modalidad`, `género`, `año`, `fecha de inscripción`, …) y los traduce a la columna canónica; `_normKey` quita acentos y espacios. La fila de encabezados se detecta dinámicamente en las primeras 15 filas.
+- **La importación no crea profesores ni cursos.** Antes de abrir el selector de archivo se muestra siempre el aviso `_showImportWarning()` con esas reglas. Los profesores deben existir y el nombre se compara con `_normName()` (sin mayúsculas, tildes, puntos, espacios repetidos ni títulos como `Prof.`/`Maestro`/`Lic.`); lo que no coincida se mapea a mano a un profesor existente y, si se cancela, no se importa nada. Si no hay curso activo para el nivel/modalidad, el estudiante queda con `curso_id = NULL` y se matricula después en Niveles y Cursos.
 - El nivel/modalidad sale del archivo o, si falta, del profesor. El curso se resuelve con `getActiveCursoForLevel()`, así que el alumno cae en el grupo correcto sin crearlo a mano.
 - `_isoDate()` normaliza fechas de Excel (`YYYY-MM-DD`, con hora o `DateTime`) antes de guardarlas.
 
