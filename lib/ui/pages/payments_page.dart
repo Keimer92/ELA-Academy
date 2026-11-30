@@ -35,6 +35,7 @@ class PaymentsPage extends ConsumerStatefulWidget {
 class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   String _viewMode = 'grid';
   int _year = DateTime.now().year;
+  int _minYear = DateTime.now().year;
   int? _filterTeacher;
   int? _filterCurso;
   String _query = '';
@@ -50,6 +51,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   Map<String, PaymentWithStudent> _paymentIndex = {};
   Map<int, double> _studentTotals = {};
   Map<int, double> _studentFines = {};
+  /// Primer mes facturable de cada alumno en el año seleccionado (0-based).
+  /// Un alumno inscrito en marzo no debe enero ni febrero.
+  Map<int, int> _firstBillableIdx = {};
 
   double _monthlyPrice = 460;
   double _finePerWeek = 50;
@@ -137,6 +141,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               !_activeStudents.any((s) => s.id == _selectedStudentId)) {
             _selectedStudentId = null;
           }
+          _recomputeYearBounds();
           _rebuildMonthStatus();
           _loading = false;
         });
@@ -190,10 +195,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       final now = DateTime.now();
       final late = (DateTime.now().day / 7).ceil() > 2;
       items = items.where((s) {
-        for (int i = 0; i <= _delayMonthIdx; i++) {
+        final first = _firstBillableIdx[s.id] ?? 0;
+        for (int i = first; i <= _delayMonthIdx && i <= _lastBillableIdx; i++) {
           final st = _monthStatus(s.id, i);
           if (st == 'unpaid') {
-            if (i == now.month - 1 && !late) continue;
+            if (_year == now.year && i == now.month - 1 && !late) continue;
             return true;
           }
         }
@@ -204,12 +210,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return items;
   }
 
-  List<CursoRecord> get _availableCursos {
-    if (_filterTeacher != null) {
-      return _cursos.where((c) => c.teacherId == _filterTeacher).toList();
-    }
-    return _cursos;
-  }
+  /// Los cursos son grupos por nivel: no pertenecen a un profesor, así que se
+  /// ofrecen todos y el filtro de profesor se aplica al alumno.
+  List<CursoRecord> get _availableCursos => _cursos;
 
   List<TeacherWithCount> get _teachersWithStudents {
     return _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
@@ -219,11 +222,53 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  PAYMENT STATUS
   // ═══════════════════════════════════════════════════════
 
+  /// El año más antiguo con datos reales. El selector nunca baja de ahí ni
+  /// sube por encima del año actual: no se puede pedir cobros de años futuros.
+  void _recomputeYearBounds() {
+    final nowYear = DateTime.now().year;
+    var minY = nowYear;
+    for (final s in _activeStudents) {
+      final d = DateTime.tryParse(s.enrollmentDate ?? '');
+      if (d != null && d.year < minY) minY = d.year;
+    }
+    for (final p in _allPayments) {
+      final y = p.year;
+      if (y != null && y < minY) minY = y;
+    }
+    for (final c in _cursos) {
+      final y = c.startYear;
+      if (y != null && y < minY) minY = y;
+    }
+    _minYear = minY;
+    if (_year < _minYear) _year = _minYear;
+    if (_year > nowYear) _year = nowYear;
+    if (_delayMonthIdx > _lastBillableIdx) _delayMonthIdx = _lastBillableIdx;
+    if (_delayMonthIdx < 0) _delayMonthIdx = 0;
+  }
+
+  int get _lastBillableIdx {
+    final now = DateTime.now();
+    if (_year < now.year) return 11;
+    if (_year > now.year) return -1;
+    return now.month - 1;
+  }
+
+  int _firstBillableMonthFor(StudentRecord s) {
+    final d = DateTime.tryParse(s.enrollmentDate ?? '');
+    if (d == null) return 0;
+    if (_year < d.year) return 12;
+    if (_year > d.year) return 0;
+    return d.month - 1;
+  }
+
   void _rebuildMonthStatus() {
     final cache = <String, String>{};
     final payIndex = <String, PaymentWithStudent>{};
     final totals = <int, double>{};
     final fines = <int, double>{};
+    _firstBillableIdx = {
+      for (final s in _activeStudents) s.id: _firstBillableMonthFor(s),
+    };
     for (final p in _allPayments) {
       if (p.status == 'cancelled' || p.year != _year) continue;
       if (p.month != null) {
@@ -252,8 +297,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     if (pay != null) {
       return pay.status == 'completed' ? 'paid' : 'pending';
     }
-    final now = DateTime.now();
-    if (monthIdx > now.month && _year >= now.year) return 'future';
+    if (monthIdx < (_firstBillableIdx[studentId] ?? 0)) return 'future';
+    if (monthIdx > _lastBillableIdx) return 'future';
     return 'unpaid';
   }
 
@@ -336,10 +381,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   int _getUnpaidCount(int studentId) {
     final now = DateTime.now();
     final late = (now.day / 7).ceil() > 2;
+    final first = _firstBillableIdx[studentId] ?? 0;
     int count = 0;
-    for (int i = 0; i <= now.month - 1; i++) {
+    for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
       if (_monthStatus(studentId, i) == 'unpaid') {
-        if (i == now.month - 1 && !late) continue;
+        if (_year == now.year && i == now.month - 1 && !late) continue;
         count++;
       }
     }
@@ -349,7 +395,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   double _getPendingDebt(int studentId) {
     final count = _getUnpaidCount(studentId);
     double fines = 0;
-    for (int i = 0; i <= DateTime.now().month - 1; i++) {
+    final first = _firstBillableIdx[studentId] ?? 0;
+    for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
       if (_monthStatus(studentId, i) == 'unpaid') {
         fines += _getFineForMonth(i, _year);
       }
@@ -1060,7 +1107,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   int? _firstPendingMonthIdx(int studentId) {
-    for (int i = 0; i <= DateTime.now().month - 1 && i < 12; i++) {
+    final first = _firstBillableIdx[studentId] ?? 0;
+    for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
       final st = _monthStatus(studentId, i);
       if (st == 'unpaid' || st == 'pending') return i;
     }
@@ -1074,7 +1122,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       value: _delayMonthIdx,
       label: 'Hasta',
       items: _months.asMap().entries
-          .where((e) => e.key <= DateTime.now().month - 1)
+          .where((e) => e.key <= _lastBillableIdx)
           .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))))
           .toList(),
       onChanged: (v) => setState(() => _delayMonthIdx = v!),
@@ -1291,14 +1339,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   void _changeYear(int delta) {
+    final next = _year + delta;
+    if (next < _minYear || next > DateTime.now().year) return;
     setState(() {
-      _year += delta;
+      _year = next;
       _selectedStudentId = null;
     });
     _load();
   }
 
   Widget _yearSelector() {
+    final canGoBack = _year > _minYear;
+    final canGoForward = _year < DateTime.now().year;
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: Theme.of(context).dividerColor),
@@ -1309,13 +1361,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           IconButton(
             icon: const Icon(Icons.chevron_left, size: 18),
-            onPressed: () => _changeYear(-1),
+            onPressed: canGoBack ? () => _changeYear(-1) : null,
             visualDensity: VisualDensity.compact,
           ),
           Text('$_year', style: const TextStyle(fontWeight: FontWeight.w600)),
           IconButton(
             icon: const Icon(Icons.chevron_right, size: 18),
-            onPressed: () => _changeYear(1),
+            onPressed: canGoForward ? () => _changeYear(1) : null,
             visualDensity: VisualDensity.compact,
           ),
         ],
@@ -1983,9 +2035,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final now = DateTime.now();
     final late = (now.day / 7).ceil() > 2;
     final out = <({int index, String month, double amount, double fine})>[];
-    for (int i = 0; i <= now.month - 1 && i < 12; i++) {
+    final first = _firstBillableIdx[studentId] ?? 0;
+    for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
       if (_monthStatus(studentId, i) != 'unpaid') continue;
-      if (i == now.month - 1 && !late) continue;
+      if (_year == now.year && i == now.month - 1 && !late) continue;
       out.add((
         index: i,
         month: _months[i],

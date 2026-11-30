@@ -60,7 +60,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         getModalities(),
       ]);
       final teachers = results[0] as List<TeacherWithCount>;
-      final activeFutures = teachers.map((t) => getActiveCurso(t.id));
+      final activeFutures = teachers.map((t) => getActiveCursoForLevel(t.level, t.modality));
       final activeResults = await Future.wait(activeFutures);
       final activeMap = <int, CursoRecord?>{};
       for (var i = 0; i < teachers.length; i++) {
@@ -85,7 +85,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final result = await _showFormDialog(null);
     if (result == null) return;
     final name = result['name']!;
-    final cursoName = (result['cursoName'] ?? '').trim();
     try {
       final created = await createTeacherWithUser(
         name: name,
@@ -94,9 +93,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
         address: result['address'],
         level: result['level'],
         modality: result['modality'],
-        cursoName: result['cursoName'],
-        startYear: int.tryParse(result['cursoStart'] ?? ''),
-        endYear: int.tryParse(result['cursoEnd'] ?? ''),
         initialPassword: result['password'],
         role: result['role'] ?? 'Staff',
       );
@@ -113,9 +109,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(cursoName.isEmpty
-                ? 'Profesor "$name" creado'
-                : 'Profesor "$name" creado con el curso "$cursoName"'),
+            content: Text('Profesor "$name" creado'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -297,9 +291,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final emailCtrl = TextEditingController(text: initial?.email ?? '');
     final phoneCtrl = TextEditingController(text: phoneLocalPart(initial?.phone));
     final addressCtrl = TextEditingController(text: initial?.address ?? '');
-    final cursoNameCtrl = TextEditingController();
-    final cursoStartCtrl = TextEditingController();
-    final cursoEndCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
     String? selectedLevel = initial?.level;
     String? selectedModality = initial?.modality;
@@ -312,28 +303,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     final modalities = _modalities;
     final isEdit = initial != null;
 
-    final year = DateTime.now().year;
-    cursoStartCtrl.text = year.toString();
-    cursoEndCtrl.text = (year + 2).toString();
-    var cursoAuto = true;
-    var lastAuto = '';
-    void syncAutoName() {
-      final s = int.tryParse(cursoStartCtrl.text.trim());
-      final e = int.tryParse(cursoEndCtrl.text.trim());
-      if (s == null || e == null) return;
-      final auto = 'Curso $s - $e';
-      lastAuto = auto;
-      if (cursoAuto) {
-        cursoNameCtrl.text = auto;
-        cursoNameCtrl.selection = TextSelection.collapsed(offset: auto.length);
-      }
-    }
-
-    cursoNameCtrl.addListener(() {
-      if (cursoNameCtrl.text != lastAuto) cursoAuto = false;
-    });
-    syncAutoName();
-
     final result = await showDialog<Map<String, String?>>(
       context: context,
       barrierDismissible: false,
@@ -343,9 +312,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
           emailCtrl,
           phoneCtrl,
           addressCtrl,
-          cursoNameCtrl,
-          cursoStartCtrl,
-          cursoEndCtrl,
           passwordCtrl,
         ],
         child: StatefulBuilder(
@@ -473,59 +439,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(Icons.menu_book_outlined, size: 18,
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-                        const SizedBox(width: 8),
-                        const Text('Curso inicial (opcional)',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Si lo indicas, se creará como curso activo para que puedas matricular estudiantes de inmediato.',
-                      style: TextStyle(fontSize: 11, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: cursoNameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Nombre del curso',
-                        prefixIcon: Icon(Icons.book_outlined, size: 20),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: cursoStartCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Año de inicio',
-                              isDense: true,
-                            ),
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => syncAutoName(),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: cursoEndCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Año de fin',
-                              isDense: true,
-                            ),
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => syncAutoName(),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    const Divider(height: 1),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
                         Icon(Icons.lock_outline, size: 18,
                             color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                         const SizedBox(width: 8),
@@ -591,9 +504,6 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     'modality': selectedModality,
                     'avatar': selectedAvatar,
                     if (!isEdit) 'role': selectedRole,
-                    if (!isEdit) 'cursoName': cursoNameCtrl.text.trim(),
-                    if (!isEdit) 'cursoStart': cursoStartCtrl.text.trim(),
-                    if (!isEdit) 'cursoEnd': cursoEndCtrl.text.trim(),
                     if (!isEdit)
                       'password': passwordCtrl.text.trim().isEmpty
                           ? null
@@ -610,13 +520,10 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
     return result;
   }
 
-  Future<void> _showCursos(TeacherWithCount t) async {
+  Future<void> _showCursos() async {
     await showDialog(
       context: context,
-      builder: (_) => _CursosDialog(
-        teacherId: t.id,
-        teacherName: t.name,
-      ),
+      builder: (_) => const _CursosDialog(),
     );
     await _load();
   }
@@ -651,6 +558,12 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                             ),
                           ),
                           const SizedBox(width: 8),
+                          IconButton.outlined(
+                            onPressed: _showCursos,
+                            icon: const Icon(Icons.class_outlined, size: 20),
+                            tooltip: 'Cursos',
+                          ),
+                          const SizedBox(width: 4),
                           SearchOverlayButton(
                             hintText: 'Buscar profesor...',
                             initialQuery: _query,
@@ -684,6 +597,12 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                             ),
                           ),
                           const Spacer(),
+                          OutlinedButton.icon(
+                            onPressed: _showCursos,
+                            icon: const Icon(Icons.class_outlined, size: 18),
+                            label: const Text('Cursos'),
+                          ),
+                          const SizedBox(width: 8),
                           FilledButton.icon(
                             onPressed: _create,
                             icon: const Icon(Icons.add, size: 18),
@@ -814,7 +733,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                     IconButton(
                       icon: const Icon(Icons.menu_book_outlined, size: 18),
                       tooltip: 'Cursos',
-                      onPressed: () => _showCursos(t),
+                      onPressed: () => _showCursos(),
                       visualDensity: VisualDensity.compact,
                     ),
                     IconButton(
@@ -928,7 +847,7 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
                         IconButton(
                           icon: const Icon(Icons.menu_book_outlined, size: 18),
                           tooltip: 'Cursos',
-                          onPressed: () => _showCursos(t),
+                          onPressed: () => _showCursos(),
                         ),
                         IconButton(
                           icon: const Icon(Icons.edit_outlined, size: 18),
@@ -972,10 +891,10 @@ class _TeachersPageState extends ConsumerState<TeachersPage> {
 
 // ── Cursos Dialog ──
 
+/// Cursos = grupos por nivel + modalidad. Se listan todos los cursos y se
+/// matriculan alumnos de cualquier profesor; el curso no pertenece a nadie.
 class _CursosDialog extends StatefulWidget {
-  final int teacherId;
-  final String teacherName;
-  const _CursosDialog({required this.teacherId, required this.teacherName});
+  const _CursosDialog();
 
   @override
   State<_CursosDialog> createState() => _CursosDialogState();
@@ -1021,7 +940,7 @@ class _CursosDialogState extends State<_CursosDialog> {
 
   Future<void> _load() async {
     final results = await Future.wait([
-      getTeacherCursos(widget.teacherId),
+      getAllCursos(),
       getLevels(),
       getModalities(),
       getAllStudents(),
@@ -1032,7 +951,7 @@ class _CursosDialogState extends State<_CursosDialog> {
         _levels = results[1] as List<LevelRecord>;
         _modalities = results[2] as List<ModalityRecord>;
         _students = (results[3] as List<StudentRecord>)
-            .where((s) => s.teacherId == widget.teacherId && s.status != 'inactive')
+            .where((s) => s.status != 'inactive')
             .toList()
           ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         _loading = false;
@@ -1041,8 +960,19 @@ class _CursosDialogState extends State<_CursosDialog> {
     }
   }
 
+  bool _matchesForm(StudentRecord s) =>
+      (_formLevel == null || s.level == null || s.level == _formLevel) &&
+      (_formModality == null || s.modality == null || s.modality == _formModality);
+
   List<StudentRecord> get _unassigned =>
-      _students.where((s) => s.cursoId == null).toList();
+      _students.where((s) => s.cursoId == null && _matchesForm(s)).toList();
+
+  /// Alumnos candidatos a un curso: mismo nivel y modalidad.
+  List<StudentRecord> _candidatesFor(CursoRecord c) => _students
+      .where((s) =>
+          (c.level == null || s.level == null || s.level == c.level) &&
+          (c.modality == null || s.modality == null || s.modality == c.modality))
+      .toList();
 
   void _syncAutoName() {
     final s = _formStartYear;
@@ -1096,6 +1026,15 @@ class _CursosDialogState extends State<_CursosDialog> {
 
   Future<void> _saveCurso() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_formLevel == null || _formModality == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selecciona nivel y modalidad'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final name = _nameCtrl.text.trim();
     if (_editingCurso != null) {
       await updateCurso(_editingCurso!.id,
@@ -1105,12 +1044,11 @@ class _CursosDialogState extends State<_CursosDialog> {
       );
     } else {
       final newId = await createCurso(
-        teacherId: widget.teacherId,
         name: name,
         level: _formLevel, modality: _formModality,
         startYear: _formStartYear, endYear: _formEndYear,
       );
-      await setCursoActive(newId, widget.teacherId);
+      await setCursoActive(newId);
       for (final id in _newEnroll) {
         await setStudentCurso(id, newId);
       }
@@ -1126,7 +1064,7 @@ class _CursosDialogState extends State<_CursosDialog> {
   }
 
   Future<void> _activateCurso(int cursoId) async {
-    await setCursoActive(cursoId, widget.teacherId);
+    await setCursoActive(cursoId);
     await _load();
   }
 
@@ -1169,14 +1107,15 @@ class _CursosDialogState extends State<_CursosDialog> {
   }
 
   Future<void> _manageCursoStudents(CursoRecord c) async {
+    final candidates = _candidatesFor(c);
     final selected = await _showEnrollPicker(
       title: 'Estudiantes · ${c.name}',
-      students: _students,
-      initial: {for (final s in _students) if (s.cursoId == c.id) s.id},
+      students: candidates,
+      initial: {for (final s in candidates) if (s.cursoId == c.id) s.id},
       showCurrentCourse: true,
     );
     if (selected == null) return;
-    for (final s in _students) {
+    for (final s in candidates) {
       final was = s.cursoId == c.id;
       final nowIn = selected.contains(s.id);
       if (was != nowIn) {
@@ -1286,7 +1225,7 @@ class _CursosDialogState extends State<_CursosDialog> {
     final isEditing = _editingCurso != null;
 
     return AlertDialog(
-      title: Text('Cursos - ${widget.teacherName}'),
+      title: const Text('Cursos'),
       content: SizedBox(
         width: 480,
         child: _loading
@@ -1343,7 +1282,12 @@ class _CursosDialogState extends State<_CursosDialog> {
                                     border: OutlineInputBorder(),
                                   ),
                                   items: _levels.map((l) => DropdownMenuItem(value: l.name, child: Text(l.name))).toList(),
-                                  onChanged: (v) => setState(() => _formLevel = v),
+                                  onChanged: (v) => setState(() {
+                                    _formLevel = v;
+                                    _newEnroll
+                                      ..clear()
+                                      ..addAll(_unassigned.map((s) => s.id));
+                                  }),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -1357,7 +1301,12 @@ class _CursosDialogState extends State<_CursosDialog> {
                                     border: OutlineInputBorder(),
                                   ),
                                   items: _modalities.map((m) => DropdownMenuItem(value: m.name, child: Text(m.name))).toList(),
-                                  onChanged: (v) => setState(() => _formModality = v),
+                                  onChanged: (v) => setState(() {
+                                    _formModality = v;
+                                    _newEnroll
+                                      ..clear()
+                                      ..addAll(_unassigned.map((s) => s.id));
+                                  }),
                                 ),
                               ),
                           const SizedBox(width: 4),

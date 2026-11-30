@@ -217,12 +217,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Future<void> _create() async {
     final result = await _showForm(null);
     if (result == null) return;
-    final activeCurso = await getActiveCurso(result['teacherId'] as int);
+    final activeCurso = await getActiveCursoForLevel(
+      result['level'] as String?,
+      result['modality'] as String?,
+    );
     await createStudent(
       name: result['name']!,
       email: result['email'],
       phone: result['phone'],
       birthDate: result['birthDate'],
+      enrollmentDate: result['enrollmentDate'],
       teacherId: result['teacherId'],
       level: result['level'],
       modality: result['modality'],
@@ -237,17 +241,27 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Future<void> _edit(StudentRecord s) async {
     final result = await _showForm(s);
     if (result != null) {
+      var cursoId = result['cursoId'] as int?;
+      // Si cambió de nivel o modalidad, el alumno pasa al curso de ese grupo.
+      if (result['level'] != s.level || result['modality'] != s.modality) {
+        final c = await getActiveCursoForLevel(
+          result['level'] as String?,
+          result['modality'] as String?,
+        );
+        cursoId = c?.id;
+      }
       await updateStudent(
         s.id,
         name: result['name']!,
         email: result['email'],
         phone: result['phone'],
         birthDate: result['birthDate'],
+        enrollmentDate: result['enrollmentDate'],
         teacherId: result['teacherId'],
         level: result['level'],
         modality: result['modality'],
         gender: result['gender'],
-        cursoId: result['cursoId'],
+        cursoId: cursoId,
         status: s.status,
       );
       if (mounted) _showSnack('Estudiante actualizado');
@@ -261,6 +275,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final phoneCtrl = TextEditingController(text: phoneLocalPart(initial?.phone));
     Country selectedCountry = countryFromPhone(initial?.phone);
     String birthIso = initial?.birthDate ?? '';
+    final today = DateTime.now();
+    String enrollmentIso = (initial?.enrollmentDate ?? '').trim().isNotEmpty
+        ? initial!.enrollmentDate!.trim()
+        : '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
     int? teacherId = initial?.teacherId;
     int? cursoId = initial?.cursoId;
     String? level = initial?.level;
@@ -282,7 +300,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         teacherId = _teachers[idx].id;
         level = _teachers[idx].level;
         modality = _teachers[idx].modality;
-        final active = await getActiveCurso(teacherId);
+        final active = await getActiveCursoForLevel(level, modality);
         if (active != null) cursoId = active.id;
       }
     }
@@ -354,6 +372,29 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  TextFormField(
+                    key: ValueKey('enroll_$enrollmentIso'),
+                    initialValue: enrollmentIso.isEmpty ? '' : formatDate(enrollmentIso),
+                    readOnly: true,
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: ctx,
+                        initialDate: DateTime.tryParse(enrollmentIso) ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+                      );
+                      if (d != null) {
+                        setDState(() => enrollmentIso =
+                            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Fecha de inscripción',
+                      helperText: 'Desde este mes el sistema empieza a cobrar',
+                      prefixIcon: Icon(Icons.event_available_outlined, size: 20),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   DropdownButtonFormField<int>(
                     initialValue: _teachers.any((t) => t.id == teacherId) ? teacherId : null,
                     decoration: const InputDecoration(
@@ -384,9 +425,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                               }
                             });
                             if (v != null) {
-                              getActiveCurso(v).then((c) {
-                                if (c != null && mounted) {
-                                  setDState(() => cursoId = c.id);
+                              getActiveCursoForLevel(level, modality).then((c) {
+                                if (mounted) {
+                                  setDState(() => cursoId = c?.id);
                                 }
                               });
                             }
@@ -395,16 +436,21 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   if (!isEdit) const SizedBox(height: 16),
                   if (!isEdit)
                     DropdownButtonFormField<int>(
-                      key: ValueKey('curso_$teacherId'),
+                      key: ValueKey('curso_${level}_$modality'),
                       initialValue: cursoId != null && _cursos.any((c) => c.id == cursoId) ? cursoId : null,
                       decoration: const InputDecoration(
                         labelText: 'Curso',
                         prefixIcon: Icon(Icons.class_outlined, size: 20),
                       ),
-                      items: _cursos.where((c) => teacherId == null || c.teacherId == teacherId).map((c) => DropdownMenuItem(
-                        value: c.id,
-                        child: Text(c.name, overflow: TextOverflow.ellipsis),
-                      )).toList(),
+                      items: _cursos
+                          .where((c) =>
+                              (level == null || c.level == null || c.level == level) &&
+                              (modality == null || c.modality == null || c.modality == modality))
+                          .map((c) => DropdownMenuItem(
+                                value: c.id,
+                                child: Text(c.name, overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
                       onChanged: (v) => setDState(() => cursoId = v),
                     ),
                   const SizedBox(height: 16),
@@ -516,6 +562,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         ? null
                         : composePhone(selectedCountry, phoneCtrl.text),
                     'birthDate': birthIso.trim().isEmpty ? null : birthIso.trim(),
+                    'enrollmentDate': enrollmentIso.trim().isEmpty ? null : enrollmentIso.trim(),
                     'teacherId': teacherId,
                     'level': level,
                     'modality': modality,
@@ -614,11 +661,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         }
       }
       final sheet = excel['Estudiantes'];
-      final headers = ['name', 'teacher', 'email', 'phone', 'birth_date', 'gender', 'amount', 'month', 'year'];
+      final headers = ['name', 'teacher', 'level', 'modality', 'email', 'phone', 'birth_date', 'enrollment_date', 'gender', 'amount', 'month', 'year'];
       sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
-      sheet.appendRow(['Ej: Juan Pérez', 'Ej: Maria García', 'ejemplo@correo.com', '8888-0000', '2010-05-15', 'Masculino', '100', 'Enero', '2025']
+      sheet.appendRow(['Ej: Juan Pérez', 'Ej: Maria García', '10mo Nivel', 'Sabatino', 'ejemplo@correo.com', '8888-0000', '2010-05-15', '2025-01-15', 'Masculino', '100', 'Enero', '2025']
           .map((h) => TextCellValue(h)).toList());
-      final colWidths = [20, 22, 22, 14, 16, 14, 10, 14, 10];
+      final colWidths = [20, 22, 16, 14, 22, 14, 16, 18, 14, 10, 14, 10];
       for (var i = 0; i < headers.length; i++) {
         sheet.setColumnWidth(i, colWidths[i].toDouble());
       }
@@ -702,6 +749,37 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return s.replaceAll(RegExp(r'\s+'), '_');
   }
 
+  /// Encabezados en español → columna canónica, para que un Excel propio entre
+  /// sin renombrar nada.
+  static const Map<String, String> _headerAliases = {
+    'nombre': 'name',
+    'nombre_completo': 'name',
+    'estudiante': 'name',
+    'alumno': 'name',
+    'profesor': 'teacher',
+    'docente': 'teacher',
+    'maestro': 'teacher',
+    'nivel': 'level',
+    'grado': 'level',
+    'modalidad': 'modality',
+    'turno': 'modality',
+    'correo': 'email',
+    'correo_electronico': 'email',
+    'telefono': 'phone',
+    'celular': 'phone',
+    'whatsapp': 'phone',
+    'nacimiento': 'birth_date',
+    'fecha_de_nacimiento': 'birth_date',
+    'inscripcion': 'enrollment_date',
+    'fecha_de_inscripcion': 'enrollment_date',
+    'genero': 'gender',
+    'sexo': 'gender',
+    'monto': 'amount',
+    'pago': 'amount',
+    'mes': 'month',
+    'ano': 'year',
+  };
+
   String? _normGender(String raw) {
     final v = raw.trim().toLowerCase();
     if (v.isEmpty) return null;
@@ -739,9 +817,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       return;
     }
 
-    final headers = sheet.rows.first
-        .map((c) => _normKey(c?.value?.toString() ?? ''))
-        .toList();
+    final headers = sheet.rows.first.map((c) {
+      final key = _normKey(c?.value?.toString() ?? '');
+      return _headerAliases[key] ?? key;
+    }).toList();
     const requiredHeaders = ['name', 'teacher', 'gender', 'year'];
     final missing = requiredHeaders.where((h) => !headers.contains(h)).toList();
     if (missing.isNotEmpty) {
@@ -749,7 +828,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       _showImportError(
         'Faltan columnas obligatorias: ${missing.join(', ')}.\n\n'
         'Columnas encontradas: ${found.isEmpty ? '(ninguna)' : found}\n\n'
-        'Los encabezados obligatorios son: name, teacher, gender, year (en inglés).',
+        'Los encabezados obligatorios son: name, teacher, gender, year '
+        '(también se aceptan en español: nombre, profesor, género, año).',
       );
       return;
     }
@@ -1168,6 +1248,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return v.isEmpty ? null : v;
   }
 
+  /// Normaliza fechas de Excel (que pueden venir como texto ISO o con hora)
+  /// al `yyyy-MM-dd` que usa la base.
+  String? _isoDate(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return null;
+    final d = DateTime.tryParse(v);
+    if (d == null) return v;
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _handleImport() async {
     _importProcessing = true;
     var studentSuccess = 0, skipped = 0, studentErrors = 0;
@@ -1204,16 +1294,19 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       }
 
       final t = _teachers.cast<TeacherWithCount?>().firstWhere((t) => t?.id == teacherId, orElse: () => null);
-      final importCurso = await getActiveCurso(teacherId);
+      final rowLevel = _emptyToNull(d['level']) ?? t?.level;
+      final rowModality = _emptyToNull(d['modality']) ?? t?.modality;
+      final importCurso = await getActiveCursoForLevel(rowLevel, rowModality);
       try {
         final studentId = await createStudent(
           name: d['name']!,
           email: _emptyToNull(d['email']),
           phone: _emptyToNull(d['phone']),
-          birthDate: _emptyToNull(d['birth_date']),
+          birthDate: _isoDate(d['birth_date']),
+          enrollmentDate: _isoDate(d['enrollment_date']),
           teacherId: teacherId,
-          level: t?.level,
-          modality: t?.modality,
+          level: rowLevel,
+          modality: rowModality,
           gender: d['gender'],
           cursoId: importCurso?.id,
           status: 'active',
@@ -1290,18 +1383,21 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 Text('  • El sistema te pregunta dónde guardarla'),
                 Text('  • El archivo tiene una sola hoja: "Estudiantes"'),
                 SizedBox(height: 12),
-                Text('Columnas obligatorias (en inglés):', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text('Columnas obligatorias:', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 8),
-                Text('  • name — Nombre completo del estudiante'),
-                Text('  • teacher — Nombre del profesor (debe coincidir exactamente)'),
-                Text('  • gender — Masculino / Femenino / Otro (también M o F)'),
-                Text('  • year — Año (obligatorio en el encabezado; se usa en los pagos)'),
+                Text('  • name / nombre — Nombre completo del estudiante'),
+                Text('  • teacher / profesor — Nombre del profesor (debe coincidir exactamente)'),
+                Text('  • gender / género — Masculino / Femenino / Otro (también M o F)'),
+                Text('  • year / año — Año (obligatorio en el encabezado; se usa en los pagos)'),
                 SizedBox(height: 12),
                 Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 8),
-                Text('  • email — Correo electrónico'),
-                Text('  • phone — Teléfono'),
-                Text('  • birth_date — Fecha de nacimiento (YYYY-MM-DD)'),
+                Text('  • level / nivel — Nivel (si falta, se hereda del profesor)'),
+                Text('  • modality / modalidad — Modalidad (si falta, se hereda del profesor)'),
+                Text('  • email / correo — Correo electrónico'),
+                Text('  • phone / teléfono — Teléfono'),
+                Text('  • birth_date / fecha de nacimiento — YYYY-MM-DD'),
+                Text('  • enrollment_date / fecha de inscripción — inicio del cobro'),
                 SizedBox(height: 12),
                 Text('Columnas de pago (opcional):', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 8),
@@ -1317,9 +1413,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 Text('Notas:', style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 8),
                 Text('  • La primera fila debe contener los nombres de columna'),
-                Text('  • Los encabezados deben estar en inglés, tal como se muestra'),
+                Text('  • Los encabezados se aceptan en inglés o español'),
                 Text('  • Los estudiantes duplicados se omiten automáticamente'),
-                Text('  • El nivel y modalidad se heredan del profesor'),
+                Text('  • El nivel y modalidad se toman del archivo o del profesor'),
                 Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
                 Text('  • Antes de importar verás un resumen con cuántos se crearán y a qué profesor'),
               ],
@@ -1613,7 +1709,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         disabled: _filterTeacherLocked,
         expanded: isMobile,
         items: _cursos
-            .where((c) => _filterTeacher == null || c.teacherId.toString() == _filterTeacher)
             .map((c) => DropdownMenuItem(
               value: c.id.toString(),
               child: Text(c.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),

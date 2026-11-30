@@ -104,6 +104,21 @@ Future<void> _ensureSchema(Database d) async {
   await _migrateGradeDropFk(d);
   await _migrateD1Config(d);
   _backfillSyncIds(d);
+  _backfillEnrollmentDates(d);
+}
+
+/// `enrollment_date` existía en el esquema pero nunca se escribía, así que los
+/// alumnos viejos la tienen NULL. Se rellena con la fecha de alta para que el
+/// cobro pueda empezar en el mes correcto. No se toca `updated_at`: el valor se
+/// deriva de `created_at`, así que cada equipo lo calcula igual sin re-subirlo.
+void _backfillEnrollmentDates(Database d) {
+  try {
+    d.execute(
+      "UPDATE student SET enrollment_date = substr(created_at, 1, 10) "
+      "WHERE (enrollment_date IS NULL OR enrollment_date = '') "
+      "AND created_at IS NOT NULL AND created_at != ''",
+    );
+  } catch (_) {}
 }
 
 /// Los niveles y modalidades del seed nacieron sin `sync_id`, así que el motor
@@ -774,7 +789,6 @@ Future<CreatedTeacher> createTeacherWithUser({
   String? address,
   String? level,
   String? modality,
-  String? cursoName,
   int? startYear,
   int? endYear,
   String? initialPassword,
@@ -816,14 +830,25 @@ Future<CreatedTeacher> createTeacherWithUser({
       ],
     );
 
-    final curso = (cursoName ?? '').trim();
-    if (curso.isNotEmpty) {
-      d.execute(
-        'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, '
-        "start_year, end_year, status, sync_id, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-        [teacherId, teacherSyncId, curso, level, modality, startYear, endYear, newSyncId(), ts],
+    // El curso es un grupo por nivel + modalidad, no una propiedad del profesor.
+    // Si ya existe uno activo para ese nivel/modalidad se reutiliza; si no, se
+    // crea una sola vez aquí para que el profesor pueda matricular de inmediato.
+    final hasLevel = level != null && level.trim().isNotEmpty;
+    if (hasLevel) {
+      final existing = d.select(
+        "SELECT id FROM curso WHERE status = 'active' AND level IS ? AND modality IS ? LIMIT 1",
+        [level, modality],
       );
+      if (existing.isEmpty) {
+        final y = startYear ?? DateTime.now().year;
+        final e = endYear ?? (y + 2);
+        d.execute(
+          'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, '
+          "start_year, end_year, status, sync_id, updated_at) "
+          "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+          [teacherId, teacherSyncId, 'Curso $y - $e', level, modality, y, e, newSyncId(), ts],
+        );
+      }
     }
 
     d.execute('COMMIT');
@@ -936,15 +961,6 @@ Future<int> countStudentsForTeacher(int teacherId) async {
   final d = await getDb();
   final rows = d.select(
     'SELECT COUNT(*) AS c FROM student WHERE teacher_id = ? AND deleted_at IS NULL',
-    [teacherId],
-  );
-  return (rows.first['c'] as num).toInt();
-}
-
-Future<int> countActiveCursosForTeacher(int teacherId) async {
-  final d = await getDb();
-  final rows = d.select(
-    "SELECT COUNT(*) AS c FROM curso WHERE teacher_id = ? AND status = 'active'",
     [teacherId],
   );
   return (rows.first['c'] as num).toInt();
@@ -1094,6 +1110,7 @@ Future<int> createStudent({
   String? gender,
   String? status,
   int? cursoId,
+  String? enrollmentDate,
 }) async {
   final d = await getDb();
   final teacherSyncId = teacherId != null
@@ -1106,15 +1123,18 @@ Future<int> createStudent({
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
+  final ts = now();
   d.execute(
-    'INSERT INTO student (name, email, phone, birth_date, teacher_id, teacher_sync_id, '
-    'level, modality, gender, status, curso_id, curso_sync_id, sync_id, updated_at) '
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO student (name, email, phone, birth_date, enrollment_date, teacher_id, '
+    'teacher_sync_id, level, modality, gender, status, curso_id, curso_sync_id, '
+    'sync_id, created_at, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       name,
       email,
       phone,
       birthDate,
+      enrollmentDate ?? ts.substring(0, 10),
       teacherId,
       teacherSyncId,
       level,
@@ -1124,7 +1144,8 @@ Future<int> createStudent({
       cursoId,
       cursuSyncId,
       newSyncId(),
-      now(),
+      ts,
+      ts,
     ],
   );
   final newStudentId = d.lastInsertRowId;
@@ -1150,6 +1171,7 @@ Future<void> updateStudent(
   String? gender,
   String? status,
   int? cursoId,
+  String? enrollmentDate,
 }) async {
   final d = await getDb();
   final teacherSyncId = teacherId != null
@@ -1167,6 +1189,7 @@ Future<void> updateStudent(
   final ts = now();
   d.execute(
     'UPDATE student SET name = ?, email = ?, phone = ?, birth_date = ?, '
+    'enrollment_date = COALESCE(?, enrollment_date), '
     'teacher_id = ?, teacher_sync_id = ?, level = ?, modality = ?, '
     'gender = ?, status = ?, curso_id = ?, curso_sync_id = ?, updated_at = ? WHERE id = ?',
     [
@@ -1174,6 +1197,7 @@ Future<void> updateStudent(
       email,
       phone,
       birthDate,
+      enrollmentDate,
       teacherId,
       teacherSyncId,
       level,
@@ -2273,44 +2297,35 @@ class CursoRecord {
   });
 }
 
-Future<CursoRecord?> getActiveCurso(int teacherId) async {
+/// Curso activo para un nivel + modalidad. Es la base de la matrícula
+/// automática: el alumno entra al curso de su nivel sin importar el profesor.
+Future<CursoRecord?> getActiveCursoForLevel(String? level, String? modality) async {
+  final hasLevel = level != null && level.trim().isNotEmpty;
+  final hasModality = modality != null && modality.trim().isNotEmpty;
+  if (!hasLevel && !hasModality) return null;
   final d = await getDb();
+  final where = <String>["status = 'active'"];
+  final args = <Object?>[];
+  if (hasLevel) {
+    where.add('level = ?');
+    args.add(level);
+  }
+  if (hasModality) {
+    where.add('modality = ?');
+    args.add(modality);
+  }
   final rows = d.select(
-    "SELECT * FROM curso WHERE teacher_id = ? AND status = 'active' LIMIT 1",
-    [teacherId],
+    'SELECT * FROM curso WHERE ${where.join(' AND ')} '
+    'ORDER BY start_year DESC, created_at DESC LIMIT 1',
+    args,
   );
-  if (rows.isEmpty) return null;
-  final r = rows.first;
-  return CursoRecord(
-    id: r['id'] as int,
-    syncId: r['sync_id'] as String?,
-    teacherId: r['teacher_id'] as int?,
-    name: r['name'] as String,
-    level: r['level'] as String?,
-    modality: r['modality'] as String?,
-    startYear: r['start_year'] as int?,
-    endYear: r['end_year'] as int?,
-    status: r['status'] as String?,
-    createdAt: r['created_at'] as String?,
-    updatedAt: r['updated_at'] as String?,
-  );
+  return rows.isEmpty ? null : _mapCurso(rows.first);
 }
 
 Future<List<CursoRecord>> getAllCursos() async {
   final d = await getDb();
   return d
       .select('SELECT * FROM curso ORDER BY created_at DESC')
-      .map(_mapCurso)
-      .toList();
-}
-
-Future<List<CursoRecord>> getTeacherCursos(int teacherId) async {
-  final d = await getDb();
-  return d
-      .select(
-        'SELECT * FROM curso WHERE teacher_id = ? ORDER BY created_at DESC',
-        [teacherId],
-      )
       .map(_mapCurso)
       .toList();
 }
@@ -2329,8 +2344,10 @@ CursoRecord _mapCurso(Row r) => CursoRecord(
   updatedAt: r['updated_at'] as String?,
 );
 
+/// Curso = grupo académico por nivel + modalidad. Ya no pertenece a un profesor:
+/// varios profesores pueden tener alumnos en el mismo curso.
 Future<int> createCurso({
-  required int teacherId,
+  int? teacherId,
   required String name,
   String? level,
   String? modality,
@@ -2338,7 +2355,9 @@ Future<int> createCurso({
   int? endYear,
 }) async {
   final d = await getDb();
-  final teacherSyncId = (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?);
+  final teacherSyncId = teacherId == null
+      ? null
+      : (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?);
   d.execute(
     'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, start_year, end_year, '
     "status, sync_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
@@ -2508,13 +2527,17 @@ Future<void> closeCurso(int id) async {
   }
 }
 
-Future<void> setCursoActive(int id, int teacherId) async {
+Future<void> setCursoActive(int id) async {
   final d = await getDb();
   final ts = now();
-  d.execute(
-    "UPDATE curso SET status = 'closed', updated_at = ? WHERE teacher_id = ? AND status = 'active'",
-    [ts, teacherId],
-  );
+  final row = d.select('SELECT level, modality FROM curso WHERE id = ?', [id]).firstOrNull;
+  if (row != null) {
+    d.execute(
+      "UPDATE curso SET status = 'closed', updated_at = ? "
+      "WHERE status = 'active' AND id != ? AND level IS ? AND modality IS ?",
+      [ts, id, row['level'], row['modality']],
+    );
+  }
   d.execute("UPDATE curso SET status = 'active', updated_at = ? WHERE id = ?", [
     ts,
     id,

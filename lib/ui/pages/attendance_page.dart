@@ -102,10 +102,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       _teacherStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
   List<String> get _availableModalities =>
       _teacherStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
-  List<CursoRecord> get _availableCursos =>
-      _filterTeacher != null
-          ? _cursos.where((c) => c.teacherId == _filterTeacher).toList()
-          : _cursos;
+  List<CursoRecord> get _availableCursos => _cursos;
 
   // Report derived
   List<String> get _reportSaturdays {
@@ -666,7 +663,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           late List<String> modalities;
           if (v != null) {
             final tStudents = _activeStudents.where((s) => s.teacherId == v).toList();
-            cursos = _cursos.where((c) => c.teacherId == v).toList();
+            cursos = _cursos;
             levels = tStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
             modalities = tStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
           } else {

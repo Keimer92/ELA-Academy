@@ -174,10 +174,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     return list;
   }
 
-  List<CursoRecord> get _availableCursos =>
-      _filterTeacher != null
-          ? _cursos.where((c) => c.teacherId == _filterTeacher).toList()
-          : _cursos;
+  List<CursoRecord> get _availableCursos => _cursos;
 
   List<StudentRecord> get _filteredStudents {
     var items = _activeStudents;
