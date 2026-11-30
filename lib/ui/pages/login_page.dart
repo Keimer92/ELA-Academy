@@ -27,6 +27,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   String? _selectedUser;
   String _schoolName = 'ELA Academy';
   final _passwordFocus = FocusNode();
+  final _userFocus = FocusNode();
+
+  /// Campo con el foco: `user`, `pass` o `null`. Sirve para el halo de luz
+  /// compartido entre los dos inputs.
+  String? _focused;
 
   // Animación de entrada: el panel de marca aparece primero y la tarjeta
   // entra con un leve desplazamiento.
@@ -87,6 +92,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   void initState() {
     super.initState();
     _ambient.repeat(reverse: true);
+    _userFocus.addListener(_syncFocus);
+    _passwordFocus.addListener(_syncFocus);
     _checkAuth();
   }
 
@@ -95,9 +102,50 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
     _intro.dispose();
     _ambient.dispose();
     _shake.dispose();
+    _userFocus.dispose();
     _passwordCtrl.dispose();
     _passwordFocus.dispose();
     super.dispose();
+  }
+
+  void _syncFocus() {
+    final next = _userFocus.hasFocus
+        ? 'user'
+        : (_passwordFocus.hasFocus ? 'pass' : null);
+    if (next != _focused && mounted) setState(() => _focused = next);
+  }
+
+  /// Halo de luz alrededor de un input: fuerte si tiene el foco, tenue cuando
+  /// el foco está en el otro campo.
+  Widget _glowField({
+    required bool active,
+    required bool sibling,
+    required Widget child,
+  }) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          if (active)
+            BoxShadow(
+              color: primary.withValues(alpha: 0.34),
+              blurRadius: 26,
+              spreadRadius: 1,
+              offset: const Offset(0, 6),
+            ),
+          if (sibling)
+            BoxShadow(
+              color: primary.withValues(alpha: 0.12),
+              blurRadius: 20,
+              offset: const Offset(0, 4),
+            ),
+        ],
+      ),
+      child: child,
+    );
   }
 
   Widget _stagger(int index, Widget child) {
@@ -396,9 +444,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedUser,
-                  isExpanded: true,
+                _glowField(
+                  active: _focused == 'user',
+                  sibling: _focused == 'pass',
+                  child: DropdownButtonFormField<String>(
+                    focusNode: _userFocus,
+                    initialValue: _selectedUser,
+                    isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Usuario',
                     prefixIcon: Icon(Icons.person_outline),
@@ -453,24 +505,29 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       });
                     }
                   },
+                  ),
                 ),
                 const SizedBox(height: 16),
-                TextField(
-                  controller: _passwordCtrl,
-                  focusNode: _passwordFocus,
-                  obscureText: _obscure,
-                  decoration: InputDecoration(
-                    labelText: 'Contraseña',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscure
-                          ? Icons.visibility_off
-                          : Icons.visibility),
-                      onPressed: () => setState(() => _obscure = !_obscure),
+                _glowField(
+                  active: _focused == 'pass',
+                  sibling: _focused == 'user',
+                  child: TextField(
+                    controller: _passwordCtrl,
+                    focusNode: _passwordFocus,
+                    obscureText: _obscure,
+                    decoration: InputDecoration(
+                      labelText: 'Contraseña',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscure
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                      ),
                     ),
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _login(),
                   ),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _login(),
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 14),
@@ -841,7 +898,7 @@ class _BrandPanel extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                _Logo(size: side),
+                                _Logo(size: side, bare: true),
                               ],
                             ),
                           ),
@@ -923,10 +980,41 @@ class _Feature extends StatelessWidget {
 
 class _Logo extends StatelessWidget {
   final double size;
-  const _Logo({this.size = 48});
+
+  /// `true` = solo el emblema recortado en círculo (sin tile blanco).
+  final bool bare;
+  const _Logo({this.size = 48, this.bare = false});
 
   @override
   Widget build(BuildContext context) {
+    final image = Image.asset(
+      'assets/icons/favicon.png',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => Icon(
+        Icons.school_rounded,
+        size: size * 0.55,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    );
+
+    if (bare) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              blurRadius: size * 0.14,
+              offset: Offset(0, size * 0.05),
+            ),
+          ],
+        ),
+        child: ClipOval(child: image),
+      );
+    }
+
     return Container(
       width: size,
       height: size,
@@ -940,15 +1028,7 @@ class _Logo extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: EdgeInsets.all(size * 0.12),
-        child: Image.asset(
-          'assets/icons/favicon.png',
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => Icon(
-            Icons.school_rounded,
-            size: size * 0.55,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
+        child: image,
       ),
     );
   }
