@@ -21,7 +21,7 @@ import '../ui/pages/general_page.dart';
 import '../ui/pages/grades_page.dart';
 import '../ui/pages/home_page.dart';
 import '../ui/pages/info_page.dart';
-import '../ui/pages/levels_page.dart';
+import '../ui/pages/levels_courses_page.dart';
 import '../ui/pages/login_page.dart';
 import '../ui/pages/payments_page.dart';
 import '../ui/pages/students_page.dart';
@@ -48,7 +48,7 @@ const _allDests = <_NavDest>[
   _NavDest(Icons.people_outline, Icons.people, 'Estudiantes', '/students', 'students', 4),
   _NavDest(Icons.school_outlined, Icons.school, 'Profesores', '/teachers', 'teachers', 5),
   _NavDest(Icons.manage_accounts_outlined, Icons.manage_accounts, 'Usuarios', '/users', 'users', 6),
-  _NavDest(Icons.layers_outlined, Icons.layers, 'Niveles', '/levels', 'levels', 7),
+  _NavDest(Icons.layers_outlined, Icons.layers, 'Niveles y Cursos', '/levels', 'levels', 7),
   _NavDest(Icons.settings_outlined, Icons.settings, 'Configuración', '/settings', 'settings', 8),
   _NavDest(Icons.info_outline, Icons.info, 'Información', '/info', null, 9),
 ];
@@ -113,7 +113,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: '/students', builder: (_, _) => const StudentsPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/teachers', builder: (_, _) => const TeachersPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/users', builder: (_, _) => const UsersPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/levels', builder: (_, _) => const LevelsPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/levels', builder: (_, _) => const LevelsCoursesPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/settings', builder: (_, _) => const GeneralPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/info', builder: (_, _) => const InfoPage())]),
         ],
@@ -190,7 +190,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   destinations: navDests.map((d) => NavigationRailDestination(
                     icon: Tooltip(message: d.label, child: Icon(d.icon)),
                     selectedIcon: Tooltip(message: d.label, child: Icon(d.selectedIcon)),
-                    label: Text(d.label, style: const TextStyle(fontSize: 11)),
+                    label: Text(d.label,
+                        style: const TextStyle(fontSize: 11),
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis),
                   )).toList(),
                   trailing: _buildSidebarThemeButton(theme),
                 ),

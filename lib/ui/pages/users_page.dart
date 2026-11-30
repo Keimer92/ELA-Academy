@@ -20,7 +20,7 @@ const _alwaysEnabledPages = ['attendance', 'grades', 'students', 'info'];
 final _pageLabels = <String, String>{
   'students': 'Estudiantes',
   'teachers': 'Profesores',
-  'levels': 'Niveles',
+  'levels': 'Niveles y Cursos',
   'payments': 'Pagos',
   'attendance': 'Asistencia',
   'grades': 'Notas',
