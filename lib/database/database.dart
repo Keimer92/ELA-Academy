@@ -105,6 +105,22 @@ Future<void> _ensureSchema(Database d) async {
   await _migrateD1Config(d);
   _backfillSyncIds(d);
   _backfillEnrollmentDates(d);
+  _backfillLevelStartedAt(d);
+}
+
+/// `level_started_at` marca cuándo empezó el nivel actual del alumno y es lo que
+/// usa el aviso de "toca promover". En los alumnos viejos se deriva de la
+/// inscripción (o del alta) para que el aviso no arranque en cero.
+void _backfillLevelStartedAt(Database d) {
+  try {
+    d.execute(
+      "UPDATE student SET level_started_at = substr("
+      "COALESCE(NULLIF(enrollment_date, ''), NULLIF(substr(created_at, 1, 10), '')), 1, 10) "
+      "WHERE (level_started_at IS NULL OR level_started_at = '') "
+      "AND (enrollment_date IS NOT NULL AND enrollment_date != '' "
+      "     OR created_at IS NOT NULL AND created_at != '')",
+    );
+  } catch (_) {}
 }
 
 /// `enrollment_date` existía en el esquema pero nunca se escribía, así que los
@@ -203,7 +219,7 @@ final Map<String, String> _localSchema = {
       'level TEXT, modality TEXT, '
       'gender TEXT CHECK(gender IN (\'Masculino\',\'Femenino\',\'Otro\')), '
       'status TEXT DEFAULT \'active\' CHECK(status IN (\'active\',\'inactive\',\'graduated\')), '
-      'notes TEXT, curso_id INTEGER, curso_sync_id TEXT, '
+      'notes TEXT, curso_id INTEGER, curso_sync_id TEXT, level_started_at TEXT, '
       'created_at TEXT, updated_at TEXT, deleted_at TEXT'
       ')',
   'attendance':
@@ -336,6 +352,7 @@ final List<String> _localMigrations = [
   'ALTER TABLE student ADD COLUMN curso_sync_id TEXT',
   'ALTER TABLE users ADD COLUMN teacher_sync_id TEXT',
   'ALTER TABLE curso ADD COLUMN teacher_sync_id TEXT',
+  'ALTER TABLE student ADD COLUMN level_started_at TEXT',
   'INSERT INTO student_curso_history (student_id, student_sync_id, curso_id, curso_sync_id, '
       'curso_name, started_at, sync_id, created_at, updated_at) '
       'SELECT s.id, s.sync_id, s.curso_id, c.sync_id, c.name, '
@@ -1007,6 +1024,7 @@ class StudentRecord {
   final String? status;
   final String? notes;
   final int? cursoId;
+  final String? levelStartedAt;
   final String? createdAt;
   final String? updatedAt;
   final String? deletedAt;
@@ -1026,6 +1044,7 @@ class StudentRecord {
     this.status,
     this.notes,
     this.cursoId,
+    this.levelStartedAt,
     this.createdAt,
     this.updatedAt,
     this.deletedAt,
@@ -1094,6 +1113,7 @@ StudentRecord _mapStudent(Row r) => StudentRecord(
   status: r['status'] as String?,
   notes: r['notes'] as String?,
   cursoId: r['curso_id'] as int?,
+  levelStartedAt: r['level_started_at'] as String?,
   createdAt: r['created_at'] as String?,
   updatedAt: r['updated_at'] as String?,
   deletedAt: r['deleted_at'] as String?,
@@ -1127,8 +1147,8 @@ Future<int> createStudent({
   d.execute(
     'INSERT INTO student (name, email, phone, birth_date, enrollment_date, teacher_id, '
     'teacher_sync_id, level, modality, gender, status, curso_id, curso_sync_id, '
-    'sync_id, created_at, updated_at) '
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'level_started_at, sync_id, created_at, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       name,
       email,
@@ -1143,6 +1163,7 @@ Future<int> createStudent({
       status ?? 'active',
       cursoId,
       cursuSyncId,
+      (enrollmentDate ?? ts).substring(0, 10),
       newSyncId(),
       ts,
       ts,
@@ -1184,14 +1205,17 @@ Future<void> updateStudent(
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
-  final prevCursoId =
-      d.select('SELECT curso_id FROM student WHERE id = ?', [id]).firstOrNull?['curso_id'] as int?;
+  final prev = d.select('SELECT curso_id, level FROM student WHERE id = ?', [id]).firstOrNull;
+  final prevCursoId = prev?['curso_id'] as int?;
+  final prevLevel = prev?['level'] as String?;
   final ts = now();
+  final levelChanged = (level ?? '') != (prevLevel ?? '');
   d.execute(
     'UPDATE student SET name = ?, email = ?, phone = ?, birth_date = ?, '
     'enrollment_date = COALESCE(?, enrollment_date), '
     'teacher_id = ?, teacher_sync_id = ?, level = ?, modality = ?, '
-    'gender = ?, status = ?, curso_id = ?, curso_sync_id = ?, updated_at = ? WHERE id = ?',
+    'gender = ?, status = ?, curso_id = ?, curso_sync_id = ?, '
+    'level_started_at = COALESCE(?, level_started_at), updated_at = ? WHERE id = ?',
     [
       name,
       email,
@@ -1206,6 +1230,7 @@ Future<void> updateStudent(
       status,
       cursoId,
       cursoSyncId,
+      levelChanged ? ts.substring(0, 10) : null,
       ts,
       id,
     ],
@@ -1217,6 +1242,27 @@ Future<void> updateStudent(
   for (final cb in dataChangeCallbacks) {
     cb();
   }
+}
+
+/// Fija el nivel actual de un grupo de alumnos (lo usan "Fijar nivel" y
+/// "Promover" de la pantalla Niveles y Cursos) y reinicia el contador de
+/// "toca promover" con la fecha de hoy.
+Future<int> setStudentsLevel(List<int> ids, String level) async {
+  if (ids.isEmpty) return 0;
+  final d = await getDb();
+  final ts = now();
+  final day = ts.substring(0, 10);
+  for (final id in ids) {
+    d.execute(
+      'UPDATE student SET level = ?, level_started_at = ?, updated_at = ? WHERE id = ?',
+      [level, day, ts, id],
+    );
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return ids.length;
 }
 
 Future<void> updateStudentStatus(int id, String status) async {

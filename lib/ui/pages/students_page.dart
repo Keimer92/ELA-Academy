@@ -243,8 +243,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final result = await _showForm(s);
     if (result != null) {
       var cursoId = result['cursoId'] as int?;
-      // Si cambió de nivel o modalidad, el alumno pasa al curso de ese grupo.
-      if (result['level'] != s.level || result['modality'] != s.modality) {
+      // Solo la modalidad reasigna el curso: el nivel avanza dentro de la
+      // misma generación y el alumno no debe salir de ella al promover.
+      if (result['modality'] != s.modality) {
         final c = await getActiveCursoForLevel(
           result['level'] as String?,
           result['modality'] as String?,
@@ -437,16 +438,14 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   if (!isEdit) const SizedBox(height: 16),
                   if (!isEdit)
                     DropdownButtonFormField<int>(
-                      key: ValueKey('curso_${level}_$modality'),
+                      key: ValueKey('curso_${modality ?? ''}'),
                       initialValue: cursoId != null && _cursos.any((c) => c.id == cursoId) ? cursoId : null,
                       decoration: const InputDecoration(
                         labelText: 'Curso',
                         prefixIcon: Icon(Icons.class_outlined, size: 20),
                       ),
                       items: _cursos
-                          .where((c) =>
-                              (level == null || c.level == null || c.level == level) &&
-                              (modality == null || c.modality == null || c.modality == modality))
+                          .where((c) => modality == null || c.modality == null || c.modality == modality)
                           .map((c) => DropdownMenuItem(
                                 value: c.id,
                                 child: Text(c.name, overflow: TextOverflow.ellipsis),

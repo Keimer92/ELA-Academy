@@ -21,6 +21,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   List<ModalityRecord> _modalities = [];
   List<CursoRecord> _cursos = [];
   List<StudentRecord> _students = [];
+  List<TeacherWithCount> _teachers = [];
+  int _cycleMonths = 3;
   bool _loading = true;
   bool _seeded = false;
 
@@ -66,8 +68,11 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       getLevels(),
       getModalities(),
       getAllStudents(),
+      getTeachers(),
+      getSetting('level_cycle_months'),
     ]);
     if (!mounted) return;
+    final cycle = int.tryParse((results[5] as String?) ?? '');
     setState(() {
       _cursos = results[0] as List<CursoRecord>;
       _levels = results[1] as List<LevelRecord>;
@@ -76,6 +81,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           .where((s) => s.status != 'inactive')
           .toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _teachers = results[4] as List<TeacherWithCount>;
+      _cycleMonths = (cycle == null || cycle <= 0) ? 3 : cycle;
       _loading = false;
     });
     if (!_seeded && _editingCurso == null) {
@@ -98,18 +105,53 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _students.where((s) => s.cursoId == c.id).length;
 
   bool _matchesForm(StudentRecord s) =>
-      (_formLevel == null || s.level == null || s.level == _formLevel) &&
-      (_formModality == null || s.modality == null || s.modality == _formModality);
+      _formModality == null || s.modality == null || s.modality == _formModality;
 
   List<StudentRecord> get _unassigned =>
       _students.where((s) => s.cursoId == null && _matchesForm(s)).toList();
 
-  /// Alumnos candidatos a un curso: mismo nivel y modalidad.
+  /// Alumnos candidatos a un curso: misma modalidad. El nivel ya no filtra
+  /// porque cada grupo avanza a su ritmo dentro de la misma generación.
   List<StudentRecord> _candidatesFor(CursoRecord c) => _students
-      .where((s) =>
-          (c.level == null || s.level == null || s.level == c.level) &&
-          (c.modality == null || s.modality == null || s.modality == c.modality))
+      .where((s) => c.modality == null || s.modality == null || s.modality == c.modality)
       .toList();
+
+  List<StudentRecord> _studentsIn(CursoRecord c) =>
+      _students.where((s) => s.cursoId == c.id).toList();
+
+  DateTime? _levelStart(StudentRecord s) {
+    final raw = s.levelStartedAt ?? s.enrollmentDate ?? s.createdAt;
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw.length >= 10 ? raw.substring(0, 10) : raw);
+  }
+
+  /// El alumno ya cumplió la cadencia (3 meses por defecto) en su nivel actual.
+  bool _isDueForPromotion(StudentRecord s) {
+    final start = _levelStart(s);
+    if (start == null) return false;
+    final due = DateTime(start.year, start.month + _cycleMonths, start.day);
+    return !DateTime.now().isBefore(due);
+  }
+
+  List<StudentRecord> _dueIn(CursoRecord c) =>
+      _studentsIn(c).where(_isDueForPromotion).toList();
+
+  /// Niveles realmente presentes en el curso (pueden ser varios si los
+  /// profesores avanzan a distinto ritmo).
+  List<String> _levelsIn(CursoRecord c) {
+    final seen = <String>{};
+    for (final s in _studentsIn(c)) {
+      final l = s.level;
+      if (l != null && l.isNotEmpty) seen.add(l);
+    }
+    return _levels.where(seen.contains).map((l) => l.name).toList();
+  }
+
+  String _nextLevelAfter(String? current) {
+    final idx = _levels.indexWhere((l) => l.name == current);
+    if (idx < 0) return _levels.isEmpty ? '' : _levels.first.name;
+    return _levels[(idx + 1).clamp(0, _levels.length - 1)].name;
+  }
 
   // ── Formulario ──
 
@@ -233,6 +275,126 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         ..clear()
         ..addAll(selected);
     });
+  }
+
+  Future<void> _showLevelDialog(CursoRecord c, {bool promote = false}) async {
+    final inCourse = _studentsIn(c);
+    if (inCourse.isEmpty) {
+      _snack('Este curso todavía no tiene estudiantes');
+      return;
+    }
+    final teacherIds = <int>{
+      for (final s in inCourse)
+        if (s.teacherId != null) s.teacherId!,
+    };
+    final teacherNames = {for (final t in _teachers) t.id: t.name};
+    var teacherSel = -1;
+
+    List<StudentRecord> filtered() => teacherSel == -1
+        ? inCourse
+        : inCourse.where((s) => s.teacherId == teacherSel).toList();
+
+    String groupLevel() {
+      final counts = <String, int>{};
+      for (final s in filtered()) {
+        final l = s.level;
+        if (l != null && l.isNotEmpty) counts[l] = (counts[l] ?? 0) + 1;
+      }
+      if (counts.isEmpty) {
+        return c.level ?? (_levels.isEmpty ? '' : _levels.first.name);
+      }
+      return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    }
+
+    var target = _nextLevelAfter(groupLevel());
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final list = filtered();
+          final changing = list.where((s) => s.level != target).length;
+          return AlertDialog(
+            title: Text(promote ? 'Promover nivel' : 'Nivel del grupo'),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'El curso agrupa la generación; el nivel lo lleva cada alumno.',
+                    style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurface.withAlpha(150)),
+                  ),
+                  const SizedBox(height: 16),
+                  if (teacherIds.length > 1) ...[
+                    DropdownButtonFormField<int>(
+                      initialValue: teacherSel,
+                      decoration: const InputDecoration(
+                        labelText: 'Profesor',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem(value: -1, child: Text('Todos los profesores')),
+                        ...teacherIds.map((id) => DropdownMenuItem(
+                              value: id,
+                              child: Text(teacherNames[id] ?? 'Profesor'),
+                            )),
+                      ],
+                      onChanged: (v) => setD(() {
+                        teacherSel = v ?? -1;
+                        target = _nextLevelAfter(groupLevel());
+                      }),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  DropdownButtonFormField<String>(
+                    initialValue: _levels.any((l) => l.name == target) ? target : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Nivel destino',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _levels
+                        .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
+                        .toList(),
+                    onChanged: (v) => setD(() {
+                      if (v != null) target = v;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    changing == 0
+                        ? '${list.length} estudiante(s) ya están en $target (se reinicia el contador)'
+                        : '$changing de ${list.length} estudiante(s) pasarán a $target',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(promote ? 'Promover' : 'Aplicar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+    final ids = filtered().map((s) => s.id).toList();
+    await setStudentsLevel(ids, target);
+    if (!mounted) return;
+    _snack('${ids.length} estudiante(s) en $target');
+    await _load();
   }
 
   Future<void> _manageCursoStudents(CursoRecord c) async {
@@ -748,8 +910,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   Widget _cursoRow(ThemeData theme, CursoRecord c, {bool compact = false}) {
     final isActive = c.status == 'active';
     final enrolled = _enrolledIn(c);
+    final levels = _levelsIn(c);
+    final due = _dueIn(c).length;
     final meta = [
-      if (c.level != null) c.level!,
+      levels.isEmpty ? (c.level ?? 'Sin nivel') : levels.join(', '),
       if (c.modality != null) c.modality!,
       '${c.startYear ?? '?'} - ${c.endYear ?? '?'}',
       '$enrolled estudiante${enrolled == 1 ? '' : 's'}',
@@ -795,6 +959,24 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                               fontWeight: FontWeight.w600,
                               color: isActive ? Colors.green.shade700 : Colors.grey.shade600)),
                     ),
+                    if (due > 0) ...[
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: '$due estudiante(s) llevan $_cycleMonths meses o más en su nivel',
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text('$due por promover',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.amber.shade900)),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -818,6 +1000,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     }
                   case 'enroll':
                     _manageCursoStudents(c);
+                  case 'level':
+                    _showLevelDialog(c);
+                  case 'promote':
+                    _showLevelDialog(c, promote: true);
                   case 'edit':
                     _startEditCurso(c);
                   case 'delete':
@@ -829,6 +1015,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   value: 'toggle',
                   child: Text(isActive ? 'Cerrar curso' : 'Activar curso'),
                 ),
+                const PopupMenuItem(value: 'level', child: Text('Nivel del grupo…')),
+                const PopupMenuItem(value: 'promote', child: Text('Promover al siguiente nivel')),
                 const PopupMenuItem(value: 'enroll', child: Text('Matricular estudiantes')),
                 const PopupMenuItem(value: 'edit', child: Text('Editar')),
                 const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
@@ -838,6 +1026,12 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                IconButton(
+                  icon: Icon(Icons.trending_up, size: 16, color: theme.colorScheme.primary),
+                  tooltip: 'Nivel del grupo',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _showLevelDialog(c),
+                ),
                 if (isActive)
                   IconButton(
                     icon: Icon(Icons.lock_outline, size: 16, color: Colors.orange.shade600),
