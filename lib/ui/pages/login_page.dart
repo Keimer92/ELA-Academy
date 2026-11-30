@@ -646,10 +646,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
         ],
       ),
       child: Center(
-        child: Theme(
-          data: theme.copyWith(inputDecorationTheme: _loginInputTheme(theme)),
-          child: wide ? SingleChildScrollView(child: column) : column,
-        ),
+        child: wide ? SingleChildScrollView(child: column) : column,
       ),
     );
 
@@ -713,38 +710,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
       ),
     );
   }
-}
-
-InputDecorationTheme _loginInputTheme(ThemeData theme) {
-  final isDark = theme.brightness == Brightness.dark;
-  final radius = BorderRadius.circular(12);
-  final fill = isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF5F5F7);
-  final line = isDark ? const Color(0xFF3A3A3C) : const Color(0xFFE3E3E8);
-  return InputDecorationTheme(
-    filled: true,
-    fillColor: fill,
-    isDense: false,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-    labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13.5),
-    floatingLabelStyle: TextStyle(color: theme.colorScheme.primary, fontSize: 12.5),
-    hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7), fontSize: 13),
-    prefixIconColor: theme.colorScheme.onSurfaceVariant,
-    suffixIconColor: theme.colorScheme.onSurfaceVariant,
-    border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: line)),
-    enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: line)),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: radius,
-      borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.6),
-    ),
-    errorBorder: OutlineInputBorder(
-      borderRadius: radius,
-      borderSide: BorderSide(color: theme.colorScheme.error),
-    ),
-    focusedErrorBorder: OutlineInputBorder(
-      borderRadius: radius,
-      borderSide: BorderSide(color: theme.colorScheme.error, width: 1.6),
-    ),
-  );
 }
 
 /// Fondo del login: degradado neutro con dos resplandores del acento.
