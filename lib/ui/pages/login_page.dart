@@ -8,6 +8,7 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/d1_sync.dart';
+import '../components/user_avatar.dart';
 import '../design/app_dialog.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
@@ -32,6 +33,16 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   String _schoolName = kAppName;
   final _passwordFocus = FocusNode();
   final _userFocus = FocusNode();
+
+  /// Registro del usuario elegido en el desplegable (para su avatar).
+  UserRecord? get _selectedUserRecord {
+    final login = _selectedUser;
+    if (login == null) return null;
+    for (final u in _users) {
+      if ((u.username ?? u.name) == login) return u;
+    }
+    return null;
+  }
 
   /// Campo con el foco: `user`, `pass` o `null`. Sirve para el halo de luz
   /// compartido entre los dos inputs.
@@ -466,9 +477,17 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                     focusNode: _userFocus,
                     initialValue: _selectedUser,
                     isExpanded: true,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Usuario',
-                    prefixIcon: Icon(Icons.person_outline),
+                    prefixIcon: _selectedUserRecord == null
+                        ? const Icon(Icons.person_outline)
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: UserAvatar(
+                              username: _selectedUserRecord!.username ?? _selectedUserRecord!.name,
+                              size: 26,
+                            ),
+                          ),
                   ),
                   items: _users.map((u) {
                     final roleColor = u.role == 'Administrador'
@@ -480,19 +499,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       value: (u.username ?? u.name),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            radius: 14,
-                            backgroundColor: u.role == 'Administrador'
+                          UserAvatar(
+                            username: u.username ?? u.name,
+                            size: 28,
+                            color: u.role == 'Administrador'
                                 ? theme.colorScheme.primaryContainer
                                 : theme.colorScheme.secondaryContainer,
-                            child: Text(
-                              u.name.isNotEmpty ? u.name[0].toUpperCase() : 'U',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                                color: roleColor,
-                              ),
-                            ),
+                            textColor: roleColor,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
