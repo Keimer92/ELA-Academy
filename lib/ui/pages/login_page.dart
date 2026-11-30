@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,7 +16,7 @@ class LoginPage extends ConsumerStatefulWidget {
   ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProviderStateMixin {
+class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateMixin {
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
@@ -58,18 +60,51 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
     CurvedAnimation(parent: _intro, curve: const Interval(0.12, 1, curve: Curves.easeOutCubic)),
   );
 
+  /// Animación ambiental: el logo flota y los resplandores respiran.
+  late final AnimationController _ambient = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 7),
+  );
+
+  /// Sacudida de la tarjeta cuando falla el login.
+  late final AnimationController _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+
+  /// Entrada escalonada de los campos del formulario.
+  late final List<Animation<double>> _fieldFade = List.generate(4, (i) {
+    return CurvedAnimation(
+      parent: _intro,
+      curve: Interval(0.22 + i * 0.08, 1, curve: Curves.easeOutCubic),
+    );
+  });
+  late final List<Animation<Offset>> _fieldSlide = List.generate(4, (i) {
+    return Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(_fieldFade[i]);
+  });
+
   @override
   void initState() {
     super.initState();
+    _ambient.repeat(reverse: true);
     _checkAuth();
   }
 
   @override
   void dispose() {
     _intro.dispose();
+    _ambient.dispose();
+    _shake.dispose();
     _passwordCtrl.dispose();
     _passwordFocus.dispose();
     super.dispose();
+  }
+
+  Widget _stagger(int index, Widget child) {
+    return FadeTransition(
+      opacity: _fieldFade[index],
+      child: SlideTransition(position: _fieldSlide[index], child: child),
+    );
   }
 
   Future<void> _checkAuth() async {
@@ -111,6 +146,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
       }
     } catch (e) {
       setState(() => _error = _extractError(e));
+      _shake.forward(from: 0);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -291,7 +327,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
       return Scaffold(
         body: Stack(
           children: [
-            Positioned.fill(child: _LoginBackdrop(theme: loadingTheme)),
+            Positioned.fill(child: _LoginBackdrop(theme: loadingTheme, ambient: _ambient)),
             Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -355,6 +391,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
           ),
           const SizedBox(height: 26),
         ],
+                _stagger(
+                  0,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                 DropdownButtonFormField<String>(
                   initialValue: _selectedUser,
                   isExpanded: true,
@@ -496,8 +537,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
                     ),
                   ],
                 ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 18),
-                SizedBox(
+                _stagger(
+                  1,
+                  SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: (_selectedUser == null || _loading) ? null : _login,
@@ -524,6 +570,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
                           ),
                   ),
                 ),
+                  ),
       ],
     );
 
@@ -549,18 +596,26 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
       ),
     );
 
-    final animatedCard = ScaleTransition(
-      scale: _cardScale,
-      child: FadeTransition(
-        opacity: _cardFade,
-        child: SlideTransition(position: _cardSlide, child: formCard),
+    final animatedCard = AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) {
+        final t = _shake.value;
+        final dx = math.sin(t * math.pi * 6) * 9 * (1 - t);
+        return Transform.translate(offset: Offset(dx, 0), child: child);
+      },
+      child: ScaleTransition(
+        scale: _cardScale,
+        child: FadeTransition(
+          opacity: _cardFade,
+          child: SlideTransition(position: _cardSlide, child: formCard),
+        ),
       ),
     );
 
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(child: _LoginBackdrop(theme: theme)),
+          Positioned.fill(child: _LoginBackdrop(theme: theme, ambient: _ambient)),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -579,7 +634,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with SingleTickerProvider
                                   opacity: _brandFade,
                                   child: SlideTransition(
                                     position: _brandSlide,
-                                    child: _BrandPanel(theme: theme, schoolName: _schoolName),
+                                    child: _BrandPanel(
+                                      theme: theme,
+                                      schoolName: _schoolName,
+                                      ambient: _ambient,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -634,7 +693,8 @@ InputDecorationTheme _loginInputTheme(ThemeData theme) {
 /// Fondo del login: degradado neutro con dos resplandores del acento.
 class _LoginBackdrop extends StatelessWidget {
   final ThemeData theme;
-  const _LoginBackdrop({required this.theme});
+  final Animation<double> ambient;
+  const _LoginBackdrop({required this.theme, required this.ambient});
 
   @override
   Widget build(BuildContext context) {
@@ -650,19 +710,31 @@ class _LoginBackdrop extends StatelessWidget {
               : [const Color(0xFFF8F8FB), const Color(0xFFECEEF5)],
         ),
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            left: -140,
-            top: -160,
-            child: _Glow(color: primary.withValues(alpha: isDark ? 0.24 : 0.15), size: 440),
-          ),
-          Positioned(
-            right: -120,
-            bottom: -140,
-            child: _Glow(color: primary.withValues(alpha: isDark ? 0.18 : 0.10), size: 400),
-          ),
-        ],
+      child: AnimatedBuilder(
+        animation: ambient,
+        builder: (context, _) {
+          final pulse = 0.82 + 0.18 * ambient.value;
+          return Stack(
+            children: [
+              Positioned(
+                left: -140,
+                top: -160,
+                child: Opacity(
+                  opacity: pulse,
+                  child: _Glow(color: primary.withValues(alpha: isDark ? 0.24 : 0.15), size: 440),
+                ),
+              ),
+              Positioned(
+                right: -120,
+                bottom: -140,
+                child: Opacity(
+                  opacity: 0.82 + 0.18 * (1 - ambient.value),
+                  child: _Glow(color: primary.withValues(alpha: isDark ? 0.18 : 0.10), size: 400),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -690,7 +762,8 @@ class _Glow extends StatelessWidget {
 class _BrandPanel extends StatelessWidget {
   final ThemeData theme;
   final String schoolName;
-  const _BrandPanel({required this.theme, required this.schoolName});
+  final Animation<double> ambient;
+  const _BrandPanel({required this.theme, required this.schoolName, required this.ambient});
 
   @override
   Widget build(BuildContext context) {
@@ -720,35 +793,68 @@ class _BrandPanel extends StatelessWidget {
               child: _Glow(color: Colors.white.withValues(alpha: 0.10), size: 280),
             ),
             Padding(
-              padding: const EdgeInsets.all(40),
+              padding: const EdgeInsets.fromLTRB(40, 38, 40, 32),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const _Logo(size: 48),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          schoolName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    schoolName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                      height: 1.2,
+                    ),
                   ),
-                  const Spacer(),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final side = math
+                            .min(constraints.maxWidth * 0.78, constraints.maxHeight * 0.94)
+                            .clamp(90.0, 300.0);
+                        return Center(
+                          child: AnimatedBuilder(
+                            animation: ambient,
+                            builder: (context, child) {
+                              final t = ambient.value * 2 * math.pi;
+                              return Transform.translate(
+                                offset: Offset(0, math.sin(t) * 7),
+                                child: child,
+                              );
+                            },
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Container(
+                                  width: side * 1.45,
+                                  height: side * 1.45,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: RadialGradient(
+                                      colors: [
+                                        Colors.white.withValues(alpha: 0.20),
+                                        Colors.white.withValues(alpha: 0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                _Logo(size: side),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   const Text(
                     'Todo tu colegio,\nen un solo lugar.',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 34,
+                      fontSize: 32,
                       fontWeight: FontWeight.w700,
                       height: 1.15,
                       letterSpacing: -0.8,
@@ -763,7 +869,7 @@ class _BrandPanel extends StatelessWidget {
                       height: 1.4,
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
                   const _Feature(icon: Icons.people_alt_outlined, label: 'Estudiantes y profesores'),
                   const _Feature(icon: Icons.payments_outlined, label: 'Pagos y recibos al día'),
                   const _Feature(icon: Icons.cloud_done_outlined, label: 'Sincronización en la nube'),
