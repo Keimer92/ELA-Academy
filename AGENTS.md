@@ -42,6 +42,7 @@
 - Look macOS centralizado en `app_theme.dart`: fondos neutros (el acento tiñe controles, no el background), tipografía del sistema (Segoe UI), todos los component themes definidos ahí — no estilos inline por página
 - Temas: modo `system|light|dark` (setting `theme_mode`, default `system`) + acento (setting `theme`, 9 ids sin sufijo). `AppTheme.fromId()` y `parseThemeMode()` normalizan valores legacy sin escribir en DB. Selector en `_showThemePicker()` de `app_router.dart`
 - Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: archivo DB `school_tracker.db`, los settings `d1_worker_url`/`d1_school_key`/`d1_device_id` (se migran tal cual a `d1_config`), las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
+- **Ubicación de la base de datos:** `appDataDirectory()` en `database.dart` → en Windows `%LOCALAPPDATA%\ELA Academy\school_tracker.db`; en el resto, `getApplicationSupportDirectory()`. **Ya no se usa Documentos** (carpeta expuesta a sincronización/backup del sistema). `getDb()` migra una sola vez el `school_tracker.db` legacy de Documentos junto con `-wal`/`-shm` (rename y, si falla, copia+borrado).
 
 ## Key Files
 | File | Purpose |

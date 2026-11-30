@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as dart_math;
 
 import 'package:crypto/crypto.dart';
@@ -61,11 +62,54 @@ final List<DataChangeCallback> dataChangeCallbacks = [];
 
 Database? _db;
 
+const String _dbFileName = 'school_tracker.db';
+
+/// Carpeta de datos de la app. En Windows vive en `%LOCALAPPDATA%\ELA Academy`
+/// (no en Documentos: esa carpeta se sincroniza/respalda por el sistema y es
+/// demasiado expuesta). En el resto de plataformas se usa el directorio de
+/// soporte de la app.
+Future<Directory> appDataDirectory() async {
+  if (Platform.isWindows) {
+    final local = Platform.environment['LOCALAPPDATA'];
+    if (local != null && local.trim().isNotEmpty) {
+      final dir = Directory(p.join(local, 'ELA Academy'));
+      if (!await dir.exists()) await dir.create(recursive: true);
+      return dir;
+    }
+  }
+  final support = await getApplicationSupportDirectory();
+  if (!await support.exists()) await support.create(recursive: true);
+  return support;
+}
+
+/// Mueve la base de datos (y su WAL/SHM) desde Documentos a la nueva carpeta.
+/// Solo actúa una vez: si ya existe la base nueva, no toca nada.
+Future<void> _migrateLegacyDb(String newPath) async {
+  if (File(newPath).existsSync()) return;
+  final legacyDir = await getApplicationDocumentsDirectory();
+  final legacyPath = p.join(legacyDir.path, _dbFileName);
+  if (!File(legacyPath).existsSync()) return;
+  for (final suffix in ['', '-wal', '-shm']) {
+    final src = File('$legacyPath$suffix');
+    if (!src.existsSync()) continue;
+    try {
+      await src.rename('$newPath$suffix');
+    } catch (_) {
+      // Distinto volumen o archivo bloqueado: copiar y borrar.
+      try {
+        await src.copy('$newPath$suffix');
+        await src.delete();
+      } catch (_) {}
+    }
+  }
+}
+
 Future<Database> getDb() async {
   if (_db != null) return _db!;
   await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
-  final folder = await getApplicationDocumentsDirectory();
-  final path = p.join(folder.path, 'school_tracker.db');
+  final folder = await appDataDirectory();
+  final path = p.join(folder.path, _dbFileName);
+  await _migrateLegacyDb(path);
   _db = sqlite3.open(path);
   _db!.execute('PRAGMA journal_mode=WAL');
   _db!.execute('PRAGMA foreign_keys=ON');
