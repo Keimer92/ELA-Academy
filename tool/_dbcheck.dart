@@ -11,7 +11,7 @@ void main(List<String> args) {
   }
   final c = db.select('SELECT * FROM d1_config');
   for (final r in c) {
-    print('d1_config: ${r.columns.map((k) => "$k=${r[k]}").join(" | ")}');
+    print('d1_config: id=${r['id']} pull=${r['pull_cursor']} push=${r['push_cursor']} upd=${r['updated_at']}');
   }
   db.dispose();
 }
