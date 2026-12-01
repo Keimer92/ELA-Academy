@@ -783,6 +783,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                         )
                       : Column(
                           mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             FadeTransition(
                               opacity: _brandFade,
@@ -928,22 +929,43 @@ class _BrandPanel extends StatelessWidget {
     );
   }
 
-  /// Cabecera de móvil: logo grande, nombre y lema, sin la lista de funciones.
+  /// Cabecera de móvil: mismo contenido que el panel lateral, apilado.
   Widget _buildCompact() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+      padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AnimatedBuilder(
-            animation: ambient,
-            builder: (context, child) => Transform.translate(
-              offset: Offset(0, math.sin(ambient.value * 2 * math.pi) * 4),
-              child: child,
+          Center(
+            child: AnimatedBuilder(
+              animation: ambient,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(0, math.sin(ambient.value * 2 * math.pi) * 5),
+                child: child,
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 150,
+                    height: 150,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          Colors.white.withValues(alpha: 0.20),
+                          Colors.white.withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const _Logo(size: 104, bare: true),
+                ],
+              ),
             ),
-            child: const _Logo(size: 84, bare: true),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Text(
             schoolName,
             textAlign: TextAlign.center,
@@ -951,22 +973,38 @@ class _BrandPanel extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 17,
+              fontSize: 20,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
+              letterSpacing: -0.4,
               height: 1.2,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 16),
+          const Text(
+            'Todo tu colegio,\nen un solo lugar.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+              letterSpacing: -0.7,
+            ),
+          ),
+          const SizedBox(height: 12),
           Text(
-            'Todo tu colegio, en un solo lugar.',
+            'Estudiantes, pagos, asistencia y recibos, siempre a mano.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 12.5,
-              height: 1.35,
+              fontSize: 13.5,
+              height: 1.4,
             ),
           ),
+          const SizedBox(height: 24),
+          const _Feature(icon: Icons.people_alt_outlined, label: 'Estudiantes y profesores'),
+          const _Feature(icon: Icons.payments_outlined, label: 'Pagos y recibos al día'),
+          const _Feature(icon: Icons.cloud_done_outlined, label: 'Sincronización en la nube'),
         ],
       ),
     );

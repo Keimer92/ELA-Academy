@@ -33,11 +33,17 @@ class D1TableSpec {
   final List<String> pk;
   final List<D1Computed> computed;
 
+  /// Columnas que identifican la fila además del `sync_id` (p. ej. el nombre
+  /// de un nivel). Sirven para no chocar contra un UNIQUE local cuando la
+  /// misma entidad llegó del servidor con otro `sync_id`.
+  final List<String> naturalKey;
+
   const D1TableSpec({
     required this.name,
     required this.cols,
     required this.pk,
     this.computed = const [],
+    this.naturalKey = const [],
   });
 }
 
@@ -91,18 +97,18 @@ const d1Tables = <D1TableSpec>[
     'payment_method', 'concept', 'status', 'month', 'year', 'discount',
     'fine', 'created_at', 'updated_at', 'deleted_at', 'whatsapp_pending',
   ]),
-  D1TableSpec(name: 'level', pk: ['sync_id'], cols: [
+  D1TableSpec(name: 'level', pk: ['sync_id'], naturalKey: ['name'], cols: [
     'id', 'sync_id', 'name', 'display_order', 'created_at',
     'updated_at', 'deleted_at',
   ]),
-  D1TableSpec(name: 'modality', pk: ['sync_id'], cols: [
+  D1TableSpec(name: 'modality', pk: ['sync_id'], naturalKey: ['name'], cols: [
     'id', 'sync_id', 'name', 'created_at', 'updated_at',
   ]),
   D1TableSpec(name: 'grade', pk: ['sync_id'], computed: [_computedStudent], cols: [
     'id', 'sync_id', 'student_id', 'level', 'score', 'max_score',
     'grading_period', 'comment', 'created_at', 'updated_at',
   ]),
-  D1TableSpec(name: 'payment_exemption', pk: ['sync_id'], computed: [_computedStudent], cols: [
+  D1TableSpec(name: 'payment_exemption', pk: ['sync_id'], computed: [_computedStudent], naturalKey: ['student_id', 'month', 'year'], cols: [
     'id', 'sync_id', 'student_id', 'month', 'year', 'created_at',
     'updated_at',
   ]),
@@ -603,6 +609,7 @@ class D1SyncEngine {
     final sid = row['sync_id'] as String?;
     if (sid == null || sid.isEmpty) return false;
     row.remove('id');
+    _adoptRemoteSyncId(d, spec, row, sid);
     if (spec.name == 'grade' && !_dropDuplicateGrade(d, row, sid)) return false;
     final exists = d.select('SELECT id, updated_at FROM ${spec.name} WHERE sync_id = ?', [sid]);
     if (exists.isEmpty) {
@@ -611,6 +618,29 @@ class D1SyncEngine {
       _update(d, spec.name, 'sync_id', sid, row);
     }
     return true;
+  }
+
+  /// Los niveles y las modalidades se siembran localmente con nombres fijos, así
+  /// que la misma fila llega del servidor con otro `sync_id` y el INSERT choca
+  /// contra el UNIQUE local. Se adopta el `sync_id` del servidor para que la
+  /// fila converja y los pulls siguientes la encuentren por `sync_id`.
+  void _adoptRemoteSyncId(
+    Database d,
+    D1TableSpec spec,
+    Map<String, dynamic> row,
+    String sid,
+  ) {
+    if (spec.naturalKey.isEmpty) return;
+    final args = spec.naturalKey.map((c) => row[c]).toList();
+    if (args.any((v) => v == null)) return;
+    final where = spec.naturalKey.map((c) => '$c = ?').join(' AND ');
+    final same = d.select('SELECT id, sync_id FROM ${spec.name} WHERE $where', args);
+    if (same.isEmpty) return;
+    if (same.first['sync_id'] == sid) return;
+    d.execute('UPDATE ${spec.name} SET sync_id = ? WHERE id = ?', [
+      sid,
+      same.first['id'],
+    ]);
   }
 
   /// Las notas se identifican localmente por (estudiante, nivel) pero viajan por
