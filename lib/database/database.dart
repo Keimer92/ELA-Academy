@@ -834,26 +834,6 @@ class CreatedTeacher {
   });
 }
 
-String _slugifyUsername(String input) {
-  const accents = {
-    'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a',
-    'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e',
-    'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i',
-    'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o',
-    'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u',
-    'ñ': 'n', 'ç': 'c',
-  };
-  final buf = StringBuffer();
-  for (final ch in input.trim().toLowerCase().split('')) {
-    buf.write(accents[ch] ?? ch);
-  }
-  final slug = buf
-      .toString()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '.')
-      .replaceAll(RegExp(r'^\.+|\.+$'), '');
-  return slug.isEmpty ? 'profesor' : slug;
-}
-
 String uniqueUsername(Database d, String name, {int? excludeId}) {
   bool taken(String candidate) {
     // Los usuarios eliminados (soft delete) liberan su nombre: si no se
@@ -866,15 +846,16 @@ String uniqueUsername(Database d, String name, {int? excludeId}) {
     return excludeId == null || rows.first['id'] != excludeId;
   }
 
+  // El usuario es literal: si se escribe "Melida Alduvin", ese es su usuario.
+  // Solo se añade un número detrás del mismo nombre cuando ese nombre ya está
+  // ocupado por otra cuenta viva; nunca se genera un slug tipo "melida.alduvin".
   final raw = name.trim();
   if (!taken(raw)) return raw;
-  final base = _slugifyUsername(raw);
-  if (!taken(base)) return base;
   var i = 2;
-  while (taken('$base$i')) {
+  while (taken('$raw $i')) {
     i++;
   }
-  return '$base$i';
+  return '$raw $i';
 }
 
 /// Crea el profesor, su usuario Staff y (opcionalmente) su curso inicial en una
