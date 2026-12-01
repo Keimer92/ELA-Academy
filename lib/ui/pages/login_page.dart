@@ -443,27 +443,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
           Text('Inicia sesión para continuar.',
               style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 28),
-        ] else ...[
-          Row(
-            children: [
-              const _Logo(size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_schoolName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                    Text('Acceso al sistema',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 26),
         ],
                 _stagger(
                   0,
@@ -489,6 +468,21 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                             ),
                           ),
                   ),
+                  // El avatar del campo cerrado lo pone `prefixIcon`; sin esto
+                  // el elemento elegido se dibuja también con su avatar y sale
+                  // duplicado.
+                  selectedItemBuilder: (context) => _users
+                      .map((u) => Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${u.name} — ${u.role}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                          ))
+                      .toList(),
                   items: _users.map((u) {
                     final roleColor = u.role == 'Administrador'
                         ? theme.colorScheme.primary
@@ -729,7 +723,25 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                             ],
                           ),
                         )
-                      : animatedCard,
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FadeTransition(
+                              opacity: _brandFade,
+                              child: SlideTransition(
+                                position: _brandSlide,
+                                child: _BrandPanel(
+                                  theme: theme,
+                                  schoolName: _schoolName,
+                                  ambient: _ambient,
+                                  compact: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            animatedCard,
+                          ],
+                        ),
                 ),
               ),
             ),
@@ -808,12 +820,21 @@ class _Glow extends StatelessWidget {
   }
 }
 
-/// Panel de marca (solo escritorio).
+/// Panel de marca: tarjeta lateral en escritorio y cabecera apilada en móvil.
 class _BrandPanel extends StatelessWidget {
   final ThemeData theme;
   final String schoolName;
   final Animation<double> ambient;
-  const _BrandPanel({required this.theme, required this.schoolName, required this.ambient});
+
+  /// `true` = versión apilada sobre el formulario (pantallas estrechas).
+  final bool compact;
+
+  const _BrandPanel({
+    required this.theme,
+    required this.schoolName,
+    required this.ambient,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -842,7 +863,59 @@ class _BrandPanel extends StatelessWidget {
               bottom: -80,
               child: _Glow(color: Colors.white.withValues(alpha: 0.10), size: 280),
             ),
-            Padding(
+            if (compact) _buildCompact() else _buildWide(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Cabecera de móvil: logo grande, nombre y lema, sin la lista de funciones.
+  Widget _buildCompact() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: ambient,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, math.sin(ambient.value * 2 * math.pi) * 4),
+              child: child,
+            ),
+            child: const _Logo(size: 84, bare: true),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            schoolName,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Todo tu colegio, en un solo lugar.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.78),
+              fontSize: 12.5,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWide() {
+    return Padding(
               padding: const EdgeInsets.fromLTRB(40, 38, 40, 32),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -925,11 +998,7 @@ class _BrandPanel extends StatelessWidget {
                   const _Feature(icon: Icons.cloud_done_outlined, label: 'Sincronización en la nube'),
                 ],
               ),
-            ),
-          ],
-        ),
-      ),
-    );
+            );
   }
 }
 
