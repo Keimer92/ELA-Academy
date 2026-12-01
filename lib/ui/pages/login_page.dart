@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
 import '../../services/d1_sync.dart';
+import '../../services/sync_provider.dart';
 import '../components/user_avatar.dart';
 import '../design/app_dialog.dart';
 import '../design/app_snack.dart';
@@ -187,7 +189,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
       // usuarios antes de mandar a crear un administrador local.
       var restored = <UserRecord>[];
       try {
-        await D1SyncEngine().syncNow().timeout(const Duration(seconds: 20));
+        await ref.read(syncStateProvider.notifier).syncNow();
         restored = await getUsers();
       } catch (_) {
         restored = <UserRecord>[];
@@ -215,11 +217,21 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
     });
     _listenForChanges();
     _intro.forward();
+    // La lista local se pinta al instante; en paralelo se pide la de la nube.
+    unawaited(_refreshFromCloud());
     final stored = await checkAuth();
     if (stored != null && mounted) {
       ref.read(authStateProvider.notifier).state = stored;
       context.go('/');
     }
+  }
+
+  /// Trae usuarios y avatares de la nube al abrir el login. La lista local ya
+  /// está visible y se refresca sola cuando el pull termina.
+  Future<void> _refreshFromCloud() async {
+    if (!await D1Config.isConfigured()) return;
+    await ref.read(syncStateProvider.notifier).syncNow();
+    if (mounted) await _reloadUsers();
   }
 
   /// La lista se cargaba solo al abrir la página: si una sincronización traía
@@ -929,82 +941,96 @@ class _BrandPanel extends StatelessWidget {
     );
   }
 
-  /// Cabecera de móvil: mismo contenido que el panel lateral, apilado.
+  /// Cabecera de móvil: mismo contenido que el panel lateral, en formato
+  /// horizontal para que quepa junto al formulario sin scroll.
   Widget _buildCompact() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: AnimatedBuilder(
-              animation: ambient,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(0, math.sin(ambient.value * 2 * math.pi) * 5),
-                child: child,
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 150,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          Colors.white.withValues(alpha: 0.20),
-                          Colors.white.withValues(alpha: 0),
-                        ],
+          Row(
+            children: [
+              AnimatedBuilder(
+                animation: ambient,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(0, math.sin(ambient.value * 2 * math.pi) * 4),
+                  child: child,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 88,
+                      height: 88,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0.20),
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const _Logo(size: 104, bare: true),
-                ],
+                    const _Logo(size: 62, bare: true),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      schoolName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Todo tu colegio, en un solo lugar.',
+                      maxLines: 2,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Estudiantes, pagos, asistencia y recibos.',
+                      maxLines: 2,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.74),
+                        fontSize: 11.5,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          Text(
-            schoolName,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-              height: 1.2,
-            ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 14,
+            runSpacing: 8,
+            children: const [
+              _FeatureChip(icon: Icons.people_alt_outlined, label: 'Estudiantes'),
+              _FeatureChip(icon: Icons.payments_outlined, label: 'Pagos'),
+              _FeatureChip(icon: Icons.cloud_done_outlined, label: 'Nube'),
+            ],
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'Todo tu colegio,\nen un solo lugar.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              height: 1.15,
-              letterSpacing: -0.7,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Estudiantes, pagos, asistencia y recibos, siempre a mano.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 13.5,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 24),
-          const _Feature(icon: Icons.people_alt_outlined, label: 'Estudiantes y profesores'),
-          const _Feature(icon: Icons.payments_outlined, label: 'Pagos y recibos al día'),
-          const _Feature(icon: Icons.cloud_done_outlined, label: 'Sincronización en la nube'),
         ],
       ),
     );
@@ -1095,6 +1121,32 @@ class _BrandPanel extends StatelessWidget {
                 ],
               ),
             );
+  }
+}
+
+/// Característica en formato compacto para la cabecera de móvil.
+class _FeatureChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _FeatureChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.90)),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.90),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
   }
 }
 

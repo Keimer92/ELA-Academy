@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../database/database.dart';
@@ -112,7 +113,7 @@ const d1Tables = <D1TableSpec>[
     'id', 'sync_id', 'student_id', 'month', 'year', 'created_at',
     'updated_at',
   ]),
-  D1TableSpec(name: 'users', pk: ['sync_id'], computed: [_computedTeacher], cols: [
+  D1TableSpec(name: 'users', pk: ['sync_id'], computed: [_computedTeacher], naturalKey: ['teacher_id'], cols: [
     'id', 'sync_id', 'name', 'username', 'role', 'password_hash',
     'permissions', 'teacher_id', 'created_at', 'updated_at', 'deleted_at',
   ]),
@@ -252,7 +253,16 @@ class D1SyncResult {
   final int pulled;
   final int deleted;
 
-  const D1SyncResult({this.pushed = 0, this.pulled = 0, this.deleted = 0});
+  /// Filas del pull que no se pudieron aplicar (p. ej. chocan con un UNIQUE
+  /// local). Se descartan una a una para que el resto del pull sí se aplique.
+  final int failed;
+
+  const D1SyncResult({
+    this.pushed = 0,
+    this.pulled = 0,
+    this.deleted = 0,
+    this.failed = 0,
+  });
 }
 
 class D1Socket {
@@ -483,6 +493,7 @@ class D1SyncEngine {
     final pull = await client.pull({'deviceId': deviceId, 'since': pullFrom});
     var pulled = 0;
     var deleted = 0;
+    var failed = 0;
 
     final rowsByTable = (pull['rows'] as Map<String, dynamic>?) ?? const {};
     for (final spec in d1Tables) {
@@ -490,7 +501,15 @@ class D1SyncEngine {
       if (rawRows is! List || rawRows.isEmpty) continue;
       for (final raw in rawRows) {
         if (raw is! Map) continue;
-        if (_applyPulledRow(d, spec, Map<String, dynamic>.from(raw))) pulled++;
+        // Una fila que choca con un UNIQUE local (niveles sembrados, dos
+        // usuarios para el mismo profesor…) no puede tumbar el pull entero:
+        // los settings, que van al final, nunca llegarían.
+        try {
+          if (_applyPulledRow(d, spec, Map<String, dynamic>.from(raw))) pulled++;
+        } catch (e) {
+          failed++;
+          debugPrint('[SYNC] fila descartada en ${spec.name}: $e');
+        }
       }
     }
 
@@ -525,7 +544,12 @@ class D1SyncEngine {
       applyingRemoteChanges = false;
     }
 
-    return D1SyncResult(pushed: pushed, pulled: pulled, deleted: deleted);
+    return D1SyncResult(
+      pushed: pushed,
+      pulled: pulled,
+      deleted: deleted,
+      failed: failed,
+    );
   }
 
   List<Map<String, dynamic>> _selectForPush(

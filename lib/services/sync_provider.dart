@@ -183,7 +183,10 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
         syncing: false,
         pending: false,
         lastSyncTime: DateTime.now(),
-        lastResult: '${result.pushed} enviados, ${result.pulled} recibidos',
+        lastResult: result.failed == 0
+            ? '${result.pushed} enviados, ${result.pulled} recibidos'
+            : '${result.pushed} enviados, ${result.pulled} recibidos, '
+                '${result.failed} con conflicto',
         lastPushed: result.pushed,
         lastPulled: result.pulled,
       );
