@@ -144,12 +144,14 @@ Future<void> initAuth() async {
     d.execute("DELETE FROM users WHERE sync_id = 'admin-default'");
   } catch (_) {}
 
-  // Ensure default Admin user always exists (fixed UUID, empty password)
+  // Ensure default Admin user always exists (fixed UUID, contraseña ela2026).
+  // Antes se sembraba con sha256Hex(''); ese hash se sincronizaba y, al volver
+  // en un pull, sobrescribía la contraseña real en los demás equipos.
   try {
     d.execute(
       'INSERT OR IGNORE INTO users (name, username, role, password_hash, permissions, sync_id, updated_at) '
       'VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ['Admin', 'Admin', 'Administrador', sha256Hex(''), '[]', kDefaultAdminSyncId, now()],
+      ['Admin', 'Admin', 'Administrador', sha256Hex('ela2026'), '[]', kDefaultAdminSyncId, now()],
     );
   } catch (_) {}
 
