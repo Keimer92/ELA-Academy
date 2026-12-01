@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/avatar_store.dart';
 import '../../services/d1_sync.dart';
 import '../components/user_avatar.dart';
 import '../design/app_dialog.dart';
@@ -30,6 +31,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   bool _checkingUsers = true;
   List<UserRecord> _users = [];
   String? _selectedUser;
+  bool _listening = false;
   String _schoolName = kAppName;
   final _passwordFocus = FocusNode();
   final _userFocus = FocusNode();
@@ -114,6 +116,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
 
   @override
   void dispose() {
+    dataChangeCallbacks.remove(_reloadUsers);
     _intro.dispose();
     _ambient.dispose();
     _shake.dispose();
@@ -176,22 +179,77 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
     if (users.isEmpty) {
       final configured = await D1Config.isConfigured();
       if (!mounted) return;
-      context.go(configured ? '/setup' : '/cloud-setup');
+      if (!configured) {
+        context.go('/cloud-setup');
+        return;
+      }
+      // Primer arranque con la nube ya configurada: se intenta traer los
+      // usuarios antes de mandar a crear un administrador local.
+      var restored = <UserRecord>[];
+      try {
+        await D1SyncEngine().syncNow().timeout(const Duration(seconds: 20));
+        restored = await getUsers();
+      } catch (_) {
+        restored = <UserRecord>[];
+      }
+      if (!mounted) return;
+      if (restored.isEmpty) {
+        context.go('/setup');
+        return;
+      }
+      await _showUsers(restored);
       return;
     }
+    await _showUsers(users);
+  }
+
+  /// Publica la lista de usuarios y arranca la animación de entrada.
+  Future<void> _showUsers(List<UserRecord> users) async {
     final school = await getSetting('school_name');
     if (!mounted) return;
     setState(() {
       _users = users;
-      _schoolName = (school == null || school.trim().isEmpty) ? 'ELA Academy' : school.trim();
+      _schoolName =
+          (school == null || school.trim().isEmpty) ? kAppName : school.trim();
       _checkingUsers = false;
     });
+    _listenForChanges();
     _intro.forward();
     final stored = await checkAuth();
     if (stored != null && mounted) {
       ref.read(authStateProvider.notifier).state = stored;
       context.go('/');
     }
+  }
+
+  /// La lista se cargaba solo al abrir la página: si una sincronización traía
+  /// usuarios nuevos había que reiniciar para verlos. Aquí se refresca sola.
+  void _listenForChanges() {
+    if (_listening) return;
+    _listening = true;
+    dataChangeCallbacks.add(_reloadUsers);
+  }
+
+  Future<void> _reloadUsers() async {
+    if (!mounted) return;
+    final users = await getUsers();
+    if (!mounted) return;
+    // Los avatares viven en `settings` y llegan en la misma sincronización:
+    // se recargan aquí para que aparezcan junto con los usuarios nuevos.
+    await AvatarStore.load();
+    if (!mounted) return;
+    final changed = users.length != _users.length ||
+        users.any((u) => !_users.any(
+            (o) => o.id == u.id && o.name == u.name && o.role == u.role));
+    if (!changed) return;
+    setState(() {
+      _users = users;
+      final stillThere = users.any((u) => (u.username ?? u.name) == _selectedUser);
+      if (!stillThere) {
+        _selectedUser = null;
+        _passwordCtrl.clear();
+      }
+    });
   }
 
   Future<void> _login() async {
