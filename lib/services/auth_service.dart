@@ -165,8 +165,9 @@ Future<void> initAuth() async {
   try {
     final rows = d.select(
       'SELECT t.id, t.name, t.sync_id FROM teacher t '
-      'LEFT JOIN users u ON u.username = t.name OR u.teacher_id = t.id '
-      'WHERE u.id IS NULL',
+      'LEFT JOIN users u ON (u.username = t.name OR u.teacher_id = t.id) '
+      'AND u.deleted_at IS NULL '
+      'WHERE t.deleted_at IS NULL AND u.id IS NULL',
     );
     for (final r in rows) {
       final name = r['name'] as String;
