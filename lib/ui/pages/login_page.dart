@@ -278,6 +278,19 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
         if (mounted) context.go('/');
       }
     } catch (e) {
+      if (e.toString().contains('no encontrado')) {
+        // La lista puede estar desactualizada (el usuario se borró en otro
+        // equipo o llegó un duplicado que ya no existe): se refresca y se
+        // limpia la selección para no reintentar con un usuario fantasma.
+        await _reloadUsers();
+        if (mounted) {
+          setState(() {
+            _selectedUser = null;
+            _passwordCtrl.clear();
+          });
+        }
+      }
+      if (!mounted) return;
       setState(() => _error = _extractError(e));
       _shake.forward(from: 0);
     } finally {
@@ -461,6 +474,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
     final msg = e.toString();
     if (msg.contains('no encontrado')) return 'Usuario no encontrado';
     if (msg.contains('incorrecta')) return 'Contraseña incorrecta';
+    if (msg.contains('Escribe tu contraseña')) return 'Escribe tu contraseña';
+    if (msg.contains('no tiene contraseña')) {
+      return 'Esa cuenta no tiene contraseña configurada';
+    }
     return 'Error al iniciar sesión';
   }
 

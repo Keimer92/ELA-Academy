@@ -310,16 +310,23 @@ Future<List<String>> _resolveStaffPermissions(String? raw) async {
 }
 
 Future<AuthUser> login(String username, String password, {bool remember = true}) async {
+  // Una contraseña vacía nunca inicia sesión: antes, una cuenta cuyo hash era
+  // el de la cadena vacía (el Admin quedó así al crearse sin contraseña)
+  // entraba con solo pulsar el botón.
+  if (password.isEmpty) throw Exception('Escribe tu contraseña');
   final d = await getDb();
   final rows = d.select(
     'SELECT id, name, username, role, password_hash, permissions, teacher_id FROM users '
-    'WHERE username = ? AND deleted_at IS NULL LIMIT 1',
-    [username],
+    'WHERE (username = ? OR name = ?) AND deleted_at IS NULL LIMIT 1',
+    [username, username],
   );
   if (rows.isEmpty) throw Exception('Usuario no encontrado');
   final u = rows.first;
   final inputHash = sha256Hex(password);
   final storedHash = u['password_hash'] as String? ?? '';
+  if (storedHash.isEmpty) {
+    throw Exception('La cuenta no tiene contraseña configurada');
+  }
   if (storedHash != inputHash) {
     throw Exception('Contraseña incorrecta');
   }
