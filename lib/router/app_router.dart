@@ -34,6 +34,7 @@ import '../ui/pages/students_page.dart';
 import '../ui/pages/cloud_setup_page.dart';
 import '../ui/pages/teachers_page.dart';
 import '../ui/pages/users_page.dart';
+import '../ui/pages/welcome_page.dart';
 import '../ui/components/whatsapp_topbar_button.dart';
 
 class _NavDest {
@@ -76,17 +77,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     refreshListenable: notifier,
-    initialLocation: '/',
+    initialLocation: '/welcome',
     redirect: (context, state) {
       final authUser = notifier.authUser;
       final uri = state.uri.toString();
-      final publicRoutes = ['/login', '/setup', '/cloud-setup'];
+      final publicRoutes = ['/welcome', '/login', '/setup', '/cloud-setup'];
       if (publicRoutes.contains(uri)) {
-        if (uri == '/login' && authUser != null) return '/';
+        if (authUser != null && uri == '/login') return '/';
+        // Con sesión iniciada no se muestra la bienvenida: se va directo al
+        // inicio, que es donde el usuario ya estaba antes de cerrar la app.
+        if (authUser != null && uri == '/welcome') return '/';
         return null;
       }
 
-      if (authUser == null) return '/login';
+      if (authUser == null) return '/welcome';
 
       final basePath = '/${uri.split('/').where((s) => s.isNotEmpty).firstOrNull ?? ''}';
       final dest = _allDests.where((d) => d.route == basePath).firstOrNull;
@@ -104,6 +108,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/cloud-setup',
         builder: (_, _) => const CloudSetupPage(),
+      ),
+      GoRoute(
+        path: '/welcome',
+        builder: (_, _) => const WelcomePage(),
       ),
       GoRoute(
         path: '/login',
