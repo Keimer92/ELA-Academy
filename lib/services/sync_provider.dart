@@ -166,8 +166,20 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
     await _runSync();
   }
 
-  Future<void> _runSync() async {
-    if (state.syncing) return;
+  /// Sync en curso. Varias pantallas pueden pedir "sincroniza ahora" a la vez
+  /// (login, chip de la barra, aviso del socket): todas esperan al mismo futuro
+  /// en vez de recibir un `return` inmediato y leer la BD antes de tiempo.
+  Future<void>? _running;
+
+  Future<void> _runSync() {
+    final running = _running;
+    if (running != null) return running;
+    final future = _doSync();
+    _running = future.whenComplete(() => _running = null);
+    return _running!;
+  }
+
+  Future<void> _doSync() async {
     state = state.copyWith(syncing: true, pending: false, lastError: null);
     if (!await D1Config.isConfigured()) {
       state = state.copyWith(
