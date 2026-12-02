@@ -349,7 +349,6 @@ final Map<String, String> _localSchema = {
       // Fase 1: el usuario ya lleva los datos del profesor. `teacher` sigue
       // sincronizándose hasta la Fase 2, pero la UI lee solo esta tabla.
       'is_teacher INTEGER DEFAULT 0, email TEXT, phone TEXT, address TEXT, '
-      'level TEXT, modality TEXT, '
       'created_at TEXT, updated_at TEXT, deleted_at TEXT'
       ')',
   'sync_deletions':
@@ -391,7 +390,7 @@ final Map<String, String> _localSchema = {
       'CREATE TABLE IF NOT EXISTS curso ('
       'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
       'teacher_id INTEGER, teacher_sync_id TEXT, name TEXT NOT NULL, '
-      'level TEXT, modality TEXT, '
+      'modality TEXT, '
       'start_year INTEGER, end_year INTEGER, '
       'status TEXT DEFAULT \'active\' CHECK(status IN (\'active\',\'closed\')), '
       'created_at TEXT, updated_at TEXT'
@@ -443,8 +442,6 @@ final List<String> _localMigrations = [
   'ALTER TABLE users ADD COLUMN email TEXT',
   'ALTER TABLE users ADD COLUMN phone TEXT',
   'ALTER TABLE users ADD COLUMN address TEXT',
-  'ALTER TABLE users ADD COLUMN level TEXT',
-  'ALTER TABLE users ADD COLUMN modality TEXT',
   'ALTER TABLE student ADD COLUMN level_started_at TEXT',
   'INSERT INTO student_curso_history (student_id, student_sync_id, curso_id, curso_sync_id, '
       'curso_name, started_at, sync_id, created_at, updated_at) '
@@ -464,6 +461,12 @@ final List<String> _localMigrations = [
       'FROM student s JOIN users u ON u.id = s.teacher_id '
       'WHERE s.teacher_id IS NOT NULL '
       'AND NOT EXISTS (SELECT 1 FROM student_teacher_history h WHERE h.student_id = s.id)',
+  // El nivel y la modalidad ya no son datos del profesor ni del curso:
+  // pertenecen al estudiante (la modalidad se hereda del curso). Se eliminan
+  // de las bases existentes; en una base nueva el DROP falla y se ignora.
+  'ALTER TABLE users DROP COLUMN level',
+  'ALTER TABLE users DROP COLUMN modality',
+  'ALTER TABLE curso DROP COLUMN level',
 ];
 
 final List<String> _seedSql = [
@@ -627,11 +630,7 @@ void _backfillPeopleColumns(Database d) {
         phone = COALESCE(NULLIF(phone, ''),
           (SELECT t.phone FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
         address = COALESCE(NULLIF(address, ''),
-          (SELECT t.address FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
-        level = COALESCE(NULLIF(level, ''),
-          (SELECT t.level FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
-        modality = COALESCE(NULLIF(modality, ''),
-          (SELECT t.modality FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL))
+          (SELECT t.address FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL))
       WHERE deleted_at IS NULL
     ''');
   } catch (_) {}
@@ -646,8 +645,6 @@ class TeacherWithCount {
   final String? email;
   final String? phone;
   final String? address;
-  final String? level;
-  final String? modality;
   final String? createdAt;
   final String? updatedAt;
   final String? deletedAt;
@@ -662,8 +659,6 @@ class TeacherWithCount {
     this.email,
     this.phone,
     this.address,
-    this.level,
-    this.modality,
     this.createdAt,
     this.updatedAt,
     this.deletedAt,
@@ -961,8 +956,6 @@ Future<List<TeacherWithCount>> getTeachers() async {
           email: r['email'] as String?,
           phone: r['phone'] as String?,
           address: r['address'] as String?,
-          level: r['level'] as String?,
-          modality: r['modality'] as String?,
           createdAt: r['created_at'] as String?,
           updatedAt: r['updated_at'] as String?,
           deletedAt: r['deleted_at'] as String?,
@@ -980,16 +973,14 @@ Future<int> createTeacher({
   String? email,
   String? phone,
   String? address,
-  String? level,
-  String? modality,
 }) async {
   final d = await getDb();
   final trimmed = name.trim();
   final username = uniqueUsername(d, trimmed);
   d.execute(
     'INSERT INTO users (name, username, role, password_hash, permissions, '
-    'is_teacher, email, phone, address, level, modality, sync_id, updated_at) '
-    'VALUES (?, ?, \'Staff\', ?, \'["students"]\', 1, ?, ?, ?, ?, ?, ?, ?)',
+    'is_teacher, email, phone, address, sync_id, updated_at) '
+    'VALUES (?, ?, \'Staff\', ?, \'["students"]\', 1, ?, ?, ?, ?, ?)',
     [
       trimmed,
       username,
@@ -997,8 +988,6 @@ Future<int> createTeacher({
       email,
       phone,
       address,
-      level,
-      modality,
       newSyncId(),
       now(),
     ],
@@ -2331,8 +2320,6 @@ class PersonRow {
   final String? email;
   final String? phone;
   final String? address;
-  final String? level;
-  final String? modality;
   final int studentCount;
 
   const PersonRow({
@@ -2347,8 +2334,6 @@ class PersonRow {
     this.email,
     this.phone,
     this.address,
-    this.level,
-    this.modality,
     this.studentCount = 0,
   });
 }
@@ -2358,7 +2343,7 @@ Future<List<PersonRow>> listPeople() async {
   return d
       .select(
         'SELECT u.id, u.sync_id, u.name, u.username, u.role, u.permissions, '
-        'u.teacher_id, u.is_teacher, u.email, u.phone, u.address, u.level, u.modality, '
+        'u.teacher_id, u.is_teacher, u.email, u.phone, u.address, '
         'COALESCE(s.cnt, 0) AS student_count '
         'FROM users u '
         'LEFT JOIN (SELECT teacher_id, COUNT(*) AS cnt FROM student '
@@ -2379,8 +2364,6 @@ Future<List<PersonRow>> listPeople() async {
           email: r['email'] as String?,
           phone: r['phone'] as String?,
           address: r['address'] as String?,
-          level: r['level'] as String?,
-          modality: r['modality'] as String?,
           studentCount: (r['student_count'] as num?)?.toInt() ?? 0,
         ),
       )
@@ -2686,7 +2669,6 @@ class CursoRecord {
   final String? syncId;
   final int? teacherId;
   final String name;
-  final String? level;
   final String? modality;
   final int? startYear;
   final int? endYear;
@@ -2698,7 +2680,6 @@ class CursoRecord {
     this.syncId,
     this.teacherId,
     required this.name,
-    this.level,
     this.modality,
     this.startYear,
     this.endYear,
@@ -2734,7 +2715,6 @@ CursoRecord _mapCurso(Row r) => CursoRecord(
   syncId: r['sync_id'] as String?,
   teacherId: r['teacher_id'] as int?,
   name: r['name'] as String,
-  level: r['level'] as String?,
   modality: r['modality'] as String?,
   startYear: r['start_year'] as int?,
   endYear: r['end_year'] as int?,

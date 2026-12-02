@@ -112,7 +112,6 @@ CREATE TABLE IF NOT EXISTS curso (
   teacher_id BIGINT,
   teacher_sync_id TEXT,
   name TEXT NOT NULL,
-  level TEXT,
   modality TEXT,
   start_year BIGINT,
   end_year BIGINT,
@@ -149,8 +148,6 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT,
   phone TEXT,
   address TEXT,
-  level TEXT,
-  modality TEXT,
   created_at TEXT,
   updated_at TEXT,
   deleted_at TEXT

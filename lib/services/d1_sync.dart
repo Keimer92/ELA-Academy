@@ -78,8 +78,8 @@ const _computedCurso = D1Computed(
 const d1Tables = <D1TableSpec>[
   D1TableSpec(name: 'users', pk: ['sync_id'], cols: [
     'id', 'sync_id', 'name', 'username', 'role', 'password_hash',
-    'permissions', 'is_teacher', 'email', 'phone', 'address', 'level',
-    'modality', 'created_at', 'updated_at', 'deleted_at',
+    'permissions', 'is_teacher', 'email', 'phone', 'address',
+    'created_at', 'updated_at', 'deleted_at',
   ]),
   D1TableSpec(name: 'level', pk: ['sync_id'], naturalKey: ['name'], cols: [
     'id', 'sync_id', 'name', 'display_order', 'created_at',
@@ -89,7 +89,7 @@ const d1Tables = <D1TableSpec>[
     'id', 'sync_id', 'name', 'created_at', 'updated_at',
   ]),
   D1TableSpec(name: 'curso', pk: ['sync_id'], computed: [_computedTeacher], cols: [
-    'id', 'sync_id', 'teacher_id', 'name', 'level', 'modality',
+    'id', 'sync_id', 'teacher_id', 'name', 'modality',
     'start_year', 'end_year', 'status', 'created_at', 'updated_at',
   ]),
   D1TableSpec(name: 'student', pk: ['sync_id'], computed: [_computedTeacher, _computedCurso], cols: [
