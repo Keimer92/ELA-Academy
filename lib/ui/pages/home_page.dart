@@ -75,14 +75,28 @@ class _HomePageState extends ConsumerState<HomePage> {
     try {
       final d = await getDb();
       final sn = await getSetting('school_name');
-      final students =
-          d.select("SELECT id, name FROM student WHERE deleted_at IS NULL AND status = 'active'");
+      final user = ref.read(authStateProvider);
+      // Staff: solo sus propios alumnos. Si la cuenta no es profesor, no ve
+      // ningún alumno ajeno.
+      final isStaff = user != null && !user.isAdmin;
+      final teacherId = user?.teacherId ?? -1;
+      final students = d.select(
+        isStaff
+            ? "SELECT id, name FROM student WHERE deleted_at IS NULL AND status = 'active' AND teacher_id = ?"
+            : "SELECT id, name FROM student WHERE deleted_at IS NULL AND status = 'active'",
+        isStaff ? [teacherId] : const [],
+      );
 
       final sat = _lastSaturday();
       final satStr = _fmt(sat);
       final rows = d.select(
-        'SELECT status, COUNT(*) c FROM attendance WHERE date = ? AND deleted_at IS NULL GROUP BY status',
-        [satStr],
+        isStaff
+            ? 'SELECT a.status AS status, COUNT(*) c FROM attendance a '
+                'JOIN student s ON s.id = a.student_id '
+                'WHERE a.date = ? AND a.deleted_at IS NULL AND s.deleted_at IS NULL '
+                "AND s.status = 'active' AND s.teacher_id = ? GROUP BY a.status"
+            : 'SELECT status, COUNT(*) c FROM attendance WHERE date = ? AND deleted_at IS NULL GROUP BY status',
+        isStaff ? [satStr, teacherId] : [satStr],
       );
       var present = 0, absent = 0, excused = 0;
       for (final r in rows) {
@@ -100,7 +114,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       final unmarked = students.length - marked > 0 ? students.length - marked : 0;
 
       // Datos de pagos: solo para quien tiene acceso a la sección de Pagos.
-      final canSeePayments = ref.read(authStateProvider)?.hasPageAccess('payments') ?? false;
+      final canSeePayments = user?.hasPageAccess('payments') ?? false;
       final overdue = <_Overdue>[];
       if (canSeePayments) {
         final year = DateTime.now().year;

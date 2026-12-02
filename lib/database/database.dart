@@ -2630,13 +2630,12 @@ Future<void> deleteAppUserByTeacherId(int teacherId) async {
 Future<List<String>> getStaffPermissions() async {
   final v = await getSetting('staff_permissions');
   // El acceso real lo decide `AuthUser.hasPageAccess` (lista cerrada); este
-  // valor solo describe las páginas opcionales del Staff, nunca Estudiantes,
-  // Pagos ni Configuración.
-  if (v == null) return const ['attendance', 'grades', 'levels'];
+  // valor solo describe las páginas del Staff, nunca Pagos ni Configuración.
+  if (v == null) return const ['students', 'attendance', 'grades', 'levels'];
   try {
     return List<String>.from(jsonDecode(v) as List);
   } catch (_) {
-    return const ['attendance', 'grades', 'levels'];
+    return const ['students', 'attendance', 'grades', 'levels'];
   }
 }
 

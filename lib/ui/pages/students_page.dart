@@ -150,6 +150,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
   bool get _hasSelection => _selectedIds.isNotEmpty;
 
+  bool get _isStaff {
+    final u = ref.read(authStateProvider);
+    return u != null && !u.isAdmin;
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
@@ -1879,8 +1884,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 ),
                 child: AppPageHeader(
                   title: 'Estudiantes',
-                  subtitle:
-                      '${filtered.length} de ${_allStudents.length} en la lista',
+                  subtitle: _isStaff
+                      ? '${filtered.length} en tu lista'
+                      : '${filtered.length} de ${_allStudents.length} en la lista',
                   icon: Icons.people_outline_rounded,
                   padding: const EdgeInsets.only(bottom: AppSpace.md),
                 ),
@@ -1904,30 +1910,32 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                               initialQuery: _query,
                               onChanged: _onSearchChanged,
                             ),
-                            OutlinedButton.icon(
-                              onPressed: _downloadTemplate,
-                              icon: const Icon(Icons.description_outlined, size: 16),
-                              label: const Text('Plantilla', style: TextStyle(fontSize: 11)),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                            if (!_isStaff) ...[
+                              OutlinedButton.icon(
+                                onPressed: _downloadTemplate,
+                                icon: const Icon(Icons.description_outlined, size: 16),
+                                label: const Text('Plantilla', style: TextStyle(fontSize: 11)),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _triggerFileImport,
+                                icon: const Icon(Icons.file_upload_outlined, size: 16),
+                                label: const Text('Importar', style: TextStyle(fontSize: 11)),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: _showHelpModal,
+                                icon: const Icon(Icons.help_outline, size: 18),
+                                tooltip: 'Ayuda formato Excel',
                                 visualDensity: VisualDensity.compact,
                               ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _triggerFileImport,
-                              icon: const Icon(Icons.file_upload_outlined, size: 16),
-                              label: const Text('Importar', style: TextStyle(fontSize: 11)),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: _showHelpModal,
-                              icon: const Icon(Icons.help_outline, size: 18),
-                              tooltip: 'Ayuda formato Excel',
-                              visualDensity: VisualDensity.compact,
-                            ),
+                            ],
                             FilledButton.icon(
                               onPressed: _create,
                               icon: const Icon(Icons.add, size: 16),
@@ -1970,22 +1978,24 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                           ),
                         ),
                         ..._buildFilterDropdowns(theme, false),
-                        OutlinedButton.icon(
-                          onPressed: _downloadTemplate,
-                          icon: const Icon(Icons.description_outlined, size: 18),
-                          label: const Text('Plantilla', style: TextStyle(fontSize: 12)),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: _triggerFileImport,
-                          icon: const Icon(Icons.file_upload_outlined, size: 18),
-                          label: const Text('Importar', style: TextStyle(fontSize: 12)),
-                        ),
-                        IconButton(
-                          onPressed: _showHelpModal,
-                          icon: const Icon(Icons.help_outline, size: 20),
-                          tooltip: 'Ayuda formato Excel',
-                        ),
+                        if (!_isStaff) ...[
+                          OutlinedButton.icon(
+                            onPressed: _downloadTemplate,
+                            icon: const Icon(Icons.description_outlined, size: 18),
+                            label: const Text('Plantilla', style: TextStyle(fontSize: 12)),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: _triggerFileImport,
+                            icon: const Icon(Icons.file_upload_outlined, size: 18),
+                            label: const Text('Importar', style: TextStyle(fontSize: 12)),
+                          ),
+                          IconButton(
+                            onPressed: _showHelpModal,
+                            icon: const Icon(Icons.help_outline, size: 20),
+                            tooltip: 'Ayuda formato Excel',
+                          ),
+                        ],
                         FilledButton.icon(
                           onPressed: _create,
                           icon: const Icon(Icons.add, size: 18),

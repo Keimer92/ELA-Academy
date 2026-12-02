@@ -25,10 +25,11 @@ class AuthUser {
 
   bool get isAdmin => role == 'Administrador';
 
-  /// Páginas permitidas para Staff/profesores. Es una lista cerrada: Pagos,
-  /// Estudiantes y Configuración nunca se conceden a una cuenta Staff, aunque
-  /// queden permisos antiguos guardados en la base.
+  /// Páginas permitidas para Staff/profesores. Es una lista cerrada: Pagos y
+  /// Configuración nunca se conceden a una cuenta Staff, aunque queden permisos
+  /// antiguos guardados en la base.
   static const _staffPages = <String>{
+    'students',
     'attendance',
     'grades',
     'people',
@@ -185,7 +186,7 @@ Future<void> initAuth() async {
     if (rows.isNotEmpty) {
       final old = List<String>.from(jsonDecode(rows.first['value'] as String) as List);
       final clean = old
-          .where((p) => const {'attendance', 'grades', 'levels'}.contains(p))
+          .where((p) => const {'students', 'attendance', 'grades', 'levels'}.contains(p))
           .toList();
       d.execute(
         'UPDATE settings SET value = ?, updated_at = ? WHERE key = ?',

@@ -163,12 +163,20 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   List<StudentRecord> get _activeStudents =>
       _students.where((s) => s.status == 'active').toList();
 
+  bool get _isStaff {
+    final u = ref.read(authStateProvider);
+    return u != null && !u.isAdmin;
+  }
+
   List<String> get _levelNames => _levels.map((l) => l.name).toList();
 
-  List<StudentRecord> get _teacherStudents =>
-      _filterTeacher != null
-          ? _activeStudents.where((s) => s.teacherId == _filterTeacher).toList()
-          : _activeStudents;
+  List<StudentRecord> get _teacherStudents {
+    if (_filterTeacher != null) {
+      return _activeStudents.where((s) => s.teacherId == _filterTeacher).toList();
+    }
+    // Un Staff sin profesor asociado no debe ver a los alumnos de otros.
+    return _isStaff ? <StudentRecord>[] : _activeStudents;
+  }
 
   List<String> get _availableModalities {
     final set = <String>{};
@@ -185,6 +193,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   List<CursoRecord> get _availableCursos => _cursos;
 
   List<StudentRecord> get _filteredStudents {
+    if (_isStaff && _filterTeacher == null) return <StudentRecord>[];
     var items = _activeStudents;
     if (_query.isNotEmpty) {
       final q = _query.toLowerCase();
@@ -202,8 +211,17 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     return items;
   }
 
-  List<TeacherWithCount> get _availableTeachers =>
-      _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+  List<TeacherWithCount> get _availableTeachers {
+    final user = ref.read(authStateProvider);
+    if (user != null && !user.isAdmin) {
+      final id = user.teacherId;
+      if (id == null) return const <TeacherWithCount>[];
+      return _teachers
+          .where((t) => t.id == id && _activeStudents.any((s) => s.teacherId == t.id))
+          .toList();
+    }
+    return _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+  }
 
   String _teacherName(int? id) {
     if (id == null) return '—';
@@ -381,6 +399,12 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   // ── Certificate generation ──
 
   Future<void> _handleCertClick() async {
+    // Staff: ni el selector de profesor ni "generar para todos": solo sus
+    // propios alumnos (a través de `_teacherStudents`).
+    if (_isStaff) {
+      _openCertificateModal(certForAll: false);
+      return;
+    }
     if (_filterTeacher == null) {
       final forAll = await showAppDialog<bool>(
         context,

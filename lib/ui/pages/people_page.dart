@@ -20,11 +20,18 @@ import '../design/app_row_actions.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 
-/// Staff/profesores: lista cerrada. Pagos, Estudiantes y Configuración no se
-/// conceden nunca a una cuenta Staff (se comprueba en `AuthUser.hasPageAccess`).
-const _allPermissionPages = ['attendance', 'grades', 'levels'];
+/// Staff/profesores: lista cerrada. Pagos y Configuración no se conceden nunca
+/// a una cuenta Staff (se comprueba en `AuthUser.hasPageAccess`).
+const _allPermissionPages = ['students', 'attendance', 'grades', 'levels'];
 
-const _alwaysEnabledPages = ['attendance', 'grades', 'levels', 'people', 'info'];
+const _alwaysEnabledPages = [
+  'students',
+  'attendance',
+  'grades',
+  'levels',
+  'people',
+  'info',
+];
 
 final _pageLabels = <String, String>{
   'students': 'Estudiantes',
@@ -153,7 +160,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           ),
           const SizedBox(height: AppSpace.xs),
           Text(
-            'Pagos, Estudiantes y Configuración no están disponibles para cuentas Staff. En Personas el Staff solo ve y edita su propio registro.',
+            'Pagos y Configuración no están disponibles para cuentas Staff. Cada cuenta solo ve su propia información y, en Estudiantes, Notas y Asistencia, únicamente a sus alumnos.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -1128,7 +1135,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Páginas disponibles para Staff y profesores. Pagos, Estudiantes y Configuración quedan fuera.',
+                      'Páginas disponibles para Staff y profesores. Pagos y Configuración quedan fuera; cada cuenta solo ve lo suyo.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

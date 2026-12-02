@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
+import '../../services/auth_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
@@ -82,12 +83,18 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     ]);
     if (!mounted) return;
     final cycle = int.tryParse((results[5] as String?) ?? '');
+    final user = ref.read(authStateProvider);
+    // Staff no docente: -1 no coincide con ningún alumno, así que no ve datos
+    // de otros profesores.
+    final staffTeacherId =
+        (user != null && !user.isAdmin) ? (user.teacherId ?? -1) : null;
     setState(() {
       _cursos = results[0] as List<CursoRecord>;
       _levels = results[1] as List<LevelRecord>;
       _modalities = results[2] as List<ModalityRecord>;
       _students = (results[3] as List<StudentRecord>)
           .where((s) => s.status != 'inactive')
+          .where((s) => staffTeacherId == null || s.teacherId == staffTeacherId)
           .toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _teachers = results[4] as List<TeacherWithCount>;

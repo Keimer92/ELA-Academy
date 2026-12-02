@@ -600,8 +600,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                   const SizedBox(width: AppSpace.sm),
                   _buildSyncIndicator(),
                   const SizedBox(width: AppSpace.sm),
-                  if (Platform.isWindows) _buildWhatsappButton(),
-                  if (Platform.isWindows) const SizedBox(width: AppSpace.sm),
+                  // El botón consulta pagos recientes: Staff no debe verlos.
+                  if (Platform.isWindows &&
+                      currentUser?.hasPageAccess('payments') == true) ...[
+                    _buildWhatsappButton(),
+                    const SizedBox(width: AppSpace.sm),
+                  ],
                   const SizedBox(width: AppSpace.xs),
                   if (currentUser != null)
                     _buildUserChip(theme, currentUser),
@@ -667,9 +671,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   void _openUserMenu(BuildContext context, AuthUser currentUser) async {
     try {
       final d = await getDb();
+      // Staff solo se ve a sí mismo en el selector de cuentas.
       final rows = d.select(
-        "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL ORDER BY "
-        "CASE role WHEN 'Administrador' THEN 0 ELSE 1 END, name",
+        currentUser.isAdmin
+            ? "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL ORDER BY "
+              "CASE role WHEN 'Administrador' THEN 0 ELSE 1 END, name"
+            : "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL AND id = ?",
+        currentUser.isAdmin ? const [] : [currentUser.id],
       );
       _allUsers = rows;
     } catch (_) {}
