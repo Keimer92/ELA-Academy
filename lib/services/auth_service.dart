@@ -25,19 +25,21 @@ class AuthUser {
 
   bool get isAdmin => role == 'Administrador';
 
+  /// Páginas permitidas para Staff/profesores. Es una lista cerrada: Pagos,
+  /// Estudiantes y Configuración nunca se conceden a una cuenta Staff, aunque
+  /// queden permisos antiguos guardados en la base.
+  static const _staffPages = <String>{
+    'attendance',
+    'grades',
+    'people',
+    'levels',
+    'info',
+  };
+
   bool hasPageAccess(String pageKey) {
     if (isAdmin) return true;
-    // Páginas base de todo usuario Staff. Profesores entra aquí porque el Staff
-    // solo puede verse a sí mismo y editar su información y avatar.
-    if (pageKey == 'attendance' ||
-        pageKey == 'grades' ||
-        pageKey == 'students' ||
-        pageKey == 'people' ||
-        pageKey == 'teachers' ||
-        pageKey == 'info') {
-      return true;
-    }
-    return permissions.contains(pageKey);
+    if (pageKey == 'home' || pageKey == '/') return true;
+    return _staffPages.contains(pageKey);
   }
 }
 
@@ -174,6 +176,22 @@ Future<void> initAuth() async {
     d.execute(
       "UPDATE users SET permissions = '[]' WHERE role = 'Administrador' AND (permissions IS NULL OR permissions != '[]')",
     );
+  } catch (_) {}
+
+  // Sanear el global de permisos Staff guardado antes de la lista cerrada:
+  // los valores antiguos incluían 'students' y ya no deben aparecer.
+  try {
+    final rows = d.select("SELECT value FROM settings WHERE key = 'staff_permissions'");
+    if (rows.isNotEmpty) {
+      final old = List<String>.from(jsonDecode(rows.first['value'] as String) as List);
+      final clean = old
+          .where((p) => const {'attendance', 'grades', 'levels'}.contains(p))
+          .toList();
+      d.execute(
+        'UPDATE settings SET value = ?, updated_at = ? WHERE key = ?',
+        [jsonEncode(clean), now(), 'staff_permissions'],
+      );
+    }
   } catch (_) {}
 
   // Deduplicar cuentas por usuario. Se conserva la que tiene contraseña; entre

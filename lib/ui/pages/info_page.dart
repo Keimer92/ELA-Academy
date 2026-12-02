@@ -90,8 +90,10 @@ class _Hero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpace.sm),
+          // Misma fuente que el instalador y los manifiestos: `version:` de
+          // pubspec.yaml, que se empaqueta como asset (ver AppVersion).
           FutureBuilder<String>(
-            future: AppVersion.load(),
+            future: AppVersion.loadLabel(),
             builder: (context, snap) {
               final version = snap.data;
               if (version == null) return const SizedBox(height: 24);

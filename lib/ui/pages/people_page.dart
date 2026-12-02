@@ -20,12 +20,11 @@ import '../design/app_row_actions.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 
-const _allPermissionPages = [
-  'students', 'levels', 'payments',
-  'attendance', 'grades', 'settings',
-];
+/// Staff/profesores: lista cerrada. Pagos, Estudiantes y Configuración no se
+/// conceden nunca a una cuenta Staff (se comprueba en `AuthUser.hasPageAccess`).
+const _allPermissionPages = ['attendance', 'grades', 'levels'];
 
-const _alwaysEnabledPages = ['attendance', 'grades', 'students', 'people', 'info'];
+const _alwaysEnabledPages = ['attendance', 'grades', 'levels', 'people', 'info'];
 
 final _pageLabels = <String, String>{
   'students': 'Estudiantes',
@@ -140,86 +139,51 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // ── Staff Permissions ──
 
   Future<void> _openStaffPerms() async {
-    var editStaffPerms = _staffPerms.contains('students')
-        ? [..._staffPerms]
-        : ['students', ..._staffPerms];
-    final submitting = ValueNotifier<bool>(false);
-
-    showAppDialog<void>(
+    final theme = Theme.of(context);
+    await showAppDialog<void>(
       context,
-      title: 'Permisos globales Staff',
-      subtitle: 'Acceso por defecto de las cuentas Staff',
+      title: 'Acceso del Staff',
+      subtitle: 'Páginas habilitadas para cuentas Staff y profesores',
       icon: Icons.shield_outlined,
       maxWidth: 420,
-      content: StatefulBuilder(
-        builder: (ctx, setDState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Selecciona las páginas a las que los usuarios Staff tendrán acceso por defecto.',
-              style: Theme.of(ctx).textTheme.bodySmall,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'El acceso es fijo: no se puede conceder ni quitar por cuenta.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+            'Pagos, Estudiantes y Configuración no están disponibles para cuentas Staff. En Personas el Staff solo ve y edita su propio registro.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: AppSpace.xs),
-            Text(
-              'Profesores siempre está disponible, pero el Staff solo puede editar su propia información y avatar.',
-              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: AppSpace.lg),
+          ..._alwaysEnabledPages.map(
+            (p) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.xs),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(_pageLabels[p] ?? p),
+                ],
               ),
             ),
-            const SizedBox(height: AppSpace.lg),
-            ..._allPermissionPages.map((page) {
-              final alwaysOn = _alwaysEnabledPages.contains(page);
-              final enabled = editStaffPerms.contains(page) || alwaysOn;
-              return CheckboxListTile(
-                title: Text(_pageLabels[page] ?? page),
-                value: enabled,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                enabled: !alwaysOn,
-                onChanged: alwaysOn
-                    ? null
-                    : (v) {
-                        setDState(() {
-                          if (v == true) {
-                            editStaffPerms.add(page);
-                          } else {
-                            editStaffPerms.remove(page);
-                          }
-                        });
-                      },
-              );
-            }),
-          ],
-        ),
+          ),
+        ],
       ),
       actions: [
-        OutlinedButton(
+        FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        ValueListenableBuilder<bool>(
-          valueListenable: submitting,
-          builder: (_, busy, _) => FilledButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    submitting.value = true;
-                    try {
-                      final perms = editStaffPerms.contains('students')
-                          ? editStaffPerms
-                          : ['students', ...editStaffPerms];
-                      await setStaffPermissions(perms);
-                      setState(() => _staffPerms = [...perms]);
-                      if (mounted) Navigator.of(context).pop();
-                    } finally {
-                      submitting.value = false;
-                    }
-                  },
-            child: busy
-                ? const AppButtonLoader(size: 18)
-                : const Text('Guardar'),
-          ),
+          child: const Text('Entendido'),
         ),
       ],
     );
@@ -978,9 +942,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 }
                 final finalPerms = selectedRole == 'Administrador'
                     ? null
-                    : jsonEncode(parsedPerms.contains('students')
-                        ? parsedPerms
-                        : ['students', ...parsedPerms]);
+                    : jsonEncode(
+                        parsedPerms.where(_allPermissionPages.contains).toList(),
+                      );
                 final phoneLocal = phoneCtrl.text.trim();
                 Navigator.of(ctx).pop({
                   'name': newName,
@@ -1160,46 +1124,37 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Permisos globales Staff',
+                      'Acceso del Staff',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Define qué páginas pueden ver los usuarios Staff por defecto.',
+                      'Páginas disponibles para Staff y profesores. Pagos, Estudiantes y Configuración quedan fuera.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpace.sm),
-                    if (_staffPerms.isEmpty)
-                      Text(
-                        'Solo Asistencia + Estudiantes (predeterminado)',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontStyle: FontStyle.italic,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      )
-                    else
-                      Wrap(
-                        spacing: AppSpace.xs,
-                        runSpacing: AppSpace.xs,
-                        children: _staffPerms
-                            .map((p) => AppBadge(
-                                  _pageLabels[p] ?? p,
-                                  tone: AppTone.primary,
-                                  dense: true,
-                                ))
-                            .toList(),
-                      ),
+                    Wrap(
+                      spacing: AppSpace.xs,
+                      runSpacing: AppSpace.xs,
+                      children: _alwaysEnabledPages
+                          .map((p) => AppBadge(
+                                _pageLabels[p] ?? p,
+                                tone: AppTone.primary,
+                                dense: true,
+                              ))
+                          .toList(),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpace.md),
               OutlinedButton(
                 onPressed: _openStaffPerms,
-                child: const Text('Configurar'),
+                child: const Text('Ver'),
               ),
             ],
           ),
