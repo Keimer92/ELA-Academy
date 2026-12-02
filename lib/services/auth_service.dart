@@ -32,6 +32,7 @@ class AuthUser {
     if (pageKey == 'attendance' ||
         pageKey == 'grades' ||
         pageKey == 'students' ||
+        pageKey == 'people' ||
         pageKey == 'teachers' ||
         pageKey == 'info') {
       return true;
@@ -161,42 +162,12 @@ Future<void> initAuth() async {
   // Remove orphan 'teacher' user
   try { d.execute("DELETE FROM users WHERE username = 'teacher'"); } catch (_) {}
 
-  // Auto-create user accounts for teachers without one
-  try {
-    final rows = d.select(
-      'SELECT t.id, t.name, t.sync_id FROM teacher t '
-      'LEFT JOIN users u ON (u.username = t.name OR u.teacher_id = t.id) '
-      'AND u.deleted_at IS NULL '
-      'WHERE t.deleted_at IS NULL AND u.id IS NULL',
-    );
-    for (final r in rows) {
-      final name = r['name'] as String;
-      d.execute(
-        'INSERT INTO users (name, username, role, password_hash, permissions, '
-        'teacher_id, teacher_sync_id, sync_id, updated_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [
-          name,
-          uniqueUsername(d, name),
-          'Staff',
-          sha256Hex(generateRandomPassword()),
-          '[]',
-          r['id'] as int,
-          r['sync_id'] as String?,
-          newSyncId(),
-          now(),
-        ],
-      );
-    }
-  } catch (_) {}
-
-  // Backfill teacher_id for Staff users
-  try {
-    d.execute(
-      "UPDATE users SET teacher_id = (SELECT id FROM teacher WHERE teacher.name = users.username) "
-      "WHERE role = 'Staff' AND teacher_id IS NULL",
-    );
-  } catch (_) {}
+  // Asegurar la columna is_teacher en bases viejas.
+  final cols2 = d.select("PRAGMA table_info(users)")
+      .map((r) => r['name'] as String).toList();
+  if (!cols2.contains('is_teacher')) {
+    try { d.execute('ALTER TABLE users ADD COLUMN is_teacher INTEGER DEFAULT 0'); } catch (_) {}
+  }
 
   // Clean admin permissions
   try {
@@ -205,101 +176,50 @@ Future<void> initAuth() async {
     );
   } catch (_) {}
 
-  // Restore accidentally soft-deleted users with valid teacher_id
-  try {
-    d.execute(
-      "UPDATE users SET deleted_at = NULL, updated_at = ? WHERE deleted_at IS NOT NULL "
-      "AND teacher_id IS NOT NULL AND teacher_id IN (SELECT id FROM teacher)",
-      [now()],
+  // Deduplicar cuentas por usuario. Se conserva la que tiene contraseña; entre
+  // iguales, la más antigua. Esto evita que una cuenta creada por la migración
+  // (sin contraseña) tape a la cuenta real del profesor.
+  for (final role in ['Staff', 'Administrador']) {
+    final users = d.select(
+      'SELECT id, username, sync_id, password_hash, is_teacher FROM users '
+      'WHERE role = ? ORDER BY id ASC',
+      [role],
     );
-  } catch (_) {}
-
-  // Clean orphan/duplicate users
-  final teacherNames = d.select('SELECT name FROM teacher')
-      .map((r) => r['name'] as String).toSet();
-  final staffUsers = d.select(
-    'SELECT id, username, sync_id, password_hash FROM users WHERE role = \'Staff\'',
-  );
-  final byUsername = <String, List<Map<String, dynamic>>>{};
-  for (final u in staffUsers) {
-    final username = u['username'] as String? ?? '';
-    byUsername.putIfAbsent(username, () => []).add(u);
-  }
-  for (final entry in byUsername.entries) {
-    final users = entry.value;
-    if (users.length > 1) {
-      for (var i = 1; i < users.length; i++) {
-        final syncId = users[i]['sync_id'] as String?;
-        if (syncId != null && syncId.isNotEmpty) {
-          d.execute(
-            'INSERT INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
-            ['users', syncId, now()],
-          );
+    final byName = <String, List<Map<String, dynamic>>>{};
+    for (final u in users) {
+      final username = (u['username'] as String? ?? '').trim().toLowerCase();
+      if (username.isEmpty) continue;
+      byName.putIfAbsent(username, () => []).add(u);
+    }
+    for (final group in byName.values) {
+      if (group.length < 2) continue;
+      group.sort((a, b) {
+        final pa = ((a['password_hash'] as String?) ?? '').isNotEmpty ? 0 : 1;
+        final pb = ((b['password_hash'] as String?) ?? '').isNotEmpty ? 0 : 1;
+        if (pa != pb) return pa.compareTo(pb);
+        return (a['id'] as int).compareTo(b['id'] as int);
+      });
+      final keepId = group.first['id'] as int;
+      for (var i = 1; i < group.length; i++) {
+        final u = group[i];
+        final dupId = u['id'] as int;
+        // No dejar alumnos/cursos apuntando a la cuenta que se elimina.
+        d.execute('UPDATE student SET teacher_id = ? WHERE teacher_id = ?', [keepId, dupId]);
+        d.execute('UPDATE curso SET teacher_id = ? WHERE teacher_id = ?', [keepId, dupId]);
+        if ((u['is_teacher'] as num?) == 1) {
+          d.execute('UPDATE users SET is_teacher = 1 WHERE id = ?', [keepId]);
         }
-        d.execute('DELETE FROM users WHERE id = ?', [users[i]['id'] as int]);
-      }
-    } else if (users.length == 1) {
-      final u = users.first;
-      if (!teacherNames.contains(entry.key) && (u['password_hash'] as String? ?? '') == '') {
         final syncId = u['sync_id'] as String?;
         if (syncId != null && syncId.isNotEmpty) {
           d.execute(
-            'INSERT INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+            'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
             ['users', syncId, now()],
           );
         }
-        d.execute('DELETE FROM users WHERE id = ?', [u['id'] as int]);
+        d.execute('DELETE FROM users WHERE id = ?', [dupId]);
       }
     }
   }
-
-  // Clean admin duplicates
-  final adminUsers = d.select(
-    "SELECT id, username, sync_id FROM users WHERE role = 'Administrador'",
-  );
-  final adminByName = <String, List<Map<String, dynamic>>>{};
-  for (final u in adminUsers) {
-    final username = u['username'] as String? ?? '';
-    adminByName.putIfAbsent(username, () => []).add(u);
-  }
-  for (final entry in adminByName.entries) {
-    final users = entry.value;
-    if (users.length > 1) {
-      final ts = now();
-      for (var i = 1; i < users.length; i++) {
-        final syncId = users[i]['sync_id'] as String?;
-        if (syncId != null && syncId.isNotEmpty) {
-          d.execute(
-            'INSERT INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
-            ['users', syncId, ts],
-          );
-        }
-        d.execute('DELETE FROM users WHERE id = ?', [users[i]['id'] as int]);
-      }
-    }
-  }
-
-  // Enforce one user per teacher: remove duplicates, then add the unique index
-  try {
-    final dupRows = d.select(
-      'SELECT id, sync_id FROM users WHERE teacher_id IS NOT NULL '
-      'AND id NOT IN (SELECT MIN(id) FROM users WHERE teacher_id IS NOT NULL GROUP BY teacher_id)',
-    );
-    for (final r in dupRows) {
-      final syncId = r['sync_id'] as String?;
-      if (syncId != null && syncId.isNotEmpty) {
-        d.execute(
-          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
-          ['users', syncId, now()],
-        );
-      }
-      d.execute('DELETE FROM users WHERE id = ?', [r['id'] as int]);
-    }
-    d.execute(
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_teacher_id '
-      'ON users(teacher_id) WHERE teacher_id IS NOT NULL',
-    );
-  } catch (_) {}
 }
 
 Future<List<String>> _resolveStaffPermissions(String? raw) async {
@@ -319,7 +239,7 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
   if (password.isEmpty) throw Exception('Escribe tu contraseña');
   final d = await getDb();
   final rows = d.select(
-    'SELECT id, name, username, role, password_hash, permissions, teacher_id FROM users '
+    'SELECT id, name, username, role, password_hash, permissions, is_teacher FROM users '
     'WHERE (username = ? OR name = ?) AND deleted_at IS NULL LIMIT 1',
     [username, username],
   );
@@ -347,7 +267,9 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
     id: u['id'] as int,
     username: u['name'] as String,
     role: u['role'] as String,
-    teacherId: u['teacher_id'] as int?,
+    // El profesor es la propia fila de `users`: su id hace de teacher_id para
+    // que las pantallas sigan filtrando alumnos por profesor.
+    teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
     permissions: permissions,
   );
 }
@@ -358,7 +280,7 @@ Future<AuthUser?> checkAuth() async {
   try {
     final d = await getDb();
     final rows = d.select(
-      'SELECT id, name, role, permissions, teacher_id FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, name, role, permissions, is_teacher FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
       [stored.userId],
     );
     if (rows.isEmpty) {
@@ -377,7 +299,7 @@ Future<AuthUser?> checkAuth() async {
       id: u['id'] as int,
       username: u['name'] as String,
       role: u['role'] as String,
-      teacherId: u['teacher_id'] as int?,
+      teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
       permissions: permissions,
     );
   } catch (_) {

@@ -8,6 +8,7 @@ import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
+import '../components/country_phone_field.dart';
 import '../components/user_avatar.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
@@ -20,14 +21,15 @@ import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 
 const _allPermissionPages = [
-  'students', 'teachers', 'levels', 'payments',
-  'attendance', 'grades', 'users', 'settings',
+  'students', 'levels', 'payments',
+  'attendance', 'grades', 'settings',
 ];
 
-const _alwaysEnabledPages = ['attendance', 'grades', 'students', 'teachers', 'info'];
+const _alwaysEnabledPages = ['attendance', 'grades', 'students', 'people', 'info'];
 
 final _pageLabels = <String, String>{
   'students': 'Estudiantes',
+  'people': 'Personas',
   'teachers': 'Profesores',
   'levels': 'Niveles y Cursos',
   'payments': 'Pagos',
@@ -37,18 +39,24 @@ final _pageLabels = <String, String>{
   'settings': 'Configuración',
 };
 
-class UsersPage extends ConsumerStatefulWidget {
-  const UsersPage({super.key});
+/// Página única de «Personas»: profesores y usuarios independientes viven en
+/// la misma lista y se crean/editan con un solo formulario.
+class PeoplePage extends ConsumerStatefulWidget {
+  const PeoplePage({super.key});
 
   @override
-  ConsumerState<UsersPage> createState() => _UsersPageState();
+  ConsumerState<PeoplePage> createState() => _PeoplePageState();
 }
 
-class _UsersPageState extends ConsumerState<UsersPage> {
-  List<AppUserRow> _users = [];
+class _PeoplePageState extends ConsumerState<PeoplePage> {
+  List<PersonRow> _users = [];
   final Map<int, List<String>> _userPerms = {};
   bool _loading = true;
   List<String> _staffPerms = [];
+  List<LevelRecord> _levels = [];
+  List<ModalityRecord> _modalities = [];
+  String _query = '';
+  final _searchCtrl = TextEditingController();
 
   List<String> _decodePerms(String? json) {
     if (json == null) return const [];
@@ -68,8 +76,33 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     dataChangeCallbacks.remove(_onDataChange);
     super.dispose();
+  }
+
+  /// El Staff solo entra en modo autoservicio: ve su propio registro.
+  bool get _staffMode {
+    final u = ref.read(authStateProvider);
+    return u != null && !u.isAdmin;
+  }
+
+  bool _isMe(PersonRow p) {
+    final u = ref.read(authStateProvider);
+    if (u == null) return false;
+    if (u.teacherId != null) return u.teacherId == (p.teacherId ?? p.id);
+    return p.name.toLowerCase() == u.username.toLowerCase();
+  }
+
+  List<PersonRow> get _visibleUsers {
+    var items = _staffMode ? _users.where(_isMe).toList() : _users;
+    if (_query.trim().isEmpty) return items;
+    final q = _query.trim().toLowerCase();
+    return items
+        .where((p) =>
+            p.name.toLowerCase().contains(q) ||
+            (p.username ?? '').toLowerCase().contains(q))
+        .toList();
   }
 
   void _onDataChange() {
@@ -80,13 +113,17 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     setState(() => _loading = true);
     try {
       final results = await Future.wait([
-        listAppUsers(),
+        listPeople(),
         getStaffPermissions(),
+        getLevels(),
+        getModalities(),
       ]);
       if (mounted) {
         setState(() {
-          _users = results[0] as List<AppUserRow>;
+          _users = results[0] as List<PersonRow>;
           _staffPerms = results[1] as List<String>;
+          _levels = results[2] as List<LevelRecord>;
+          _modalities = results[3] as List<ModalityRecord>;
           _userPerms
             ..clear()
             ..addEntries(_users.map((u) => MapEntry(u.id, _decodePerms(u.permissions))));
@@ -191,58 +228,115 @@ class _UsersPageState extends ConsumerState<UsersPage> {
   // ── Create ──
 
   Future<void> _create() async {
-    final result = await _showUserForm(null);
-    if (result != null) {
-      await createAppUser(
-        name: result['name']!,
-        role: result['role']!,
-        passwordHash: sha256Hex(result['password']!),
-        permissions: result['permissions']!,
-      );
-      await AvatarStore.set(result['name']!, result['avatar']);
-      if (mounted) {
-        AppSnack.success(context, 'Usuario "${result['name']}" creado');
+    final result = await _showPersonForm();
+    if (result == null) return;
+    final name = result['name']!;
+    final isTeacher = result['isTeacher'] == '1';
+    try {
+      if (isTeacher) {
+        final created = await createTeacherWithUser(
+          name: name,
+          username: result['username'],
+          email: result['email'],
+          phone: result['phone'],
+          address: result['address'],
+          level: result['level'],
+          modality: result['modality'],
+          initialPassword: result['password'],
+          role: result['role'] ?? 'Staff',
+        );
+        if ((result['permissions'] ?? '').isNotEmpty) {
+          await updateTeachersPermissions(
+            created.teacherId,
+            result['permissions']!,
+          );
+        }
+      } else {
+        await createAppUser(
+          name: name,
+          username: result['username'],
+          role: result['role']!,
+          passwordHash: sha256Hex(result['password']!),
+          permissions: result['permissions']!,
+        );
       }
-      await _load();
+      await AvatarStore.set(result['username'] ?? name, result['avatar']);
+      if (mounted) {
+        AppSnack.success(
+          context,
+          isTeacher
+              ? 'Profesor "$name" creado con su usuario'
+              : 'Persona "$name" creada',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnack.error(
+          context,
+          e.toString().contains('teacher.email')
+              ? 'Ya existe un profesor con ese correo electrónico.'
+              : 'No se pudo crear la persona.',
+        );
+      }
     }
+    await _load();
   }
 
   // ── Edit ──
 
-  Future<void> _edit(AppUserRow u) async {
-    final result = await _showEditForm(u);
-    if (result != null) {
+  Future<void> _edit(PersonRow p) async {
+    final result = await _showEditForm(p);
+    if (result == null) return;
+    final updatedName = result['name'] ?? p.name;
+    String? updatedUsername;
+    if (p.isTeacher) {
+      final teacherId = p.teacherId ?? p.id;
+      updatedUsername = await updateTeacher(
+        teacherId,
+        name: updatedName,
+        email: result['email'],
+        phone: result['phone'],
+        address: result['address'],
+        level: result['level'],
+        modality: result['modality'],
+      );
+      if (!_staffMode && result['permissions'] != null) {
+        await updateTeachersPermissions(teacherId, result['permissions']!);
+      }
+    } else {
       await updateAppUser(
-        u.id,
+        p.id,
         name: result['name'],
         username: result['username'],
-        role: result['role'],
-        permissions: result['permissions'],
+        role: _staffMode ? null : result['role'],
+        permissions: _staffMode ? null : result['permissions'],
       );
-      if (result['password'] != null && (result['password'] as String).isNotEmpty) {
-        await updateAppUserPassword(u.id, sha256Hex(result['password']!));
-      }
-      final updatedName = result['name'] ?? u.name;
-      final oldKey = (u.username ?? u.name).trim();
-      final typedUser = (result['username'] ?? '').trim();
-      final newKey = (typedUser.isEmpty ? (result['name'] ?? u.name) : typedUser).trim();
-      await AvatarStore.set(newKey, result['avatar']);
-      if (oldKey.isNotEmpty &&
-          newKey.isNotEmpty &&
-          oldKey.toLowerCase() != newKey.toLowerCase()) {
-        await AvatarStore.set(oldKey, null);
-      }
-      if (result['secClear'] == '1') {
-        await clearSecurityAnswer(u.id);
-      } else if ((result['secQuestion'] ?? '').isNotEmpty &&
-          (result['secAnswer'] ?? '').isNotEmpty) {
-        await setSecurityAnswer(u.id, result['secQuestion']!, result['secAnswer']!);
-      }
-      if (mounted) {
-        AppSnack.success(context, 'Usuario "$updatedName" actualizado');
-      }
-      await _load();
     }
+    if ((result['password'] ?? '').isNotEmpty) {
+      await updateAppUserPassword(p.id, sha256Hex(result['password']!));
+    }
+    final oldKey = (p.username ?? p.name).trim();
+    final newKey = (updatedUsername ??
+            result['username'] ??
+            result['name'] ??
+            p.name)
+        .trim();
+    await AvatarStore.set(newKey, result['avatar']);
+    if (oldKey.isNotEmpty &&
+        newKey.isNotEmpty &&
+        oldKey.toLowerCase() != newKey.toLowerCase()) {
+      await AvatarStore.set(oldKey, null);
+    }
+    if (result['secClear'] == '1') {
+      await clearSecurityAnswer(p.id);
+    } else if ((result['secQuestion'] ?? '').isNotEmpty &&
+        (result['secAnswer'] ?? '').isNotEmpty) {
+      await setSecurityAnswer(p.id, result['secQuestion']!, result['secAnswer']!);
+    }
+    if (mounted) {
+      AppSnack.success(context, '"$updatedName" actualizado');
+    }
+    await _load();
   }
 
   // ── Password Change ──
@@ -260,8 +354,8 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
   // ── Delete ──
 
-  Future<void> _delete(AppUserRow u) async {
-    final teacherId = u.teacherId;
+  Future<void> _delete(PersonRow u) async {
+    final teacherId = u.isTeacher ? (u.teacherId ?? u.id) : null;
     if (teacherId != null) {
       final studentCount = await countStudentsForTeacher(teacherId);
       if (studentCount > 0) {
@@ -273,10 +367,9 @@ class _UsersPageState extends ConsumerState<UsersPage> {
           icon: Icons.block_outlined,
           maxWidth: 420,
           content: Text(
-            'El usuario "${u.name}" está vinculado al profesor ${u.teacherName ?? u.name}, '
-            'que tiene $studentCount estudiante${studentCount != 1 ? 's' : ''} '
-            'asignado${studentCount != 1 ? 's' : ''}.\n\n'
-            'Reasigna los estudiantes antes de eliminar.',
+            'La persona "${u.name}" tiene $studentCount estudiante'
+            '${studentCount != 1 ? 's' : ''} asignado${studentCount != 1 ? 's' : ''}.\n\n'
+            'Reasigna los estudiantes antes de continuar.',
           ),
           actions: [
             FilledButton(
@@ -291,11 +384,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     if (!mounted) return;
     final ok = await ConfirmDialog.show(
       context,
-      title: 'Eliminar usuario',
+      title: 'Eliminar persona',
       message: teacherId != null
-          ? '¿Eliminar el usuario "${u.name}" y su profesor ${u.teacherName ?? u.name}?\n\n'
-              'Se eliminarán ambos: el profesor quedaría sin cuenta y se recrearía automáticamente.'
-          : '¿Eliminar el usuario "${u.name}"?',
+          ? '¿Eliminar a "${u.name}" y su perfil de profesor?\n\n'
+              'Se eliminarán ambos registros. No tiene estudiantes asignados.'
+          : '¿Eliminar a "${u.name}"?',
     );
     if (ok == true) {
       await deleteAppUser(u.id);
@@ -303,8 +396,8 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         AppSnack.success(
           context,
           teacherId != null
-              ? 'Usuario y profesor "${u.teacherName ?? u.name}" eliminados'
-              : 'Usuario "${u.name}" eliminado',
+              ? 'Profesor "${u.name}" eliminado'
+              : 'Persona "${u.name}" eliminada',
         );
       }
       await _load();
@@ -313,30 +406,35 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
   // ── Forms ──
 
-  Future<Map<String, String>?> _showUserForm(AppUserRow? existing) async {
-    final nameCtrl = TextEditingController(text: existing?.name);
+  Future<Map<String, String>?> _showPersonForm() async {
+    final nameCtrl = TextEditingController();
+    final usernameCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
-    var selectedRole = existing?.role ?? 'Staff';
-    var passwordError = existing == null ? 'Requerido' : null;
-    String? selectedAvatar = AvatarStore.of(existing?.username ?? existing?.name);
+    final emailCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
+    var selectedRole = 'Staff';
+    String? passwordError = 'Requerido';
+    var isTeacher = false;
+    String? selectedLevel;
+    String? selectedModality;
+    Country selectedCountry = kDefaultCountry;
+    String? selectedAvatar;
 
-    final parsedPerms = existing?.permissions != null
-        ? List<String>.from(jsonDecode(existing!.permissions!) as List)
-        : _allPermissionPages;
+    final parsedPerms = <String>[..._allPermissionPages];
 
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (ctx) => _ControllerDisposer(
-        controllers: [nameCtrl, passwordCtrl],
+        controllers: [
+          nameCtrl, usernameCtrl, passwordCtrl,
+          emailCtrl, phoneCtrl, addressCtrl,
+        ],
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AppDialogFrame(
-          title: existing == null ? 'Nuevo usuario' : 'Editar usuario',
-          subtitle: existing == null
-              ? 'Crea la cuenta y define sus permisos'
-              : 'Actualiza los datos y permisos de la cuenta',
-          icon: existing == null
-              ? Icons.person_add_alt_1_rounded
-              : Icons.manage_accounts_outlined,
+          title: 'Nueva persona',
+          subtitle: 'Crea la cuenta y decide si también es profesor',
+          icon: Icons.person_add_alt_1_rounded,
           maxWidth: 440,
           content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -376,6 +474,75 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                     decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline)),
                   ),
                   const SizedBox(height: 16),
+                  TextField(
+                    controller: usernameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Usuario (login)',
+                      hintText: 'Igual al nombre si se deja vacío',
+                      prefixIcon: Icon(Icons.account_circle_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile.adaptive(
+                    value: isTeacher,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('¿Es profesor?'),
+                    subtitle: const Text('Añade sus datos de profesor y crea su curso inicial.'),
+                    onChanged: (v) => setDialogState(() => isTeacher = v),
+                  ),
+                  if (isTeacher) ...[
+                    const SizedBox(height: 4),
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Correo electrónico',
+                        hintText: 'ejemplo@correo.com',
+                        prefixIcon: Icon(Icons.email_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CountryPhoneField(
+                      controller: phoneCtrl,
+                      country: selectedCountry,
+                      hint: '8888 8888',
+                      onCountryChanged: (c) => setDialogState(() => selectedCountry = c),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: addressCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Dirección',
+                        prefixIcon: Icon(Icons.location_on_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedLevel,
+                      decoration: const InputDecoration(
+                        labelText: 'Nivel',
+                        prefixIcon: Icon(Icons.trending_up_outlined),
+                      ),
+                      items: _levels
+                          .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => selectedLevel = v),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedModality,
+                      decoration: const InputDecoration(
+                        labelText: 'Modalidad',
+                        prefixIcon: Icon(Icons.groups_outlined),
+                      ),
+                      items: _modalities
+                          .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => selectedModality = v),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     initialValue: selectedRole,
                     decoration: const InputDecoration(labelText: 'Rol', prefixIcon: Icon(Icons.badge_outlined)),
@@ -393,7 +560,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   TextField(
                     controller: passwordCtrl,
                     decoration: InputDecoration(
-                      labelText: existing == null ? 'Contraseña' : 'Nueva contraseña (opcional)',
+                      labelText: 'Contraseña inicial',
                       prefixIcon: const Icon(Icons.lock_outline),
                       errorText: passwordError,
                     ),
@@ -435,16 +602,28 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               onPressed: () {
                 final name = nameCtrl.text.trim();
                 if (name.isEmpty) return;
-                if (existing == null && passwordCtrl.text.trim().isEmpty) {
+                if (passwordCtrl.text.trim().isEmpty) {
                   setDialogState(() => passwordError = 'Requerido');
                   return;
                 }
+                final phoneLocal = phoneCtrl.text.trim();
+                final phone = phoneLocal.isEmpty
+                    ? ''
+                    : '${selectedCountry.dial} $phoneLocal';
+                final typedUser = usernameCtrl.text.trim();
                 Navigator.of(ctx).pop({
                   'name': name,
+                  'username': typedUser.isEmpty ? name : typedUser,
                   'role': selectedRole,
                   'password': passwordCtrl.text.trim(),
                   'permissions': jsonEncode(parsedPerms),
                   'avatar': selectedAvatar ?? '',
+                  'isTeacher': isTeacher ? '1' : '0',
+                  'email': emailCtrl.text.trim(),
+                  'phone': phone,
+                  'address': addressCtrl.text.trim(),
+                  'level': selectedLevel ?? '',
+                  'modality': selectedModality ?? '',
                 });
               },
               child: const Text('Guardar'),
@@ -457,29 +636,38 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     return result;
   }
 
-  Future<Map<String, String?>?> _showEditForm(AppUserRow user) async {
+  Future<Map<String, String?>?> _showEditForm(PersonRow user) async {
     var selectedRole = user.role;
     var nameCtrl = TextEditingController(text: user.name);
     var usernameCtrl = TextEditingController(text: user.username ?? '');
     var passwordCtrl = TextEditingController();
     var answerCtrl = TextEditingController();
+    var emailCtrl = TextEditingController(text: user.email ?? '');
+    var phoneCtrl = TextEditingController(text: phoneLocalPart(user.phone));
+    var addressCtrl = TextEditingController(text: user.address ?? '');
     String? passwordError;
     String? answerError;
     String? nameError;
     final currentQuestion = await getSecurityQuestion(user.id);
     if (!mounted) return null;
     String? selectedQuestion = currentQuestion;
+    Country selectedCountry = countryFromPhone(user.phone);
+    String? selectedLevel = user.level;
+    String? selectedModality = user.modality;
 
     final parsedPerms = user.permissions != null
         ? List<String>.from(jsonDecode(user.permissions!) as List)
         : <String>[];
-    final isIndependent = user.teacherName == null;
+    final isTeacher = user.isTeacher;
     String? selectedAvatar = AvatarStore.of(user.username ?? user.name);
 
     final result = await showDialog<Map<String, String?>>(
       context: context,
       builder: (ctx) => _ControllerDisposer(
-        controllers: [nameCtrl, usernameCtrl, passwordCtrl, answerCtrl],
+        controllers: [
+          nameCtrl, usernameCtrl, passwordCtrl, answerCtrl,
+          emailCtrl, phoneCtrl, addressCtrl,
+        ],
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AppDialogFrame(
           title: 'Editar usuario',
@@ -519,51 +707,75 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  if (isIndependent) ...[
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: InputDecoration(
-                        labelText: 'Nombre',
-                        prefixIcon: const Icon(Icons.person_outline),
-                        errorText: nameError,
-                      ),
-                      onChanged: (_) {
-                        if (nameError != null) setDialogState(() => nameError = null);
-                      },
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Nombre',
+                      prefixIcon: const Icon(Icons.person_outline),
+                      errorText: nameError,
                     ),
-                    const SizedBox(height: 16),
+                    onChanged: (_) {
+                      if (nameError != null) setDialogState(() => nameError = null);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  if (!isTeacher) ...[
                     TextField(
                       controller: usernameCtrl,
-                      decoration: const InputDecoration(labelText: 'Usuario (login)', prefixIcon: Icon(Icons.account_circle_outlined)),
+                      decoration: const InputDecoration(
+                        labelText: 'Usuario (login)',
+                        prefixIcon: Icon(Icons.account_circle_outlined),
+                      ),
                     ),
                     const SizedBox(height: 16),
                   ] else ...[
-                    Container(
-                      padding: const EdgeInsets.all(AppSpace.md),
-                      decoration: BoxDecoration(
-                        color: AppColors.of(ctx).warningSurface,
-                        borderRadius: AppRadius.inputBorder,
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Correo electrónico',
+                        prefixIcon: Icon(Icons.email_outlined),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 18,
-                            color: AppColors.of(ctx).warning,
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          Expanded(
-                            child: Text(
-                              'Vinculado a "${user.teacherName}". El nombre debe cambiarse desde la página de Profesores.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.of(ctx).warning,
-                              ),
-                            ),
-                          ),
-                        ],
+                    ),
+                    const SizedBox(height: 16),
+                    CountryPhoneField(
+                      controller: phoneCtrl,
+                      country: selectedCountry,
+                      hint: '8888 8888',
+                      onCountryChanged: (c) => setDialogState(() => selectedCountry = c),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: addressCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Dirección',
+                        prefixIcon: Icon(Icons.location_on_outlined),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedLevel,
+                      decoration: const InputDecoration(
+                        labelText: 'Nivel',
+                        prefixIcon: Icon(Icons.trending_up_outlined),
+                      ),
+                      items: _levels
+                          .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => selectedLevel = v),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedModality,
+                      decoration: const InputDecoration(
+                        labelText: 'Modalidad',
+                        prefixIcon: Icon(Icons.groups_outlined),
+                      ),
+                      items: _modalities
+                          .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => selectedModality = v),
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -574,9 +786,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                       DropdownMenuItem(value: 'Administrador', child: Text('Administrador')),
                       DropdownMenuItem(value: 'Staff', child: Text('Staff')),
                     ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => selectedRole = v);
-                    },
+                    onChanged: _staffMode
+                        ? null
+                        : (v) {
+                            if (v != null) setDialogState(() => selectedRole = v);
+                          },
                   ),
                   if (selectedRole == 'Administrador') ...[
                     const SizedBox(height: 16),
@@ -611,7 +825,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                         ),
                       ],
                     ),
-                  ] else ...[
+                  ] else if (!_staffMode) ...[
                     const SizedBox(height: 16),
                     Text('Permisos', style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
                     const SizedBox(height: 8),
@@ -707,7 +921,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
             FilledButton(
               onPressed: () {
                 final newName = nameCtrl.text.trim();
-                if (isIndependent && newName.isEmpty) {
+                if (!isTeacher && newName.isEmpty) {
                   setDialogState(() => nameError = 'El nombre no puede estar vacío');
                   return;
                 }
@@ -726,9 +940,12 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                     : jsonEncode(parsedPerms.contains('students')
                         ? parsedPerms
                         : ['students', ...parsedPerms]);
+                final phoneLocal = phoneCtrl.text.trim();
                 Navigator.of(ctx).pop({
-                  'name': isIndependent ? newName : null,
-                  'username': isIndependent ? usernameCtrl.text.trim() : null,
+                  'name': newName,
+                  'username': isTeacher
+                      ? (user.username ?? newName)
+                      : usernameCtrl.text.trim(),
                   'role': selectedRole != user.role ? selectedRole : user.role,
                   'permissions': finalPerms,
                   'password': passwordCtrl.text.trim().isNotEmpty ? passwordCtrl.text.trim() : null,
@@ -736,6 +953,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   'secQuestion': selectedQuestion,
                   'secAnswer': answer,
                   'secClear': (selectedQuestion == null && currentQuestion != null) ? '1' : null,
+                  'email': emailCtrl.text.trim(),
+                  'phone': phoneLocal.isEmpty ? '' : '${selectedCountry.dial} $phoneLocal',
+                  'address': addressCtrl.text.trim(),
+                  'level': selectedLevel ?? '',
+                  'modality': selectedModality ?? '',
                 });
               },
               child: const Text('Guardar'),
@@ -826,20 +1048,34 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   0,
                 ),
                 child: AppPageHeader(
-                  title: 'Usuarios',
+                  title: 'Personas',
                   subtitle:
-                      '${_users.length} cuenta${_users.length != 1 ? 's' : ''} · roles y permisos',
-                  icon: Icons.manage_accounts_outlined,
+                      '${_visibleUsers.length} persona${_visibleUsers.length != 1 ? 's' : ''} · usuarios y profesores',
+                  icon: Icons.people_alt_outlined,
                   padding: EdgeInsets.zero,
                   actions: [
-                    FilledButton.icon(
-                      onPressed: _create,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Nuevo usuario'),
-                    ),
+                    if (!_staffMode)
+                      FilledButton.icon(
+                        onPressed: _create,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Nueva persona'),
+                      ),
                   ],
                 ),
               ),
+              if (!_staffMode)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(hp, AppSpace.md, hp, 0),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar por nombre o usuario',
+                      prefixIcon: Icon(Icons.search_rounded, size: 20),
+                      isDense: true,
+                    ),
+                  ),
+                ),
               const SizedBox(height: AppSpace.lg),
               Expanded(
                 child: isMobile
@@ -867,6 +1103,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!_staffMode) ...[
         // Staff permissions section
         Padding(
           padding: EdgeInsets.fromLTRB(
@@ -926,9 +1163,10 @@ class _UsersPageState extends ConsumerState<UsersPage> {
             ],
           ),
         ),
+        ],
         Divider(height: 1, color: theme.dividerColor),
         Expanded(
-          child: _users.isEmpty
+          child: _visibleUsers.isEmpty
               ? _buildEmpty(theme)
               : isMobile
                   ? _buildUserCardList(theme, currentUser)
@@ -941,9 +1179,9 @@ class _UsersPageState extends ConsumerState<UsersPage> {
   Widget _buildEmpty(ThemeData theme) {
     return AppEmptyState(
       icon: Icons.person_off_outlined,
-      title: 'No hay usuarios registrados',
+      title: 'No hay personas registradas',
       message: 'Crea la primera cuenta para dar acceso al sistema.',
-      actionLabel: 'Nuevo usuario',
+      actionLabel: 'Nueva persona',
       onAction: _create,
       compact: true,
     );
@@ -951,11 +1189,12 @@ class _UsersPageState extends ConsumerState<UsersPage> {
 
   Widget _buildUserCardList(ThemeData theme, AuthUser? currentUser) {
     final cs = theme.colorScheme;
+    final people = _visibleUsers;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
-      itemCount: _users.length,
+      itemCount: people.length,
       itemBuilder: (context, i) {
-        final u = _users[i];
+        final u = people[i];
         final perms = _userPerms[u.id] ?? const <String>[];
         final isSelf = currentUser?.id == u.id;
         return Padding(
@@ -997,9 +1236,9 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                 const SizedBox(height: AppSpace.sm),
                 Row(
                   children: [
-                    if (u.teacherName != null)
-                      AppBadge.neutral(
-                        'Vinculado a: ${u.teacherName}',
+                    if (u.isTeacher)
+                      AppBadge.success(
+                        'Profesor',
                         icon: Icons.school_outlined,
                         dense: true,
                       )
@@ -1039,15 +1278,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                   alignment: Alignment.centerRight,
                   child: AppRowActions(
                     actions: [
-                      if (!isSelf ||
-                          (isSelf &&
-                              currentUser?.role == 'Administrador' &&
-                              u.teacherName == null))
-                        AppRowAction(
-                          icon: Icons.edit_outlined,
-                          tooltip: 'Permisos y rol',
-                          onPressed: () => _edit(u),
-                        ),
+                      AppRowAction(
+                        icon: Icons.edit_outlined,
+                        tooltip: 'Editar persona',
+                        onPressed: () => _edit(u),
+                      ),
                       AppRowAction(
                         icon: Icons.lock_outline,
                         tooltip: 'Cambiar contraseña',
@@ -1088,7 +1323,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               Icon(Icons.people_outline_rounded, size: 16, color: cs.onSurfaceVariant),
               const SizedBox(width: 6),
               Text(
-                '${_users.length} usuario${_users.length != 1 ? 's' : ''}',
+                '${_visibleUsers.length} persona${_visibleUsers.length != 1 ? 's' : ''}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: cs.onSurfaceVariant,
@@ -1110,7 +1345,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
             DataColumn(label: Text('Vinculado a', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
             DataColumn(label: Text('Acciones', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
           ],
-          rows: _users.map((u) {
+          rows: _visibleUsers.map((u) {
             final perms = _userPerms[u.id] ?? const <String>[];
             final isSelf = currentUser?.id == u.id;
             return DataRow(cells: [
@@ -1149,9 +1384,9 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                       ),
               ),
               DataCell(
-                u.teacherName != null
-                    ? AppBadge.neutral(
-                        u.teacherName!,
+                u.isTeacher
+                    ? AppBadge.success(
+                        'Profesor',
                         icon: Icons.school_outlined,
                         dense: true,
                       )
@@ -1165,15 +1400,11 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               ),
               DataCell(AppRowActions(
                 actions: [
-                  if (!isSelf ||
-                      (isSelf &&
-                          currentUser?.role == 'Administrador' &&
-                          u.teacherName == null))
-                    AppRowAction(
-                      icon: Icons.edit_outlined,
-                      tooltip: 'Permisos y rol',
-                      onPressed: () => _edit(u),
-                    ),
+                  AppRowAction(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Editar persona',
+                    onPressed: () => _edit(u),
+                  ),
                   AppRowAction(
                     icon: Icons.lock_outline,
                     tooltip: 'Cambiar contraseña',

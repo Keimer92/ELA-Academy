@@ -55,9 +55,11 @@ const _computedStudent = D1Computed(
   fk: 'student_id',
   target: 'sync_id',
 );
+// `teacher_sync_id` conserva el nombre histórico, pero ahora resuelve contra
+// la tabla unificada `users` (el profesor es una fila de `users`).
 const _computedTeacher = D1Computed(
   column: 'teacher_sync_id',
-  parent: 'teacher',
+  parent: 'users',
   parentKey: 'id',
   fk: 'teacher_id',
   target: 'sync_id',
@@ -70,10 +72,21 @@ const _computedCurso = D1Computed(
   target: 'sync_id',
 );
 
+// El orden importa: el pull aplica las tablas en este orden y las FK
+// computadas necesitan que su tabla padre ya exista localmente. Por eso
+// `users` va primero (los profesores son filas de `users`).
 const d1Tables = <D1TableSpec>[
-  D1TableSpec(name: 'teacher', pk: ['sync_id'], cols: [
-    'id', 'sync_id', 'name', 'email', 'phone', 'address', 'level',
-    'modality', 'permissions', 'created_at', 'updated_at', 'deleted_at',
+  D1TableSpec(name: 'users', pk: ['sync_id'], cols: [
+    'id', 'sync_id', 'name', 'username', 'role', 'password_hash',
+    'permissions', 'is_teacher', 'email', 'phone', 'address', 'level',
+    'modality', 'created_at', 'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'level', pk: ['sync_id'], naturalKey: ['name'], cols: [
+    'id', 'sync_id', 'name', 'display_order', 'created_at',
+    'updated_at', 'deleted_at',
+  ]),
+  D1TableSpec(name: 'modality', pk: ['sync_id'], naturalKey: ['name'], cols: [
+    'id', 'sync_id', 'name', 'created_at', 'updated_at',
   ]),
   D1TableSpec(name: 'curso', pk: ['sync_id'], computed: [_computedTeacher], cols: [
     'id', 'sync_id', 'teacher_id', 'name', 'level', 'modality',
@@ -98,13 +111,6 @@ const d1Tables = <D1TableSpec>[
     'payment_method', 'concept', 'status', 'month', 'year', 'discount',
     'fine', 'created_at', 'updated_at', 'deleted_at', 'whatsapp_pending',
   ]),
-  D1TableSpec(name: 'level', pk: ['sync_id'], naturalKey: ['name'], cols: [
-    'id', 'sync_id', 'name', 'display_order', 'created_at',
-    'updated_at', 'deleted_at',
-  ]),
-  D1TableSpec(name: 'modality', pk: ['sync_id'], naturalKey: ['name'], cols: [
-    'id', 'sync_id', 'name', 'created_at', 'updated_at',
-  ]),
   D1TableSpec(name: 'grade', pk: ['sync_id'], computed: [_computedStudent], cols: [
     'id', 'sync_id', 'student_id', 'level', 'score', 'max_score',
     'grading_period', 'comment', 'created_at', 'updated_at',
@@ -112,10 +118,6 @@ const d1Tables = <D1TableSpec>[
   D1TableSpec(name: 'payment_exemption', pk: ['sync_id'], computed: [_computedStudent], naturalKey: ['student_id', 'month', 'year'], cols: [
     'id', 'sync_id', 'student_id', 'month', 'year', 'created_at',
     'updated_at',
-  ]),
-  D1TableSpec(name: 'users', pk: ['sync_id'], computed: [_computedTeacher], naturalKey: ['teacher_id'], cols: [
-    'id', 'sync_id', 'name', 'username', 'role', 'password_hash',
-    'permissions', 'teacher_id', 'created_at', 'updated_at', 'deleted_at',
   ]),
   D1TableSpec(name: 'settings', pk: ['key'], cols: ['key', 'value', 'updated_at']),
 ];

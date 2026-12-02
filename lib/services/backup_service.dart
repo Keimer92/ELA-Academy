@@ -43,13 +43,13 @@ class ImportSummary {
 
 class BackupService {
   static const nativeTables = [
-    'student', 'teacher', 'level', 'modality', 'curso',
+    'student', 'level', 'modality', 'curso',
     'payment', 'grade', 'attendance', 'payment_exemption', 'users',
   ];
 
   static const _importOrder = [
-    'level', 'modality', 'teacher', 'curso', 'student',
-    'payment', 'payment_exemption', 'grade', 'attendance', 'users',
+    'level', 'modality', 'users', 'curso', 'student',
+    'payment', 'payment_exemption', 'grade', 'attendance',
   ];
 
   static int _orderOf(String table) {
@@ -315,7 +315,8 @@ class BackupService {
       }
 
       if (values.containsKey('teacher_sync_id')) {
-        values['teacher_id'] = _lookupId(dst, 'teacher', (values['teacher_sync_id'] as String?) ?? '');
+        // Los profesores viven en `users`: el FK se resuelve contra esa tabla.
+        values['teacher_id'] = _lookupId(dst, 'users', (values['teacher_sync_id'] as String?) ?? '');
       }
       if (values.containsKey('curso_sync_id')) {
         values['curso_id'] = _lookupId(dst, 'curso', (values['curso_sync_id'] as String?) ?? '');

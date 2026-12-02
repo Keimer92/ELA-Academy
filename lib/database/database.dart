@@ -181,6 +181,8 @@ Future<void> _ensureSchema(Database d) async {
   }
   await _migrateGradeDropFk(d);
   await _migrateD1Config(d);
+  _migratePeopleMergeV1(d);
+  _backfillPeopleColumns(d);
   _backfillSyncIds(d);
   _backfillEnrollmentDates(d);
   _backfillLevelStartedAt(d);
@@ -282,13 +284,8 @@ Future<void> _migrateD1Config(Database d) async {
 }
 
 final Map<String, String> _localSchema = {
-  'teacher':
-      'CREATE TABLE IF NOT EXISTS teacher ('
-      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
-      'name TEXT NOT NULL, email TEXT UNIQUE, '
-      'phone TEXT, address TEXT, level TEXT, modality TEXT, '
-      'created_at TEXT, updated_at TEXT, deleted_at TEXT'
-      ')',
+  // La tabla `teacher` ya no se crea: profesores y usuarios viven en `users`.
+  // En instalaciones viejas la migración la renombra a `teacher_legacy_merge_v1`.
   'student':
       'CREATE TABLE IF NOT EXISTS student ('
       'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
@@ -349,6 +346,10 @@ final Map<String, String> _localSchema = {
       'name TEXT NOT NULL, username TEXT, '
       'role TEXT NOT NULL CHECK(role IN (\'Administrador\',\'Staff\')), '
       'password_hash TEXT, permissions TEXT, teacher_id INTEGER, teacher_sync_id TEXT, '
+      // Fase 1: el usuario ya lleva los datos del profesor. `teacher` sigue
+      // sincronizándose hasta la Fase 2, pero la UI lee solo esta tabla.
+      'is_teacher INTEGER DEFAULT 0, email TEXT, phone TEXT, address TEXT, '
+      'level TEXT, modality TEXT, '
       'created_at TEXT, updated_at TEXT, deleted_at TEXT'
       ')',
   'sync_deletions':
@@ -409,7 +410,6 @@ final List<String> _syncIdIndexes = [
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_level_sync_id ON level(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_modality_sync_id ON modality(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_sync_id ON users(sync_id)',
-  'CREATE UNIQUE INDEX IF NOT EXISTS idx_teacher_sync_id ON teacher(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_student_sync_id ON student(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_sync_id ON attendance(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_sync_id ON payment(sync_id)',
@@ -430,6 +430,12 @@ final List<String> _localMigrations = [
   'ALTER TABLE student ADD COLUMN curso_sync_id TEXT',
   'ALTER TABLE users ADD COLUMN teacher_sync_id TEXT',
   'ALTER TABLE curso ADD COLUMN teacher_sync_id TEXT',
+  'ALTER TABLE users ADD COLUMN is_teacher INTEGER DEFAULT 0',
+  'ALTER TABLE users ADD COLUMN email TEXT',
+  'ALTER TABLE users ADD COLUMN phone TEXT',
+  'ALTER TABLE users ADD COLUMN address TEXT',
+  'ALTER TABLE users ADD COLUMN level TEXT',
+  'ALTER TABLE users ADD COLUMN modality TEXT',
   'ALTER TABLE student ADD COLUMN level_started_at TEXT',
   'INSERT INTO student_curso_history (student_id, student_sync_id, curso_id, curso_sync_id, '
       'curso_name, started_at, sync_id, created_at, updated_at) '
@@ -476,6 +482,140 @@ Future<void> _migrateGradeDropFk(Database d) async {
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_grade_sync_id ON grade(sync_id)',
     );
     d.execute('PRAGMA foreign_keys = ON');
+  } catch (_) {}
+}
+
+bool _peopleMergeDone(Database d) {
+  try {
+    final rows = d.select(
+      "SELECT value FROM settings WHERE key = 'people_merge_v1' LIMIT 1",
+    );
+    return rows.isNotEmpty && rows.first['value'] == '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Fase 2: fusión física. Reapunta `student`/`curso` de `teacher.id` a
+/// `users.id`, copia el flag de profesor y archiva la tabla `teacher` como
+/// `teacher_legacy_merge_v1`. Idempotente por el flag `people_merge_v1`.
+void _migratePeopleMergeV1(Database d) {
+  if (_peopleMergeDone(d)) return;
+  try {
+    final exists = d.select(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'teacher'",
+    );
+    if (exists.isEmpty) {
+      d.execute(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('people_merge_v1', '1', ?)",
+        [now()],
+      );
+      return;
+    }
+    d.execute('BEGIN');
+    try {
+      d.execute('DROP TABLE IF EXISTS mig_teacher_map');
+      d.execute(
+        'CREATE TEMP TABLE mig_teacher_map ('
+        'old_teacher_id INTEGER PRIMARY KEY, new_user_id INTEGER, new_user_sync_id TEXT)',
+      );
+      d.execute('''
+        INSERT OR IGNORE INTO mig_teacher_map (old_teacher_id, new_user_id, new_user_sync_id)
+        SELECT t.id, u.id, u.sync_id
+        FROM teacher t
+        JOIN users u ON (u.teacher_id = t.id OR u.username = t.name)
+          AND u.deleted_at IS NULL
+        GROUP BY t.id
+      ''');
+      d.execute(
+        'UPDATE users SET is_teacher = 1 WHERE id IN '
+        '(SELECT new_user_id FROM mig_teacher_map)',
+      );
+      d.execute('''
+        UPDATE student SET
+          teacher_id = (SELECT m.new_user_id FROM mig_teacher_map m
+                        WHERE m.old_teacher_id = student.teacher_id),
+          teacher_sync_id = (SELECT m.new_user_sync_id FROM mig_teacher_map m
+                             WHERE m.old_teacher_id = student.teacher_id)
+        WHERE teacher_id IN (SELECT old_teacher_id FROM mig_teacher_map)
+      ''');
+      d.execute('''
+        UPDATE curso SET
+          teacher_id = (SELECT m.new_user_id FROM mig_teacher_map m
+                        WHERE m.old_teacher_id = curso.teacher_id),
+          teacher_sync_id = (SELECT m.new_user_sync_id FROM mig_teacher_map m
+                             WHERE m.old_teacher_id = curso.teacher_id)
+        WHERE teacher_id IN (SELECT old_teacher_id FROM mig_teacher_map)
+      ''');
+      // Referencias que solo tenían sync_id (sin id local).
+      d.execute('''
+        UPDATE student SET teacher_sync_id = (
+          SELECT u.sync_id FROM teacher t
+          JOIN users u ON (u.teacher_id = t.id OR u.username = t.name)
+            AND u.deleted_at IS NULL
+          WHERE t.sync_id = student.teacher_sync_id LIMIT 1)
+        WHERE teacher_id IS NULL AND teacher_sync_id IS NOT NULL
+      ''');
+      d.execute('''
+        UPDATE curso SET teacher_sync_id = (
+          SELECT u.sync_id FROM teacher t
+          JOIN users u ON (u.teacher_id = t.id OR u.username = t.name)
+            AND u.deleted_at IS NULL
+          WHERE t.sync_id = curso.teacher_sync_id LIMIT 1)
+        WHERE teacher_id IS NULL AND teacher_sync_id IS NOT NULL
+      ''');
+      // Referencias huérfanas que no correspondían a ningún profesor.
+      d.execute(
+        'UPDATE student SET teacher_id = NULL, teacher_sync_id = NULL '
+        'WHERE teacher_id IS NOT NULL AND teacher_id NOT IN (SELECT id FROM users)',
+      );
+      d.execute(
+        'UPDATE curso SET teacher_id = NULL, teacher_sync_id = NULL '
+        'WHERE teacher_id IS NOT NULL AND teacher_id NOT IN (SELECT id FROM users)',
+      );
+      d.execute('UPDATE users SET teacher_id = NULL, teacher_sync_id = NULL');
+      d.execute('ALTER TABLE teacher RENAME TO teacher_legacy_merge_v1');
+      d.execute(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('people_merge_v1', '1', ?)",
+        [now()],
+      );
+      // Forzar un pull/push completo contra el esquema nuevo.
+      try {
+        d.execute('UPDATE d1_config SET pull_cursor = NULL, push_cursor = NULL');
+      } catch (_) {}
+      d.execute('COMMIT');
+    } catch (_) {
+      try {
+        d.execute('ROLLBACK');
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
+/// Fase 1: rellena los campos de profesor en `users` a partir de las filas
+/// todavía existentes en `teacher`. Es idempotente: no sobrescribe valores
+/// que el usuario ya tenga, y el `is_teacher` se deriva del vínculo real.
+void _backfillPeopleColumns(Database d) {
+  if (_peopleMergeDone(d)) return;
+  try {
+    d.execute('''
+      UPDATE users SET
+        is_teacher = CASE WHEN is_teacher = 1 OR teacher_id IS NOT NULL
+          OR EXISTS (SELECT 1 FROM teacher t
+                     WHERE t.deleted_at IS NULL AND t.name = users.username)
+          THEN 1 ELSE 0 END,
+        email = COALESCE(NULLIF(email, ''),
+          (SELECT t.email FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
+        phone = COALESCE(NULLIF(phone, ''),
+          (SELECT t.phone FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
+        address = COALESCE(NULLIF(address, ''),
+          (SELECT t.address FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
+        level = COALESCE(NULLIF(level, ''),
+          (SELECT t.level FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL)),
+        modality = COALESCE(NULLIF(modality, ''),
+          (SELECT t.modality FROM teacher t WHERE t.id = users.teacher_id AND t.deleted_at IS NULL))
+      WHERE deleted_at IS NULL
+    ''');
   } catch (_) {}
 }
 
@@ -624,6 +764,8 @@ Future<void> recreateSchema(Database d) async {
   }
   await _migrateGradeDropFk(d);
   await _migrateD1Config(d);
+  _migratePeopleMergeV1(d);
+  _backfillPeopleColumns(d);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -769,14 +911,13 @@ Future<List<TeacherWithCount>> getTeachers() async {
   final d = await getDb();
   return d
       .select(
-        'SELECT t.*, u.role, u.permissions, u.username, COALESCE(s.cnt, 0) as student_count '
-        'FROM teacher t '
-        'LEFT JOIN users u ON u.teacher_id = t.id '
-        '  OR (u.teacher_id IS NULL AND u.username = t.name) '
+        'SELECT u.*, COALESCE(s.cnt, 0) as student_count '
+        'FROM users u '
         'LEFT JOIN (SELECT teacher_id, COUNT(*) as cnt FROM student '
         "  WHERE deleted_at IS NULL AND status = 'active' GROUP BY teacher_id) s "
-        'ON s.teacher_id = t.id '
-        'ORDER BY t.name ASC',
+        'ON s.teacher_id = u.id '
+        'WHERE u.is_teacher = 1 AND u.deleted_at IS NULL '
+        'ORDER BY u.name ASC',
       )
       .map((r) {
         return TeacherWithCount(
@@ -809,10 +950,24 @@ Future<int> createTeacher({
   String? modality,
 }) async {
   final d = await getDb();
+  final trimmed = name.trim();
+  final username = uniqueUsername(d, trimmed);
   d.execute(
-    'INSERT INTO teacher (name, email, phone, address, level, modality, sync_id, updated_at) '
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [name, email, phone, address, level, modality, newSyncId(), now()],
+    'INSERT INTO users (name, username, role, password_hash, permissions, '
+    'is_teacher, email, phone, address, level, modality, sync_id, updated_at) '
+    'VALUES (?, ?, \'Staff\', ?, \'["students"]\', 1, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      trimmed,
+      username,
+      sha256Hex(generateRandomPassword()),
+      email,
+      phone,
+      address,
+      level,
+      modality,
+      newSyncId(),
+      now(),
+    ],
   );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -886,35 +1041,30 @@ Future<CreatedTeacher> createTeacherWithUser({
 
   d.execute('BEGIN');
   try {
-    d.execute(
-      'INSERT INTO teacher (name, email, phone, address, level, modality, sync_id, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [trimmedName, email, phone, address, level, modality, newSyncId(), ts],
-    );
-    final teacherId = d.lastInsertRowId;
-    final teacherSyncId = d
-        .select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId])
-        .first['sync_id'] as String?;
-
+    final userSyncId = newSyncId();
     d.execute(
       'INSERT INTO users (name, username, role, password_hash, permissions, '
-      'teacher_id, teacher_sync_id, sync_id, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'is_teacher, email, phone, address, level, modality, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)',
       [
         trimmedName,
         resolvedUsername,
         role == 'Administrador' ? 'Administrador' : 'Staff',
         sha256Hex(plainPassword),
         // Un profesor nuevo arranca con lo mínimo: las páginas base del Staff
-        // (asistencia, notas, estudiantes, profesores, información) más lo que
+        // (asistencia, notas, estudiantes, personas, información) más lo que
         // el administrador conceda después. Nunca pagos, usuarios o ajustes.
         '["students"]',
-        teacherId,
-        teacherSyncId,
-        newSyncId(),
+        email,
+        phone,
+        address,
+        level,
+        modality,
+        userSyncId,
         ts,
       ],
     );
+    final teacherId = d.lastInsertRowId;
 
     // El curso es un grupo por nivel + modalidad, no una propiedad del profesor.
     // Si ya existe uno activo para ese nivel/modalidad se reutiliza; si no, se
@@ -932,7 +1082,7 @@ Future<CreatedTeacher> createTeacherWithUser({
           'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, '
           "start_year, end_year, status, sync_id, updated_at) "
           "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-          [teacherId, teacherSyncId, 'Curso $y - $e', level, modality, y, e, newSyncId(), ts],
+          [teacherId, userSyncId, 'Curso $y - $e', level, modality, y, e, newSyncId(), ts],
         );
       }
     }
@@ -961,7 +1111,7 @@ Future<CreatedTeacher> createTeacherWithUser({
 Future<CreatedTeacher?> resetTeacherPassword(int teacherId) async {
   final d = await getDb();
   final rows = d.select(
-    'SELECT id, name, username FROM users WHERE teacher_id = ? AND deleted_at IS NULL LIMIT 1',
+    'SELECT id, name, username FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
     [teacherId],
   );
   if (rows.isEmpty) return null;
@@ -994,49 +1144,36 @@ Future<String?> updateTeacher(
   String? modality,
 }) async {
   final d = await getDb();
-  final oldRows = d.select('SELECT name FROM teacher WHERE id = ?', [id]);
-  final oldName = oldRows.isNotEmpty ? oldRows.first['name'] as String : null;
-  d.execute(
-    'UPDATE teacher SET name = ?, email = ?, phone = ?, address = ?, '
-    'level = ?, modality = ?, updated_at = ? WHERE id = ?',
-    [name, email, phone, address, level, modality, now(), id],
+  final oldRows = d.select(
+    'SELECT name, username FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+    [id],
   );
-  if (oldName != null && oldName != name) {
-    final userRows = d.select(
-      'SELECT id FROM users WHERE teacher_id = ? OR username = ? LIMIT 1',
-      [id, oldName],
-    );
-    if (userRows.isNotEmpty) {
-      final userId = userRows.first['id'] as int;
-      d.execute(
-        'UPDATE users SET name = ?, username = ?, updated_at = ? WHERE id = ?',
-        [name, uniqueUsername(d, name, excludeId: userId), now(), userId],
-      );
-    }
-  }
+  if (oldRows.isEmpty) return null;
+  final oldName = oldRows.first['name'] as String?;
+  final resolvedName = (oldName != null && oldName != name)
+      ? uniqueUsername(d, name, excludeId: id)
+      : oldRows.first['username'] as String? ?? name;
+  d.execute(
+    'UPDATE users SET name = ?, username = ?, email = ?, phone = ?, '
+    'address = ?, level = ?, modality = ?, is_teacher = 1, updated_at = ? '
+    'WHERE id = ?',
+    [name, resolvedName, email, phone, address, level, modality, now(), id],
+  );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
   }
-  final userRows = d.select(
-    'SELECT username FROM users WHERE teacher_id = ? AND deleted_at IS NULL LIMIT 1',
-    [id],
-  );
-  return userRows.isEmpty ? null : userRows.first['username'] as String?;
+  return resolvedName;
 }
 
+/// En el modelo unificado, «quitar el rol de profesor» es solo bajar el flag.
+/// La persona y su cuenta de acceso se conservan.
 Future<void> deleteTeacher(int id) async {
   final d = await getDb();
-  final ts = now();
-  final rows = d.select('SELECT sync_id FROM teacher WHERE id = ?', [id]);
-  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
-  if (syncId != null && syncId.isNotEmpty) {
-    d.execute(
-      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
-      ['teacher', syncId, ts],
-    );
-  }
-  d.execute('DELETE FROM teacher WHERE id = ?', [id]);
+  d.execute(
+    'UPDATE users SET is_teacher = 0, updated_at = ? WHERE id = ?',
+    [now(), id],
+  );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -1054,19 +1191,11 @@ Future<int> countStudentsForTeacher(int teacherId) async {
 
 Future<void> updateTeachersPermissions(int id, String permissions) async {
   final d = await getDb();
-  d.execute('UPDATE teacher SET permissions = ?, updated_at = ? WHERE id = ?', [
+  d.execute('UPDATE users SET permissions = ?, updated_at = ? WHERE id = ?', [
     permissions,
     now(),
     id,
   ]);
-  final rows = d.select('SELECT name FROM teacher WHERE id = ?', [id]);
-  if (rows.isNotEmpty) {
-    final name = rows.first['name'] as String;
-    d.execute(
-      'UPDATE users SET permissions = ?, updated_at = ? WHERE username = ?',
-      [permissions, now(), name],
-    );
-  }
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -1203,7 +1332,7 @@ Future<int> createStudent({
 }) async {
   final d = await getDb();
   final teacherSyncId = teacherId != null
-      ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [
+      ? (d.select('SELECT sync_id FROM users WHERE id = ?', [
               teacherId,
             ]).firstOrNull?['sync_id']
             as String?)
@@ -1265,7 +1394,7 @@ Future<void> updateStudent(
 }) async {
   final d = await getDb();
   final teacherSyncId = teacherId != null
-      ? (d.select('SELECT sync_id FROM teacher WHERE id = ?', [
+      ? (d.select('SELECT sync_id FROM users WHERE id = ?', [
               teacherId,
             ]).firstOrNull?['sync_id']
             as String?)
@@ -2165,6 +2294,77 @@ class UserRecord {
   });
 }
 
+/// Fila de la página unificada «Personas». `id` es siempre el de `users`:
+/// en la Fase 1 `teacherId` apunta al profesor legacy (para la doble escritura)
+/// y en la Fase 2 será el propio `id`.
+class PersonRow {
+  final int id;
+  final String? syncId;
+  final String name;
+  final String? username;
+  final String role;
+  final String? permissions;
+  final int? teacherId;
+  final bool isTeacher;
+  final String? email;
+  final String? phone;
+  final String? address;
+  final String? level;
+  final String? modality;
+  final int studentCount;
+
+  const PersonRow({
+    required this.id,
+    this.syncId,
+    required this.name,
+    this.username,
+    required this.role,
+    this.permissions,
+    this.teacherId,
+    required this.isTeacher,
+    this.email,
+    this.phone,
+    this.address,
+    this.level,
+    this.modality,
+    this.studentCount = 0,
+  });
+}
+
+Future<List<PersonRow>> listPeople() async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT u.id, u.sync_id, u.name, u.username, u.role, u.permissions, '
+        'u.teacher_id, u.is_teacher, u.email, u.phone, u.address, u.level, u.modality, '
+        'COALESCE(s.cnt, 0) AS student_count '
+        'FROM users u '
+        'LEFT JOIN (SELECT teacher_id, COUNT(*) AS cnt FROM student '
+        "  WHERE deleted_at IS NULL AND status = 'active' GROUP BY teacher_id) s "
+        'ON s.teacher_id = COALESCE(u.teacher_id, u.id) '
+        'WHERE u.deleted_at IS NULL ORDER BY u.name ASC',
+      )
+      .map(
+        (r) => PersonRow(
+          id: r['id'] as int,
+          syncId: r['sync_id'] as String?,
+          name: r['name'] as String,
+          username: r['username'] as String?,
+          role: r['role'] as String,
+          permissions: r['permissions'] as String?,
+          teacherId: r['teacher_id'] as int?,
+          isTeacher: (r['is_teacher'] as num?) == 1,
+          email: r['email'] as String?,
+          phone: r['phone'] as String?,
+          address: r['address'] as String?,
+          level: r['level'] as String?,
+          modality: r['modality'] as String?,
+          studentCount: (r['student_count'] as num?)?.toInt() ?? 0,
+        ),
+      )
+      .toList();
+}
+
 Future<List<UserRecord>> getUsers() async {
   final d = await getDb();
   return d
@@ -2192,8 +2392,9 @@ Future<List<AppUserRow>> listAppUsers() async {
   return d
       .select(
         'SELECT u.id, u.name, u.username, u.role, u.permissions, '
-        'u.teacher_id, t.name AS teacher_name '
-        'FROM users u LEFT JOIN teacher t ON t.id = u.teacher_id '
+        'u.teacher_id, '
+        'CASE WHEN u.is_teacher = 1 THEN u.name ELSE NULL END AS teacher_name '
+        'FROM users u '
         'WHERE u.deleted_at IS NULL ORDER BY u.name ASC',
       )
       .map(
@@ -2215,13 +2416,19 @@ Future<void> createAppUser({
   required String role,
   required String passwordHash,
   String permissions = '["attendance"]',
+  String? username,
 }) async {
   final d = await getDb();
   final trimmed = name.trim();
+  // El usuario es literal; si no se indica, se usa el nombre tal cual.
+  final desired = (username == null || username.trim().isEmpty)
+      ? trimmed
+      : username.trim();
+  final resolvedUsername = uniqueUsername(d, desired);
   d.execute(
-    'INSERT INTO users (name, username, role, password_hash, permissions, sync_id, updated_at) '
-    'VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [trimmed, trimmed, role, passwordHash, permissions, newSyncId(), now()],
+    'INSERT INTO users (name, username, role, password_hash, permissions, is_teacher, sync_id, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
+    [trimmed, resolvedUsername, role, passwordHash, permissions, newSyncId(), now()],
   );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -2232,16 +2439,11 @@ Future<void> createAppUser({
 Future<void> deleteAppUser(int id) async {
   final d = await getDb();
   final ts = now();
-  final rows = d.select('SELECT teacher_id FROM users WHERE id = ?', [id]);
-  final teacherId = rows.isNotEmpty ? rows.first['teacher_id'] as int? : null;
   d.execute('UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?', [
     ts,
     ts,
     id,
   ]);
-  if (teacherId != null) {
-    await deleteTeacher(teacherId);
-  }
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -2416,7 +2618,7 @@ Future<void> deleteAppUserByTeacherId(int teacherId) async {
   final d = await getDb();
   final ts = now();
   d.execute(
-    'UPDATE users SET deleted_at = ?, updated_at = ? WHERE teacher_id = ?',
+    'UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?',
     [ts, ts, teacherId],
   );
   afterMutation();
@@ -2445,7 +2647,7 @@ Future<void> setStaffPermissions(List<String> perms) async {
 Future<String?> getTeacherPermissions(int teacherId) async {
   final d = await getDb();
   final rows = d.select(
-    'SELECT permissions FROM teacher WHERE id = ? LIMIT 1',
+    'SELECT permissions FROM users WHERE id = ? LIMIT 1',
     [teacherId],
   );
   return rows.isNotEmpty ? rows.first['permissions'] as String? : null;
@@ -2542,7 +2744,7 @@ Future<int> createCurso({
   final d = await getDb();
   final teacherSyncId = teacherId == null
       ? null
-      : (d.select('SELECT sync_id FROM teacher WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?);
+      : (d.select('SELECT sync_id FROM users WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?);
   d.execute(
     'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, start_year, end_year, '
     "status, sync_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",

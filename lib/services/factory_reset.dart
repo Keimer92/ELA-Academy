@@ -5,7 +5,7 @@ const _allTables = [
   'payment',
   'attendance',
   'student',
-  'teacher',
+  'teacher_legacy_merge_v1',
   'users',
   'settings',
   'modality',
