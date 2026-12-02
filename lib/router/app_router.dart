@@ -783,6 +783,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final pwCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     final name = target['name'] as String;
+    var obscurePassword = true;
 
     final ok = await showAppFormDialog(
       context,
@@ -791,17 +792,29 @@ class _AppShellState extends ConsumerState<AppShell> {
       icon: Icons.switch_account_outlined,
       formKey: formKey,
       saveLabel: 'Cambiar',
-      contentBuilder: (_) => TextFormField(
-        controller: pwCtrl,
-        obscureText: true,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Contraseña',
-          prefixIcon: Icon(Icons.lock_outline_rounded, size: 19),
+      contentBuilder: (_) => StatefulBuilder(
+        builder: (_, setLocal) => TextFormField(
+          controller: pwCtrl,
+          obscureText: obscurePassword,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Contraseña',
+            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+            suffixIcon: IconButton(
+              tooltip: obscurePassword ? 'Mostrar contraseña' : 'Ocultar contraseña',
+              icon: Icon(
+                obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 19,
+              ),
+              onPressed: () => setLocal(() => obscurePassword = !obscurePassword),
+            ),
+          ),
+          validator: (v) =>
+              (v == null || v.isEmpty) ? 'Escribe la contraseña' : null,
+          onFieldSubmitted: (_) => formKey.currentState?.validate(),
         ),
-        validator: (v) =>
-            (v == null || v.isEmpty) ? 'Escribe la contraseña' : null,
-        onFieldSubmitted: (_) => formKey.currentState?.validate(),
       ),
       onSave: () async => true,
     );
