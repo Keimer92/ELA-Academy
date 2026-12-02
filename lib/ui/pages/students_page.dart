@@ -232,10 +232,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Future<void> _create() async {
     final result = await _showForm(null);
     if (result == null) return;
-    final activeCurso = await getActiveCursoForLevel(
-      result['level'] as String?,
-      result['modality'] as String?,
-    );
     await createStudent(
       name: result['name']!,
       email: result['email'],
@@ -246,7 +242,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       level: result['level'],
       modality: result['modality'],
       gender: result['gender'],
-      cursoId: activeCurso?.id,
+      cursoId: result['cursoId'],
       status: 'active',
     );
     if (mounted) _showSnack('Estudiante creado');
@@ -256,16 +252,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Future<void> _edit(StudentRecord s) async {
     final result = await _showForm(s);
     if (result != null) {
-      var cursoId = result['cursoId'] as int?;
-      // Solo la modalidad reasigna el curso: el nivel avanza dentro de la
-      // misma generación y el alumno no debe salir de ella al promover.
-      if (result['modality'] != s.modality) {
-        final c = await getActiveCursoForLevel(
-          result['level'] as String?,
-          result['modality'] as String?,
-        );
-        cursoId = c?.id;
-      }
       await updateStudent(
         s.id,
         name: result['name']!,
@@ -277,7 +263,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         level: result['level'],
         modality: result['modality'],
         gender: result['gender'],
-        cursoId: cursoId,
+        cursoId: result['cursoId'],
         status: s.status,
       );
       if (mounted) _showSnack('Estudiante actualizado');
@@ -298,7 +284,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     int? teacherId = initial?.teacherId;
     int? cursoId = initial?.cursoId;
     String? level = initial?.level;
-    String? modality = initial?.modality;
     String gender = initial?.gender ?? 'Masculino';
     final formKey = GlobalKey<FormState>();
     final isEdit = initial != null;
@@ -314,16 +299,25 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       }
       if (idx != -1) {
         teacherId = _teachers[idx].id;
-        level = _teachers[idx].level;
-        modality = _teachers[idx].modality;
-        final active = await getActiveCursoForLevel(level, modality);
-        if (active != null) cursoId = active.id;
       }
     }
     if (!mounted) return null;
 
     final history = isEdit ? await getStudentCursoHistory(initial.id) : <StudentCursoHistoryRecord>[];
     if (!mounted) return null;
+    final teacherHistory =
+        isEdit ? await getStudentTeacherHistory(initial.id) : <StudentTeacherHistoryRecord>[];
+    if (!mounted) return null;
+
+    // La modalidad se hereda del curso elegido.
+    String? modality = initial?.modality;
+    if (cursoId != null) {
+      final curso = _cursos.cast<CursoRecord?>().firstWhere(
+            (c) => c?.id == cursoId,
+            orElse: () => null,
+          );
+      if (curso?.modality != null) modality = curso!.modality;
+    }
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -419,83 +413,75 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       labelText: 'Profesor',
                       prefixIcon: Icon(Icons.school_outlined, size: 20),
                     ),
-                    items: (isStaff && teacherId != null
+                    items: (isStaff && !isEdit && teacherId != null
                             ? _teachers.where((t) => t.id == teacherId)
                             : _teachers)
                         .map((t) => DropdownMenuItem(
                       value: t.id,
                       child: Text(t.name, overflow: TextOverflow.ellipsis),
                     )).toList(),
-                    onChanged: isStaff
+                    onChanged: (isStaff && !isEdit)
                         ? null
-                        : (v) {
-                            setDState(() {
-                              teacherId = v;
-                              if (v != null) {
-                                final t = _teachers.cast<TeacherWithCount?>().firstWhere(
-                                  (t) => t?.id == v, orElse: () => null,
-                                );
-                                level = t?.level;
-                                modality = t?.modality;
-                              } else {
-                                level = initial?.level;
-                                modality = initial?.modality;
-                              }
-                            });
-                            if (v != null) {
-                              getActiveCursoForLevel(level, modality).then((c) {
-                                if (mounted) {
-                                  setDState(() => cursoId = c?.id);
-                                }
-                              });
-                            }
-                          },
+                        : (v) => setDState(() => teacherId = v),
                   ),
-                  if (!isEdit) const SizedBox(height: 16),
-                  if (!isEdit)
-                    DropdownButtonFormField<int>(
-                      key: ValueKey('curso_${modality ?? ''}'),
-                      initialValue: cursoId != null && _cursos.any((c) => c.id == cursoId) ? cursoId : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Curso',
-                        prefixIcon: Icon(Icons.class_outlined, size: 20),
-                      ),
-                      items: _cursos
-                          .where((c) => modality == null || c.modality == null || c.modality == modality)
-                          .map((c) => DropdownMenuItem(
-                                value: c.id,
-                                child: Text(c.name, overflow: TextOverflow.ellipsis),
-                              ))
-                          .toList(),
-                      onChanged: (v) => setDState(() => cursoId = v),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<int>(
+                    key: ValueKey('curso_$cursoId'),
+                    initialValue: _cursos.any((c) => c.id == cursoId) ? cursoId : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Curso',
+                      prefixIcon: Icon(Icons.class_outlined, size: 20),
+                      helperText: 'Un curso es una generación por modalidad',
                     ),
+                    items: _cursos
+                        .where((c) => c.status == 'active' || c.id == cursoId)
+                        .map((c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text(
+                                '${c.name} · ${c.modality ?? ''}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setDState(() {
+                      cursoId = v;
+                      final c = _cursos.cast<CursoRecord?>().firstWhere(
+                            (c) => c?.id == v,
+                            orElse: () => null,
+                          );
+                      modality = c?.modality;
+                    }),
+                  ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
-                    key: ValueKey('level_${teacherId}_$level'),
+                    key: ValueKey('level_$level'),
                     initialValue: _levels.any((l) => l.name == level) ? level : null,
                     decoration: const InputDecoration(
                       labelText: 'Nivel',
                       prefixIcon: Icon(Icons.bar_chart_outlined, size: 20),
+                      helperText: 'Nivel que cursa el estudiante dentro del curso',
                     ),
                     items: _levels.map((l) => DropdownMenuItem(
                       value: l.name,
                       child: Text(l.name),
                     )).toList(),
-                    onChanged: teacherId != null ? null : (v) => setDState(() => level = v),
+                    onChanged: (v) => setDState(() => level = v),
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('modality_${teacherId}_$modality'),
-                    initialValue: _modalities.any((m) => m.name == modality) ? modality : null,
+                  InputDecorator(
                     decoration: const InputDecoration(
                       labelText: 'Modalidad',
                       prefixIcon: Icon(Icons.schedule_outlined, size: 20),
+                      helperText: 'Se hereda del curso',
                     ),
-                    items: _modalities.map((m) => DropdownMenuItem(
-                      value: m.name,
-                      child: Text(m.name),
-                    )).toList(),
-                    onChanged: teacherId != null ? null : (v) => setDState(() => modality = v),
+                    child: Text(
+                      modality ?? 'Selecciona un curso',
+                      style: TextStyle(
+                        color: modality == null
+                            ? Theme.of(ctx).colorScheme.onSurfaceVariant
+                            : null,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
@@ -545,6 +531,59 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                             Expanded(
                               child: Text(
                                 h.cursoName ?? 'Curso eliminado',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: h.isCurrent ? FontWeight.w600 : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              end == null ? 'Desde $start' : '$start → $end',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                  if (isEdit && teacherHistory.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.swap_horiz, size: 16, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        const Text('Historial de profesores',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...teacherHistory.map((h) {
+                      final start = h.startedAt != null && h.startedAt!.length >= 10
+                          ? formatDate(h.startedAt)
+                          : '—';
+                      final end = h.endedAt != null && h.endedAt!.length >= 10
+                          ? formatDate(h.endedAt)
+                          : null;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              h.isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                              size: 14,
+                              color: h.isCurrent
+                                  ? AppColors.of(context).success
+                                  : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                h.teacherName ?? 'Profesor eliminado',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: h.isCurrent ? FontWeight.w600 : FontWeight.normal,
@@ -1658,10 +1697,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         continue;
       }
 
-      final t = _teachers.cast<TeacherWithCount?>().firstWhere((t) => t?.id == teacherId, orElse: () => null);
-      final rowLevel = _emptyToNull(d['level']) ?? t?.level;
-      final rowModality = _emptyToNull(d['modality']) ?? t?.modality;
-      final importCurso = await getActiveCursoForLevel(rowLevel, rowModality);
+      final rowLevel = _emptyToNull(d['level']);
+      final rowModality = _emptyToNull(d['modality']);
+      final importCurso = await getActiveCursoForModality(rowModality);
       try {
         final studentId = await createStudent(
           name: d['name']!,
@@ -1756,7 +1794,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
           SizedBox(height: 8),
           Text('  • level / nivel — Nivel (si falta, se hereda del profesor)'),
-          Text('  • modality / modalidad — Modalidad (si falta, se hereda del profesor)'),
+          Text('  • modality / modalidad — Modalidad (se hereda del curso activo)'),
           Text('  • email / correo — Correo electrónico'),
           Text('  • phone / teléfono — Teléfono'),
           Text('  • birth_date / fecha de nacimiento — YYYY-MM-DD'),

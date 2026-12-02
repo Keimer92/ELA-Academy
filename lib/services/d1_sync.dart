@@ -102,6 +102,10 @@ const d1Tables = <D1TableSpec>[
     'id', 'sync_id', 'student_id', 'curso_id', 'curso_name',
     'started_at', 'ended_at', 'created_at', 'updated_at',
   ]),
+  D1TableSpec(name: 'student_teacher_history', pk: ['sync_id'], computed: [_computedStudent, _computedTeacher], cols: [
+    'id', 'sync_id', 'student_id', 'teacher_id', 'teacher_name',
+    'started_at', 'ended_at', 'created_at', 'updated_at',
+  ]),
   D1TableSpec(name: 'attendance', pk: ['sync_id'], computed: [_computedStudent], cols: [
     'id', 'sync_id', 'student_id', 'date', 'status', 'notes',
     'created_at', 'updated_at', 'deleted_at',

@@ -404,6 +404,14 @@ final Map<String, String> _localSchema = {
       'started_at TEXT, ended_at TEXT, '
       'created_at TEXT, updated_at TEXT'
       ')',
+  'student_teacher_history':
+      'CREATE TABLE IF NOT EXISTS student_teacher_history ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
+      'student_id INTEGER NOT NULL, student_sync_id TEXT, '
+      'teacher_id INTEGER, teacher_sync_id TEXT, teacher_name TEXT, '
+      'started_at TEXT, ended_at TEXT, '
+      'created_at TEXT, updated_at TEXT'
+      ')',
 };
 
 final List<String> _syncIdIndexes = [
@@ -417,6 +425,7 @@ final List<String> _syncIdIndexes = [
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_grade_sync_id ON grade(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_curso_sync_id ON curso(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_sch_sync_id ON student_curso_history(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_sth_sync_id ON student_teacher_history(sync_id)',
 ];
 
 final List<String> _localMigrations = [
@@ -446,6 +455,15 @@ final List<String> _localMigrations = [
       'FROM student s JOIN curso c ON c.id = s.curso_id '
       'WHERE s.curso_id IS NOT NULL '
       'AND NOT EXISTS (SELECT 1 FROM student_curso_history h WHERE h.student_id = s.id)',
+  'INSERT INTO student_teacher_history (student_id, student_sync_id, teacher_id, teacher_sync_id, '
+      'teacher_name, started_at, sync_id, created_at, updated_at) '
+      'SELECT s.id, s.sync_id, s.teacher_id, u.sync_id, u.name, '
+      "COALESCE(s.updated_at, s.created_at, datetime('now')), "
+      "lower(hex(randomblob(16))), COALESCE(s.updated_at, s.created_at, datetime('now')), "
+      "COALESCE(s.updated_at, s.created_at, datetime('now')) "
+      'FROM student s JOIN users u ON u.id = s.teacher_id '
+      'WHERE s.teacher_id IS NOT NULL '
+      'AND NOT EXISTS (SELECT 1 FROM student_teacher_history h WHERE h.student_id = s.id)',
 ];
 
 final List<String> _seedSql = [
@@ -790,6 +808,22 @@ Future<void> setSetting(String key, String value) async {
   }
 }
 
+/// Duración en años de una generación (curso). Se usa para calcular el año
+/// final a partir del año de inicio. Configurable en Configuración.
+Future<int> getCourseDurationYears() async {
+  final raw = await getSetting('course_duration_years');
+  final n = int.tryParse(raw ?? '');
+  return (n == null || n <= 0) ? 3 : n;
+}
+
+/// Meses que un alumno permanece en un nivel antes de que el sistema avise
+/// que toca promover. Configurable en Configuración.
+Future<int> getLevelCycleMonths() async {
+  final raw = await getSetting('level_cycle_months');
+  final n = int.tryParse(raw ?? '');
+  return (n == null || n <= 0) ? 3 : n;
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  CRUD: LEVELS
 // ═══════════════════════════════════════════════════════════════
@@ -1013,17 +1047,14 @@ String uniqueUsername(Database d, String name, {int? excludeId}) {
   return '$raw $i';
 }
 
-/// Crea el profesor, su usuario Staff y (opcionalmente) su curso inicial en una
-/// sola transacción. Devuelve la contraseña solo cuando se generó automáticamente.
+/// Crea el profesor y su usuario Staff en una sola transacción. El profesor ya
+/// no lleva nivel ni modalidad: ambos pertenecen al estudiante.
+/// Devuelve la contraseña solo cuando se generó automáticamente.
 Future<CreatedTeacher> createTeacherWithUser({
   required String name,
   String? email,
   String? phone,
   String? address,
-  String? level,
-  String? modality,
-  int? startYear,
-  int? endYear,
   String? initialPassword,
   String? username,
   String role = 'Staff',
@@ -1044,8 +1075,8 @@ Future<CreatedTeacher> createTeacherWithUser({
     final userSyncId = newSyncId();
     d.execute(
       'INSERT INTO users (name, username, role, password_hash, permissions, '
-      'is_teacher, email, phone, address, level, modality, sync_id, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)',
+      'is_teacher, email, phone, address, sync_id, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)',
       [
         trimmedName,
         resolvedUsername,
@@ -1058,34 +1089,11 @@ Future<CreatedTeacher> createTeacherWithUser({
         email,
         phone,
         address,
-        level,
-        modality,
         userSyncId,
         ts,
       ],
     );
     final teacherId = d.lastInsertRowId;
-
-    // El curso es un grupo por nivel + modalidad, no una propiedad del profesor.
-    // Si ya existe uno activo para ese nivel/modalidad se reutiliza; si no, se
-    // crea una sola vez aquí para que el profesor pueda matricular de inmediato.
-    final hasLevel = level != null && level.trim().isNotEmpty;
-    if (hasLevel) {
-      final existing = d.select(
-        "SELECT id FROM curso WHERE status = 'active' AND level IS ? AND modality IS ? LIMIT 1",
-        [level, modality],
-      );
-      if (existing.isEmpty) {
-        final y = startYear ?? DateTime.now().year;
-        final e = endYear ?? (y + 2);
-        d.execute(
-          'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, '
-          "start_year, end_year, status, sync_id, updated_at) "
-          "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-          [teacherId, userSyncId, 'Curso $y - $e', level, modality, y, e, newSyncId(), ts],
-        );
-      }
-    }
 
     d.execute('COMMIT');
     afterMutation();
@@ -1140,8 +1148,6 @@ Future<String?> updateTeacher(
   String? email,
   String? phone,
   String? address,
-  String? level,
-  String? modality,
 }) async {
   final d = await getDb();
   final oldRows = d.select(
@@ -1155,9 +1161,9 @@ Future<String?> updateTeacher(
       : oldRows.first['username'] as String? ?? name;
   d.execute(
     'UPDATE users SET name = ?, username = ?, email = ?, phone = ?, '
-    'address = ?, level = ?, modality = ?, is_teacher = 1, updated_at = ? '
+    'address = ?, is_teacher = 1, updated_at = ? '
     'WHERE id = ?',
-    [name, resolvedName, email, phone, address, level, modality, now(), id],
+    [name, resolvedName, email, phone, address, now(), id],
   );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -1285,6 +1291,7 @@ Future<List<StudentRecord>> getAllStudents() async {
             status: rec.status,
             notes: rec.notes,
             cursoId: rec.cursoId,
+            levelStartedAt: rec.levelStartedAt,
             createdAt: rec.createdAt,
             updatedAt: rec.updatedAt,
             deletedAt: rec.deletedAt,
@@ -1341,6 +1348,8 @@ Future<int> createStudent({
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
+  // La modalidad la define el curso; el alumno la hereda.
+  final resolvedModality = _modalityFromCurso(d, cursoId) ?? modality;
   final ts = now();
   d.execute(
     'INSERT INTO student (name, email, phone, birth_date, enrollment_date, teacher_id, '
@@ -1356,7 +1365,7 @@ Future<int> createStudent({
       teacherId,
       teacherSyncId,
       level,
-      modality,
+      resolvedModality,
       gender ?? 'Masculino',
       status ?? 'active',
       cursoId,
@@ -1370,6 +1379,9 @@ Future<int> createStudent({
   final newStudentId = d.lastInsertRowId;
   if (cursoId != null) {
     _recordCursoChange(d, newStudentId, cursoId, now());
+  }
+  if (teacherId != null) {
+    _recordTeacherChange(d, newStudentId, teacherId, ts);
   }
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -1403,9 +1415,15 @@ Future<void> updateStudent(
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
-  final prev = d.select('SELECT curso_id, level FROM student WHERE id = ?', [id]).firstOrNull;
+  final prev = d.select(
+    'SELECT curso_id, level, teacher_id FROM student WHERE id = ?',
+    [id],
+  ).firstOrNull;
   final prevCursoId = prev?['curso_id'] as int?;
   final prevLevel = prev?['level'] as String?;
+  final prevTeacherId = prev?['teacher_id'] as int?;
+  // La modalidad la define el curso; el alumno la hereda.
+  final resolvedModality = _modalityFromCurso(d, cursoId) ?? modality;
   final ts = now();
   final levelChanged = (level ?? '') != (prevLevel ?? '');
   d.execute(
@@ -1423,7 +1441,7 @@ Future<void> updateStudent(
       teacherId,
       teacherSyncId,
       level,
-      modality,
+      resolvedModality,
       gender,
       status,
       cursoId,
@@ -1435,6 +1453,9 @@ Future<void> updateStudent(
   );
   if (prevCursoId != cursoId) {
     _recordCursoChange(d, id, cursoId, ts);
+  }
+  if (prevTeacherId != teacherId) {
+    _recordTeacherChange(d, id, teacherId, ts);
   }
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -1493,6 +1514,7 @@ Future<void> deleteStudent(int id) async {
     'payment',
     'payment_exemption',
     'student_curso_history',
+    'student_teacher_history',
   ]) {
     final children = d.select('SELECT sync_id FROM $table WHERE student_id = ?', [id]);
     for (final child in children) {
@@ -2686,27 +2708,15 @@ class CursoRecord {
   });
 }
 
-/// Curso activo para un nivel + modalidad. Es la base de la matrícula
-/// automática: el alumno entra al curso de su nivel sin importar el profesor.
-Future<CursoRecord?> getActiveCursoForLevel(String? level, String? modality) async {
-  final hasLevel = level != null && level.trim().isNotEmpty;
-  final hasModality = modality != null && modality.trim().isNotEmpty;
-  if (!hasLevel && !hasModality) return null;
+/// Curso activo para una modalidad. Un curso es una generación (año inicio/fin)
+/// que incluye todos los niveles; la modalidad es lo que lo identifica.
+Future<CursoRecord?> getActiveCursoForModality(String? modality) async {
+  if (modality == null || modality.trim().isEmpty) return null;
   final d = await getDb();
-  final where = <String>["status = 'active'"];
-  final args = <Object?>[];
-  if (hasLevel) {
-    where.add('level = ?');
-    args.add(level);
-  }
-  if (hasModality) {
-    where.add('modality = ?');
-    args.add(modality);
-  }
   final rows = d.select(
-    'SELECT * FROM curso WHERE ${where.join(' AND ')} '
+    "SELECT * FROM curso WHERE status = 'active' AND modality IS ? "
     'ORDER BY start_year DESC, created_at DESC LIMIT 1',
-    args,
+    [modality],
   );
   return rows.isEmpty ? null : _mapCurso(rows.first);
 }
@@ -2733,24 +2743,19 @@ CursoRecord _mapCurso(Row r) => CursoRecord(
   updatedAt: r['updated_at'] as String?,
 );
 
-/// Curso = grupo académico por nivel + modalidad. Ya no pertenece a un profesor:
-/// varios profesores pueden tener alumnos en el mismo curso.
+/// Curso = generación académica (año inicio/fin + modalidad). No pertenece a un
+/// profesor y abarca todos los niveles del catálogo; cada alumno lleva su nivel.
 Future<int> createCurso({
-  int? teacherId,
   required String name,
-  String? level,
   String? modality,
   int? startYear,
   int? endYear,
 }) async {
   final d = await getDb();
-  final teacherSyncId = teacherId == null
-      ? null
-      : (d.select('SELECT sync_id FROM users WHERE id = ?', [teacherId]).firstOrNull?['sync_id'] as String?);
   d.execute(
-    'INSERT INTO curso (teacher_id, teacher_sync_id, name, level, modality, start_year, end_year, '
-    "status, sync_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-    [teacherId, teacherSyncId, name, level, modality, startYear, endYear, newSyncId(), now()],
+    'INSERT INTO curso (name, modality, start_year, end_year, '
+    "status, sync_id, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+    [name, modality, startYear, endYear, newSyncId(), now()],
   );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -2762,7 +2767,6 @@ Future<int> createCurso({
 Future<void> updateCurso(
   int id, {
   String? name,
-  String? level,
   String? modality,
   int? startYear,
   int? endYear,
@@ -2773,10 +2777,6 @@ Future<void> updateCurso(
   if (name != null) {
     sets.add('name = ?');
     vals.add(name);
-  }
-  if (level != null) {
-    sets.add('level = ?');
-    vals.add(level);
   }
   if (modality != null) {
     sets.add('modality = ?');
@@ -2809,10 +2809,13 @@ Future<void> setStudentCurso(int studentId, int? cursoId) async {
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
+  // La modalidad la define el curso; el alumno la hereda.
+  final modality = _modalityFromCurso(d, cursoId);
   final ts = now();
   d.execute(
-    'UPDATE student SET curso_id = ?, curso_sync_id = ?, updated_at = ? WHERE id = ?',
-    [cursoId, cursoSyncId, ts, studentId],
+    'UPDATE student SET curso_id = ?, curso_sync_id = ?, '
+    'modality = COALESCE(?, modality), updated_at = ? WHERE id = ?',
+    [cursoId, cursoSyncId, modality, ts, studentId],
   );
   if (prev != cursoId) {
     _recordCursoChange(d, studentId, cursoId, ts);
@@ -2821,6 +2824,14 @@ Future<void> setStudentCurso(int studentId, int? cursoId) async {
   for (final cb in dataChangeCallbacks) {
     cb();
   }
+}
+
+String? _modalityFromCurso(Database d, int? cursoId) {
+  if (cursoId == null) return null;
+  final m = d
+      .select('SELECT modality FROM curso WHERE id = ?', [cursoId])
+      .firstOrNull?['modality'] as String?;
+  return (m == null || m.isEmpty) ? null : m;
 }
 
 void _recordCursoChange(Database d, int studentId, int? newCursoId, String ts) {
@@ -2904,6 +2915,87 @@ Future<List<StudentCursoHistoryRecord>> getStudentCursoHistory(int studentId) as
       .toList();
 }
 
+class StudentTeacherHistoryRecord {
+  final int id;
+  final String? syncId;
+  final int studentId;
+  final int? teacherId;
+  final String? teacherName;
+  final String? startedAt;
+  final String? endedAt;
+
+  StudentTeacherHistoryRecord({
+    required this.id,
+    this.syncId,
+    required this.studentId,
+    this.teacherId,
+    this.teacherName,
+    this.startedAt,
+    this.endedAt,
+  });
+
+  bool get isCurrent => endedAt == null;
+}
+
+Future<List<StudentTeacherHistoryRecord>> getStudentTeacherHistory(int studentId) async {
+  final d = await getDb();
+  return d
+      .select(
+        'SELECT * FROM student_teacher_history WHERE student_id = ? '
+        'ORDER BY started_at DESC, id DESC',
+        [studentId],
+      )
+      .map((r) => StudentTeacherHistoryRecord(
+            id: r['id'] as int,
+            syncId: r['sync_id'] as String?,
+            studentId: r['student_id'] as int,
+            teacherId: r['teacher_id'] as int?,
+            teacherName: r['teacher_name'] as String?,
+            startedAt: r['started_at'] as String?,
+            endedAt: r['ended_at'] as String?,
+          ))
+      .toList();
+}
+
+void _recordTeacherChange(Database d, int studentId, int? newTeacherId, String ts) {
+  final open = d.select(
+    'SELECT id, teacher_id FROM student_teacher_history '
+    'WHERE student_id = ? AND ended_at IS NULL',
+    [studentId],
+  );
+  if (open.isNotEmpty && open.first['teacher_id'] == newTeacherId) return;
+  for (final row in open) {
+    d.execute(
+      'UPDATE student_teacher_history SET ended_at = ?, updated_at = ? WHERE id = ?',
+      [ts, ts, row['id']],
+    );
+  }
+  if (newTeacherId == null) return;
+  final teacher = d
+      .select('SELECT name, sync_id FROM users WHERE id = ?', [newTeacherId])
+      .firstOrNull;
+  if (teacher == null) return;
+  final studentSyncId = d
+      .select('SELECT sync_id FROM student WHERE id = ?', [studentId])
+      .firstOrNull?['sync_id'] as String?;
+  d.execute(
+    'INSERT INTO student_teacher_history (student_id, student_sync_id, teacher_id, '
+    'teacher_sync_id, teacher_name, started_at, sync_id, created_at, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      studentId,
+      studentSyncId,
+      newTeacherId,
+      teacher['sync_id'],
+      teacher['name'],
+      ts,
+      newSyncId(),
+      ts,
+      ts,
+    ],
+  );
+}
+
 Future<void> closeCurso(int id) async {
   final d = await getDb();
   d.execute("UPDATE curso SET status = 'closed', updated_at = ? WHERE id = ?", [
@@ -2919,12 +3011,13 @@ Future<void> closeCurso(int id) async {
 Future<void> setCursoActive(int id) async {
   final d = await getDb();
   final ts = now();
-  final row = d.select('SELECT level, modality FROM curso WHERE id = ?', [id]).firstOrNull;
+  final row = d.select('SELECT modality FROM curso WHERE id = ?', [id]).firstOrNull;
   if (row != null) {
+    // Un solo curso activo por modalidad: activar uno cierra los demás.
     d.execute(
       "UPDATE curso SET status = 'closed', updated_at = ? "
-      "WHERE status = 'active' AND id != ? AND level IS ? AND modality IS ?",
-      [ts, id, row['level'], row['modality']],
+      "WHERE status = 'active' AND id != ? AND modality IS ?",
+      [ts, id, row['modality']],
     );
   }
   d.execute("UPDATE curso SET status = 'active', updated_at = ? WHERE id = ?", [

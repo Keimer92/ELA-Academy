@@ -58,8 +58,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   List<PersonRow> _users = [];
   final Map<int, List<String>> _userPerms = {};
   bool _loading = true;
-  List<LevelRecord> _levels = [];
-  List<ModalityRecord> _modalities = [];
   String _query = '';
   final _searchCtrl = TextEditingController();
 
@@ -117,16 +115,10 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final results = await Future.wait([
-        listPeople(),
-        getLevels(),
-        getModalities(),
-      ]);
+      final users = await listPeople();
       if (mounted) {
         setState(() {
-          _users = results[0] as List<PersonRow>;
-          _levels = results[1] as List<LevelRecord>;
-          _modalities = results[2] as List<ModalityRecord>;
+          _users = users;
           _userPerms
             ..clear()
             ..addEntries(_users.map((u) => MapEntry(u.id, _decodePerms(u.permissions))));
@@ -214,8 +206,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           email: result['email'],
           phone: result['phone'],
           address: result['address'],
-          level: result['level'],
-          modality: result['modality'],
           initialPassword: result['password'],
           role: result['role'] ?? 'Staff',
         );
@@ -271,8 +261,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         email: result['email'],
         phone: result['phone'],
         address: result['address'],
-        level: result['level'],
-        modality: result['modality'],
       );
       if (!_staffMode && result['permissions'] != null) {
         await updateTeachersPermissions(teacherId, result['permissions']!);
@@ -391,8 +379,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     String? passwordError = 'Requerido';
     var obscurePassword = true;
     var isTeacher = false;
-    String? selectedLevel;
-    String? selectedModality;
     Country selectedCountry = kDefaultCountry;
     String? selectedAvatar;
     String? avatarError;
@@ -491,7 +477,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     value: isTeacher,
                     contentPadding: EdgeInsets.zero,
                     title: const Text('¿Es profesor?'),
-                    subtitle: const Text('Añade sus datos de profesor y crea su curso inicial.'),
+                    subtitle: const Text('Añade sus datos de contacto y su cuenta de acceso.'),
                     onChanged: (v) => setDialogState(() => isTeacher = v),
                   ),
                   if (isTeacher) ...[
@@ -520,30 +506,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         labelText: 'Dirección',
                         prefixIcon: Icon(Icons.location_on_outlined),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedLevel,
-                      decoration: const InputDecoration(
-                        labelText: 'Nivel',
-                        prefixIcon: Icon(Icons.trending_up_outlined),
-                      ),
-                      items: _levels
-                          .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
-                          .toList(),
-                      onChanged: (v) => setDialogState(() => selectedLevel = v),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedModality,
-                      decoration: const InputDecoration(
-                        labelText: 'Modalidad',
-                        prefixIcon: Icon(Icons.groups_outlined),
-                      ),
-                      items: _modalities
-                          .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
-                          .toList(),
-                      onChanged: (v) => setDialogState(() => selectedModality = v),
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -646,8 +608,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   'email': emailCtrl.text.trim(),
                   'phone': phone,
                   'address': addressCtrl.text.trim(),
-                  'level': selectedLevel ?? '',
-                  'modality': selectedModality ?? '',
                 });
               },
               child: const Text('Guardar'),
@@ -677,8 +637,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     if (!mounted) return null;
     String? selectedQuestion = currentQuestion;
     Country selectedCountry = countryFromPhone(user.phone);
-    String? selectedLevel = user.level;
-    String? selectedModality = user.modality;
 
     final parsedPerms = user.permissions != null
         ? List<String>.from(jsonDecode(user.permissions!) as List)
@@ -791,30 +749,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         labelText: 'Dirección',
                         prefixIcon: Icon(Icons.location_on_outlined),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedLevel,
-                      decoration: const InputDecoration(
-                        labelText: 'Nivel',
-                        prefixIcon: Icon(Icons.trending_up_outlined),
-                      ),
-                      items: _levels
-                          .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
-                          .toList(),
-                      onChanged: (v) => setDialogState(() => selectedLevel = v),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedModality,
-                      decoration: const InputDecoration(
-                        labelText: 'Modalidad',
-                        prefixIcon: Icon(Icons.groups_outlined),
-                      ),
-                      items: _modalities
-                          .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
-                          .toList(),
-                      onChanged: (v) => setDialogState(() => selectedModality = v),
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -1011,8 +945,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   'email': emailCtrl.text.trim(),
                   'phone': phoneLocal.isEmpty ? '' : '${selectedCountry.dial} $phoneLocal',
                   'address': addressCtrl.text.trim(),
-                  'level': selectedLevel ?? '',
-                  'modality': selectedModality ?? '',
                 });
               },
               child: const Text('Guardar'),

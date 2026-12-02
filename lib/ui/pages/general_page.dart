@@ -43,10 +43,13 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   final _fineCtrl = TextEditingController();
   final _receivedCtrl = TextEditingController();
   final _cycleCtrl = TextEditingController();
+  final _courseDurationCtrl = TextEditingController();
 
   bool _loading = true;
   bool _cycleSaving = false;
   bool _cycleSaved = false;
+  bool _courseDurationSaving = false;
+  bool _courseDurationSaved = false;
   bool _schoolSaving = false;
   bool _schoolSaved = false;
   bool _priceSaving = false;
@@ -103,6 +106,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     _fineCtrl.dispose();
     _receivedCtrl.dispose();
     _cycleCtrl.dispose();
+    _courseDurationCtrl.dispose();
     _dailyLimitCtrl.dispose();
     _hourStartCtrl.dispose();
     _hourEndCtrl.dispose();
@@ -140,6 +144,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       final waImg = await getSetting('whatsapp_image_receipts');
       final hideSync = await getSetting('hide_sync_icon');
       final cycle = await getSetting('level_cycle_months');
+      final courseDuration = await getSetting('course_duration_years');
 
       if (mounted) {
         setState(() {
@@ -148,6 +153,8 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _fineCtrl.text = fine;
           _receivedCtrl.text = received;
           _cycleCtrl.text = (cycle == null || cycle.isEmpty) ? '3' : cycle;
+          _courseDurationCtrl.text =
+              (courseDuration == null || courseDuration.isEmpty) ? '3' : courseDuration;
           _logoUrl = logo;
           _unlimitedPrepay = prepay == 'true';
           _dailyLimitCtrl.text = waLimit ?? '100';
@@ -161,6 +168,25 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _saveCourseDuration() async {
+    final val = int.tryParse(_courseDurationCtrl.text.trim());
+    if (val == null || val < 1 || val > 10) {
+      if (mounted) {
+        AppSnack.warning(context, 'La duración del curso debe estar entre 1 y 10 años');
+      }
+      return;
+    }
+    setState(() { _courseDurationSaving = true; _courseDurationSaved = false; });
+    try {
+      await setSetting('course_duration_years', val.toString());
+      _courseDurationSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _courseDurationSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _courseDurationSaving = false);
   }
 
   Future<void> _saveSchoolName() async {
@@ -593,6 +619,34 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     saving: _cycleSaving,
                     saved: _cycleSaved,
                     onPressed: _saveCycle,
+                  ),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.date_range_outlined,
+                title: 'Duración del curso',
+                desc: 'Años que dura una generación (el año final se calcula solo)',
+                child: _fieldWithAction(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 110),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: TextField(
+                        controller: _courseDurationCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          suffixText: 'años',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ),
+                  _SaveButton(
+                    saving: _courseDurationSaving,
+                    saved: _courseDurationSaved,
+                    onPressed: _saveCourseDuration,
                   ),
                 ),
               ),

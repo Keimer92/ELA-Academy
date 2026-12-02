@@ -16,9 +16,9 @@ import '../design/app_tokens.dart';
 
 /// Niveles + Cursos en una sola pantalla.
 ///
-/// Los niveles son de solo lectura: son los 10 niveles por defecto y los cursos
-/// se crean siempre a partir de ellos. Los cursos (grupo por nivel + modalidad)
-/// sí se crean, editan, activan, cierran y matriculan desde aquí.
+/// Los niveles son de solo lectura: son los 10 niveles por defecto. Un curso es
+/// una generación por modalidad (año inicio/fin) que abarca todos los niveles;
+/// cada alumno lleva su nivel dentro del curso.
 class LevelsCoursesPage extends ConsumerStatefulWidget {
   const LevelsCoursesPage({super.key});
 
@@ -33,6 +33,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   List<StudentRecord> _students = [];
   List<TeacherWithCount> _teachers = [];
   int _cycleMonths = 3;
+  int _durationYears = 3;
   bool _loading = true;
   bool _seeded = false;
 
@@ -44,7 +45,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   bool _nameAuto = true;
   String _lastAutoName = '';
   final Set<int> _newEnroll = {};
-  String? _formLevel;
   String? _formModality;
   int? _formStartYear;
   int? _formEndYear;
@@ -79,10 +79,12 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       getModalities(),
       getAllStudents(),
       getTeachers(),
-      getSetting('level_cycle_months'),
+      getLevelCycleMonths(),
+      getCourseDurationYears(),
     ]);
     if (!mounted) return;
-    final cycle = int.tryParse((results[5] as String?) ?? '');
+    final cycle = results[5] as int;
+    final duration = results[6] as int;
     final user = ref.read(authStateProvider);
     // Staff no docente: -1 no coincide con ningún alumno, así que no ve datos
     // de otros profesores.
@@ -98,7 +100,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           .toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _teachers = results[4] as List<TeacherWithCount>;
-      _cycleMonths = (cycle == null || cycle <= 0) ? 3 : cycle;
+      _cycleMonths = cycle;
+      _durationYears = duration;
       _loading = false;
     });
     if (!_seeded && _editingCurso == null) {
@@ -109,13 +112,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   // ── Datos derivados ──
 
-  CursoRecord? _activeCursoForLevel(String? level) {
-    if (level == null) return null;
-    for (final c in _cursos) {
-      if (c.status == 'active' && c.level == level) return c;
-    }
-    return null;
-  }
+  int _studentsAtLevel(String level) =>
+      _students.where((s) => s.level == level).length;
 
   int _enrolledIn(CursoRecord c) =>
       _students.where((s) => s.cursoId == c.id).length;
@@ -173,9 +171,14 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   void _syncAutoName() {
     final s = _formStartYear;
-    final e = _formEndYear;
-    if (s == null || e == null) return;
-    final auto = 'Curso $s - $e';
+    if (s == null) {
+      _formEndYear = null;
+      _endCtrl.text = '';
+      return;
+    }
+    _formEndYear = s + _durationYears;
+    _endCtrl.text = _formEndYear.toString();
+    final auto = 'Curso $s - $_formEndYear';
     _lastAutoName = auto;
     if (_nameAuto) {
       _nameCtrl.text = auto;
@@ -189,12 +192,11 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _editingCurso = null;
       _nameAuto = true;
       _lastAutoName = '';
-      _formLevel = _levels.isNotEmpty ? _levels.first.name : null;
       _formModality = _modalities.isNotEmpty ? _modalities.first.name : null;
       _formStartYear = currentYear;
-      _formEndYear = currentYear + 2;
+      _formEndYear = currentYear + _durationYears;
       _startCtrl.text = currentYear.toString();
-      _endCtrl.text = (currentYear + 2).toString();
+      _endCtrl.text = _formEndYear.toString();
       _newEnroll
         ..clear()
         ..addAll(_unassigned.map((s) => s.id));
@@ -208,7 +210,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _nameAuto = false;
       _lastAutoName = '';
       _nameCtrl.text = c.name;
-      _formLevel = c.level;
       _formModality = c.modality;
       _formStartYear = c.startYear;
       _formEndYear = c.endYear;
@@ -220,15 +221,14 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   Future<void> _saveCurso() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_formLevel == null || _formModality == null) {
-      _snack('Selecciona nivel y modalidad');
+    if (_formModality == null) {
+      _snack('Selecciona la modalidad');
       return;
     }
     final name = _nameCtrl.text.trim();
     if (_editingCurso != null) {
       await updateCurso(_editingCurso!.id,
         name: name,
-        level: _formLevel,
         modality: _formModality,
         startYear: _formStartYear,
         endYear: _formEndYear,
@@ -236,7 +236,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     } else {
       final newId = await createCurso(
         name: name,
-        level: _formLevel,
         modality: _formModality,
         startYear: _formStartYear,
         endYear: _formEndYear,
@@ -317,7 +316,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         if (l != null && l.isNotEmpty) counts[l] = (counts[l] ?? 0) + 1;
       }
       if (counts.isEmpty) {
-        return c.level ?? (_levels.isEmpty ? '' : _levels.first.name);
+        return _levels.isEmpty ? '' : _levels.first.name;
       }
       return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
     }
@@ -437,11 +436,16 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     bool showCurrentCourse = false,
   }) {
     final selected = {...initial};
+    var query = '';
     return showDialog<Set<int>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
           final cursoNames = {for (final c in _cursos) c.id: c.name};
+          final q = query.trim().toLowerCase();
+          final visible = q.isEmpty
+              ? students
+              : students.where((s) => s.name.toLowerCase().contains(q)).toList();
           return AppDialogFrame(
             title: title,
             subtitle: '${students.length} estudiantes disponibles',
@@ -477,34 +481,53 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                           ],
                         ),
                         const Divider(height: 1),
+                        TextField(
+                          decoration: const InputDecoration(
+                            hintText: 'Buscar estudiante…',
+                            prefixIcon: Icon(Icons.search, size: 18),
+                            isDense: true,
+                            border: InputBorder.none,
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                          onChanged: (v) => setD(() => query = v),
+                        ),
+                        const Divider(height: 1),
                         SizedBox(
                           height: 300,
-                          child: ListView.builder(
-                            itemCount: students.length,
-                            itemBuilder: (_, i) {
-                              final s = students[i];
-                              final other = showCurrentCourse && s.cursoId != null && !initial.contains(s.id)
-                                  ? cursoNames[s.cursoId]
-                                  : null;
-                              return CheckboxListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity: ListTileControlAffinity.leading,
-                                value: selected.contains(s.id),
-                                onChanged: (v) => setD(() {
-                                  if (v == true) {
-                                    selected.add(s.id);
-                                  } else {
-                                    selected.remove(s.id);
-                                  }
-                                }),
-                                title: Text(s.name, style: const TextStyle(fontSize: 13)),
-                                subtitle: other != null
-                                    ? Text('Actualmente en $other', style: const TextStyle(fontSize: 11))
-                                    : null,
-                              );
-                            },
-                          ),
+                          child: visible.isEmpty
+                              ? const Center(
+                                  child: Text('Sin coincidencias',
+                                      style: TextStyle(fontSize: 12)),
+                                )
+                              : ListView.builder(
+                                  itemCount: visible.length,
+                                  itemBuilder: (_, i) {
+                                    final s = visible[i];
+                                    final other = showCurrentCourse &&
+                                            s.cursoId != null &&
+                                            !initial.contains(s.id)
+                                        ? cursoNames[s.cursoId]
+                                        : null;
+                                    return CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity: ListTileControlAffinity.leading,
+                                      value: selected.contains(s.id),
+                                      onChanged: (v) => setD(() {
+                                        if (v == true) {
+                                          selected.add(s.id);
+                                        } else {
+                                          selected.remove(s.id);
+                                        }
+                                      }),
+                                      title: Text(s.name, style: const TextStyle(fontSize: 13)),
+                                      subtitle: other != null
+                                          ? Text('Actualmente en $other',
+                                              style: const TextStyle(fontSize: 11))
+                                          : null,
+                                    );
+                                  },
+                                ),
                         ),
                       ],
                     ),
@@ -737,7 +760,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }
 
   Widget _levelRow(ThemeData theme, LevelRecord l, {bool compact = false}) {
-    final active = _activeCursoForLevel(l.name);
+    final count = _studentsAtLevel(l.name);
     final cs = theme.colorScheme;
     return Container(
       decoration: BoxDecoration(
@@ -778,10 +801,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (active != null)
+          if (count > 0)
             Tooltip(
-              message: active.name,
-              child: AppBadge.success('Activo', dense: true),
+              message: '$count estudiante${count == 1 ? '' : 's'} en este nivel',
+              child: AppBadge.neutral('$count', dense: true),
             ),
         ],
       ),
@@ -892,22 +915,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             ),
           ),
           SizedBox(
-            width: isMobile ? double.infinity : 180,
-            child: DropdownButtonFormField<String>(
-              initialValue: _levels.any((l) => l.name == _formLevel) ? _formLevel : null,
-              decoration: deco('Nivel'),
-              items: _levels
-                  .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
-                  .toList(),
-              onChanged: (v) => setState(() {
-                _formLevel = v;
-                _newEnroll
-                  ..clear()
-                  ..addAll(_unassigned.map((s) => s.id));
-              }),
-            ),
-          ),
-          SizedBox(
             width: isMobile ? double.infinity : 160,
             child: DropdownButtonFormField<String>(
               initialValue:
@@ -940,12 +947,16 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             width: 88,
             child: TextFormField(
               controller: _endCtrl,
+              readOnly: true,
               decoration: deco('Fin'),
-              keyboardType: TextInputType.number,
-              onChanged: (v) => setState(() {
-                _formEndYear = int.tryParse(v);
-                _syncAutoName();
-              }),
+            ),
+          ),
+          Tooltip(
+            message: 'El curso dura $_durationYears años y abarca los ${_levels.length} niveles',
+            child: Icon(
+              Icons.info_outline,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           FilledButton(
@@ -970,7 +981,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final cs = theme.colorScheme;
     final colors = AppColors.of(context);
     final meta = [
-      levels.isEmpty ? (c.level ?? 'Sin nivel') : levels.join(', '),
+      levels.isEmpty ? 'Sin estudiantes' : levels.join(', '),
       if (c.modality != null) c.modality!,
       '${c.startYear ?? '?'} - ${c.endYear ?? '?'}',
       '$enrolled estudiante${enrolled == 1 ? '' : 's'}',
