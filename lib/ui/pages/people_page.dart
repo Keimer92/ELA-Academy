@@ -395,6 +395,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     String? selectedModality;
     Country selectedCountry = kDefaultCountry;
     String? selectedAvatar;
+    String? avatarError;
 
     final parsedPerms = <String>[..._allPermissionPages];
 
@@ -431,7 +432,16 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         )
                       else
                         ClipOval(
-                          child: Image.asset(selectedAvatar!, width: 52, height: 52, fit: BoxFit.cover),
+                          child: Image(
+                            image: avatarImageProvider(selectedAvatar!)!,
+                            width: 52,
+                            height: 52,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const CircleAvatar(
+                              radius: 26,
+                              child: Icon(Icons.person_outline, size: 26),
+                            ),
+                          ),
                         ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -439,15 +449,29 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                           onPressed: () async {
                             final picked = await showAvatarPicker(ctx, current: selectedAvatar);
                             if (picked == null) return;
-                            setDialogState(() => selectedAvatar = picked.isEmpty ? null : picked);
+                            setDialogState(() {
+                              selectedAvatar = picked.isEmpty ? null : picked;
+                              if (selectedAvatar != null) avatarError = null;
+                            });
                           },
                           icon: const Icon(Icons.face_retouching_natural, size: 18),
-                          label: Text(selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
+                          label: Text(selectedAvatar == null ? 'Elegir avatar *' : 'Cambiar avatar',
                               style: const TextStyle(fontSize: 13)),
                         ),
                       ),
                     ],
                   ),
+                  if (avatarError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, left: 4),
+                      child: Text(
+                        avatarError!,
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.error,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
@@ -599,6 +623,13 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   setDialogState(() => passwordError = 'Requerido');
                   return;
                 }
+                // El avatar es obligatorio al crear una persona nueva.
+                if (selectedAvatar == null || selectedAvatar!.isEmpty) {
+                  setDialogState(
+                    () => avatarError = 'Elige un avatar para la nueva persona',
+                  );
+                  return;
+                }
                 final phoneLocal = phoneCtrl.text.trim();
                 final phone = phoneLocal.isEmpty
                     ? ''
@@ -688,7 +719,16 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         )
                       else
                         ClipOval(
-                          child: Image.asset(selectedAvatar!, width: 52, height: 52, fit: BoxFit.cover),
+                          child: Image(
+                            image: avatarImageProvider(selectedAvatar!)!,
+                            width: 52,
+                            height: 52,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const CircleAvatar(
+                              radius: 26,
+                              child: Icon(Icons.person_outline, size: 26),
+                            ),
+                          ),
                         ),
                       const SizedBox(width: 12),
                       Expanded(

@@ -1,7 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../services/avatar_store.dart';
 import '../design/app_dialog.dart';
+
+/// Resuelve el valor guardado por [AvatarStore] a un `ImageProvider`:
+/// `assets/...` es un avatar empaquetado; cualquier otra ruta es una imagen
+/// subida desde el dispositivo (PC o Android).
+ImageProvider? avatarImageProvider(String? value) {
+  final v = value?.trim() ?? '';
+  if (v.isEmpty) return null;
+  if (v.startsWith('assets/')) return AssetImage(v);
+  return FileImage(File(v));
+}
 
 class UserAvatar extends StatelessWidget {
   final String? username;
@@ -23,55 +35,53 @@ class UserAvatar extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: AvatarStore.revision,
       builder: (context, _, _) {
-        final asset = AvatarStore.of(username);
+        final provider = avatarImageProvider(AvatarStore.of(username));
         final initial = (username == null || username!.trim().isEmpty)
             ? '?'
             : username!.trim()[0].toUpperCase();
-        final fallback = Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color ?? theme.colorScheme.primaryContainer,
-          ),
-          child: Center(
-            child: Text(
-              initial,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: size * 0.4,
-                color: textColor ?? theme.colorScheme.primary,
-              ),
-            ),
-          ),
-        );
-        if (asset == null) return fallback;
-        return ClipOval(
-          child: Image.asset(
-            asset,
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => fallback,
-          ),
+        // `CircleAvatar` dibuja siempre un círculo: con `ClipOval` el avatar
+        // salía ovalado cuando el campo de login lo comprimía en alto.
+        return CircleAvatar(
+          radius: size / 2,
+          backgroundColor: color ?? theme.colorScheme.primaryContainer,
+          backgroundImage: provider,
+          onBackgroundImageError: provider == null ? null : (_, _) {},
+          child: provider != null
+              ? null
+              : Text(
+                  initial,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: size * 0.4,
+                    color: textColor ?? theme.colorScheme.primary,
+                  ),
+                ),
         );
       },
     );
   }
 }
 
-Future<String?> showAvatarPicker(BuildContext context, {String? current, bool allowClear = true}) async {
+Future<String?> showAvatarPicker(
+  BuildContext context, {
+  String? current,
+  bool allowClear = true,
+}) async {
   final assets = await AvatarStore.available();
   if (!context.mounted) return null;
   final theme = Theme.of(context);
-  final side = (MediaQuery.sizeOf(context).shortestSide - 180).clamp(220.0, 400.0);
+  final side =
+      (MediaQuery.sizeOf(context).shortestSide - 180).clamp(220.0, 400.0);
   return showAppDialog<String>(
     context,
     title: 'Elegir avatar',
-    subtitle: 'Se usa en tu perfil y en la barra superior',
+    subtitle: 'Elige uno de la galería o sube una imagen de tu dispositivo',
     icon: Icons.face_retouching_natural,
     maxWidth: side + 64,
     content: SizedBox(
+      // El ancho fijo evita que `AlertDialog` intente calcular el ancho
+      // intrínseco del `GridView`, que un viewport no puede devolver.
+      width: side,
       height: side,
       child: GridView.builder(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -80,18 +90,20 @@ Future<String?> showAvatarPicker(BuildContext context, {String? current, bool al
           crossAxisSpacing: 8,
         ),
         itemCount: assets.length,
-        itemBuilder: (_, i) {
+        itemBuilder: (itemCtx, i) {
           final asset = assets[i];
           final selected = asset == current;
           return InkWell(
             borderRadius: BorderRadius.circular(40),
-            onTap: () => Navigator.of(context).pop(asset),
+            onTap: () => Navigator.of(itemCtx).pop(asset),
             child: Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? theme.colorScheme.primary : Colors.transparent,
+                  color: selected
+                      ? theme.colorScheme.primary
+                      : Colors.transparent,
                   width: 2.5,
                 ),
               ),
@@ -104,14 +116,30 @@ Future<String?> showAvatarPicker(BuildContext context, {String? current, bool al
       ),
     ),
     actions: [
-      if (allowClear && current != null && current.isNotEmpty)
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(''),
-          child: const Text('Quitar'),
+      Builder(
+        builder: (dialogCtx) => TextButton.icon(
+          onPressed: () async {
+            final path = await AvatarStore.pickFromDevice();
+            if (path != null && dialogCtx.mounted) {
+              Navigator.of(dialogCtx).pop(path);
+            }
+          },
+          icon: const Icon(Icons.upload_file_outlined, size: 18),
+          label: const Text('Subir imagen'),
         ),
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancelar'),
+      ),
+      if (allowClear && current != null && current.isNotEmpty)
+        Builder(
+          builder: (dialogCtx) => TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(''),
+            child: const Text('Quitar'),
+          ),
+        ),
+      Builder(
+        builder: (dialogCtx) => TextButton(
+          onPressed: () => Navigator.of(dialogCtx).pop(),
+          child: const Text('Cancelar'),
+        ),
       ),
     ],
   );
