@@ -415,6 +415,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     final addressCtrl = TextEditingController();
     var selectedRole = 'Staff';
     String? passwordError = 'Requerido';
+    var obscurePassword = true;
     var isTeacher = false;
     String? selectedLevel;
     String? selectedModality;
@@ -436,7 +437,12 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           subtitle: 'Crea la cuenta y decide si también es profesor',
           icon: Icons.person_add_alt_1_rounded,
           maxWidth: 440,
-          content: Column(
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -560,11 +566,22 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   TextField(
                     controller: passwordCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Contraseña inicial',
+                      labelText: 'Contraseña inicial (requerida)',
                       prefixIcon: const Icon(Icons.lock_outline),
                       errorText: passwordError,
+                      suffixIcon: IconButton(
+                        tooltip: obscurePassword ? 'Mostrar contraseña' : 'Ocultar contraseña',
+                        icon: Icon(
+                          obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 19,
+                        ),
+                        onPressed: () =>
+                            setDialogState(() => obscurePassword = !obscurePassword),
+                      ),
                     ),
-                    obscureText: true,
+                    obscureText: obscurePassword,
                     onChanged: (_) {
                       if (passwordError != null) {
                         setDialogState(() => passwordError = null);
@@ -596,6 +613,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   ],
                 ],
               ),
+            ),
+          ),
           actions: [
             OutlinedButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar')),
             FilledButton(
@@ -646,6 +665,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     var phoneCtrl = TextEditingController(text: phoneLocalPart(user.phone));
     var addressCtrl = TextEditingController(text: user.address ?? '');
     String? passwordError;
+    var obscurePassword = true;
     String? answerError;
     String? nameError;
     final currentQuestion = await getSecurityQuestion(user.id);
@@ -674,7 +694,12 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           subtitle: '${user.name} · rol, permisos y seguridad',
           icon: Icons.manage_accounts_outlined,
           maxWidth: 440,
-          content: Column(
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -792,20 +817,33 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                             if (v != null) setDialogState(() => selectedRole = v);
                           },
                   ),
-                  if (selectedRole == 'Administrador') ...[
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: passwordCtrl,
-                      decoration: InputDecoration(
-                        labelText: user.role != 'Administrador' ? 'Contraseña (requerida)' : 'Nueva contraseña (opcional)',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        errorText: passwordError,
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: passwordCtrl,
+                    decoration: InputDecoration(
+                      labelText: selectedRole != user.role
+                          ? 'Nueva contraseña (requerida)'
+                          : 'Nueva contraseña (opcional)',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      errorText: passwordError,
+                      suffixIcon: IconButton(
+                        tooltip: obscurePassword ? 'Mostrar contraseña' : 'Ocultar contraseña',
+                        icon: Icon(
+                          obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 19,
+                        ),
+                        onPressed: () =>
+                            setDialogState(() => obscurePassword = !obscurePassword),
                       ),
-                      obscureText: true,
-                      onChanged: (_) {
-                        if (passwordError != null) setDialogState(() => passwordError = null);
-                      },
                     ),
+                    obscureText: obscurePassword,
+                    onChanged: (_) {
+                      if (passwordError != null) setDialogState(() => passwordError = null);
+                    },
+                  ),
+                  if (selectedRole == 'Administrador') ...[
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -825,7 +863,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         ),
                       ],
                     ),
-                  ] else if (!_staffMode) ...[
+                  ],
+                  if (!_staffMode && selectedRole != 'Administrador') ...[
                     const SizedBox(height: 16),
                     Text('Permisos', style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
                     const SizedBox(height: 8),
@@ -916,6 +955,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   ],
                 ],
               ),
+            ),
+          ),
           actions: [
             OutlinedButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar')),
             FilledButton(
@@ -925,8 +966,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   setDialogState(() => nameError = 'El nombre no puede estar vacío');
                   return;
                 }
-                if (selectedRole == 'Administrador' && user.role != 'Administrador' && passwordCtrl.text.trim().isEmpty) {
-                  setDialogState(() => passwordError = 'Debes establecer una contraseña para el nuevo Administrador');
+                if (selectedRole != user.role && passwordCtrl.text.trim().isEmpty) {
+                  setDialogState(() => passwordError = 'Requerido al cambiar de rol');
                   return;
                 }
                 final answer = answerCtrl.text.trim();
