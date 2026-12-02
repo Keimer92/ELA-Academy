@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 
 import '../database/database.dart';
 
@@ -11,7 +13,12 @@ class AvatarStore {
   static const _prefix = 'avatar_';
   static const _dir = 'assets/avatars/';
 
+  /// Prefijo de las imágenes subidas desde el dispositivo. Se guardan como
+  /// data URI base64 en `settings` para que viajen por la sincronización.
+  static const _dataPrefix = 'data:image/';
+
   static final Map<String, String> _cache = {};
+  static final Map<String, Uint8List> _decoded = {};
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
   static Timer? _debounce;
   static bool _bound = false;
@@ -20,6 +27,23 @@ class AvatarStore {
     if (username == null || username.trim().isEmpty) return null;
     final v = _cache[username.trim().toLowerCase()];
     return (v == null || v.isEmpty) ? null : v;
+  }
+
+  /// Bytes decodificados de un avatar base64, memorizados para no decodificar
+  /// en cada rebuild (y para que `MemoryImage` reutilice su caché).
+  static Uint8List? bytesFor(String value) {
+    if (!value.startsWith(_dataPrefix)) return null;
+    final cached = _decoded[value];
+    if (cached != null) return cached;
+    final comma = value.indexOf(',');
+    if (comma == -1) return null;
+    try {
+      final bytes = base64Decode(value.substring(comma + 1));
+      _decoded[value] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> load() async {
@@ -33,6 +57,7 @@ class AvatarStore {
     final d = await getDb();
     final rows = d.select("SELECT key, value FROM settings WHERE key LIKE 'avatar%'");
     _cache.clear();
+    _decoded.clear();
     for (final r in rows) {
       final k = (r['key'] as String?) ?? '';
       final v = (r['value'] as String?) ?? '';
@@ -60,8 +85,9 @@ class AvatarStore {
     return list;
   }
 
-  /// Abre el selector del sistema (PC o Android), copia la imagen elegida a la
-  /// carpeta de datos de la app y devuelve su ruta. `null` si se canceló.
+  /// Abre el selector del sistema (PC o Android), comprime la imagen elegida y
+  /// la devuelve como data URI base64. Así el avatar se sincroniza entre
+  /// dispositivos, a diferencia de una ruta de archivo local.
   static Future<String?> pickFromDevice() async {
     final result = await FilePicker.pickFiles(
       type: FileType.image,
@@ -71,15 +97,35 @@ class AvatarStore {
     final path = result?.files.single.path;
     if (path == null || path.isEmpty) return null;
 
-    final dir = await appDataDirectory();
-    final avatarsDir = Directory('${dir.path}/avatars');
-    await avatarsDir.create(recursive: true);
+    try {
+      final raw = await File(path).readAsBytes();
+      final compressed = await compute(_compressAvatar, raw);
+      if (compressed == null) return null;
+      return '$_dataPrefix${'jpeg'};base64,${base64Encode(compressed)}';
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
-    final dot = path.lastIndexOf('.');
-    final ext = dot == -1 ? '.png' : path.substring(dot).toLowerCase();
-    final dest =
-        '${avatarsDir.path}/user_${DateTime.now().millisecondsSinceEpoch}$ext';
-    await File(path).copy(dest);
-    return dest.replaceAll('\\', '/');
+/// Recorta la imagen a un cuadrado centrado y la reduce a 256 px en JPEG.
+/// Corre en un isolate aparte vía [compute] para no bloquear la UI.
+Uint8List? _compressAvatar(Uint8List bytes) {
+  try {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final side = decoded.width < decoded.height ? decoded.width : decoded.height;
+    final x = (decoded.width - side) ~/ 2;
+    final y = (decoded.height - side) ~/ 2;
+    final cropped = img.copyCrop(decoded, x: x, y: y, width: side, height: side);
+    final resized = img.copyResize(
+      cropped,
+      width: 256,
+      height: 256,
+      interpolation: img.Interpolation.average,
+    );
+    return img.encodeJpg(resized, quality: 82);
+  } catch (_) {
+    return null;
   }
 }

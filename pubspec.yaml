@@ -25,6 +25,7 @@ dependencies:
   archive: ^3.6.1
   xml: ^6.6.1
   file_picker: ^11.0.2
+  image: ^4.3.0
   excel: ^4.0.0
   printing: ^5.14.3
   pdf: ^3.12.0

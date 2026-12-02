@@ -6,11 +6,16 @@ import '../../services/avatar_store.dart';
 import '../design/app_dialog.dart';
 
 /// Resuelve el valor guardado por [AvatarStore] a un `ImageProvider`:
-/// `assets/...` es un avatar empaquetado; cualquier otra ruta es una imagen
-/// subida desde el dispositivo (PC o Android).
+/// - `data:image/...` → imagen subida, guardada en base64 (sincroniza).
+/// - `assets/...` → avatar de la galería empaquetada.
+/// - cualquier otra ruta → archivo local (compatibilidad con versiones previas).
 ImageProvider? avatarImageProvider(String? value) {
   final v = value?.trim() ?? '';
   if (v.isEmpty) return null;
+  if (v.startsWith('data:image/')) {
+    final bytes = AvatarStore.bytesFor(v);
+    return bytes == null ? null : MemoryImage(bytes);
+  }
   if (v.startsWith('assets/')) return AssetImage(v);
   return FileImage(File(v));
 }
