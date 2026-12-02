@@ -51,7 +51,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   List<PersonRow> _users = [];
   final Map<int, List<String>> _userPerms = {};
   bool _loading = true;
-  List<String> _staffPerms = [];
   List<LevelRecord> _levels = [];
   List<ModalityRecord> _modalities = [];
   String _query = '';
@@ -113,16 +112,14 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     try {
       final results = await Future.wait([
         listPeople(),
-        getStaffPermissions(),
         getLevels(),
         getModalities(),
       ]);
       if (mounted) {
         setState(() {
           _users = results[0] as List<PersonRow>;
-          _staffPerms = results[1] as List<String>;
-          _levels = results[2] as List<LevelRecord>;
-          _modalities = results[3] as List<ModalityRecord>;
+          _levels = results[1] as List<LevelRecord>;
+          _modalities = results[2] as List<ModalityRecord>;
           _userPerms
             ..clear()
             ..addEntries(_users.map((u) => MapEntry(u.id, _decodePerms(u.permissions))));
