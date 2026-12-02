@@ -183,6 +183,7 @@ Future<void> _ensureSchema(Database d) async {
   await _migrateD1Config(d);
   _migratePeopleMergeV1(d);
   _backfillPeopleColumns(d);
+  _migrateDropLegacyTeacherColumns(d);
   _backfillSyncIds(d);
   _backfillEnrollmentDates(d);
   _backfillLevelStartedAt(d);
@@ -345,9 +346,7 @@ final Map<String, String> _localSchema = {
       'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
       'name TEXT NOT NULL, username TEXT, '
       'role TEXT NOT NULL CHECK(role IN (\'Administrador\',\'Staff\')), '
-      'password_hash TEXT, permissions TEXT, teacher_id INTEGER, teacher_sync_id TEXT, '
-      // Fase 1: el usuario ya lleva los datos del profesor. `teacher` sigue
-      // sincronizándose hasta la Fase 2, pero la UI lee solo esta tabla.
+      'password_hash TEXT, permissions TEXT, '
       'is_teacher INTEGER DEFAULT 0, email TEXT, phone TEXT, address TEXT, '
       'created_at TEXT, updated_at TEXT, deleted_at TEXT'
       ')',
@@ -389,7 +388,7 @@ final Map<String, String> _localSchema = {
   'curso':
       'CREATE TABLE IF NOT EXISTS curso ('
       'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
-      'teacher_id INTEGER, teacher_sync_id TEXT, name TEXT NOT NULL, '
+      'name TEXT NOT NULL, '
       'modality TEXT, '
       'start_year INTEGER, end_year INTEGER, '
       'status TEXT DEFAULT \'active\' CHECK(status IN (\'active\',\'closed\')), '
@@ -436,8 +435,6 @@ final List<String> _localMigrations = [
   'ALTER TABLE teacher ADD COLUMN permissions TEXT',
   'ALTER TABLE student ADD COLUMN final_grade REAL',
   'ALTER TABLE student ADD COLUMN curso_sync_id TEXT',
-  'ALTER TABLE users ADD COLUMN teacher_sync_id TEXT',
-  'ALTER TABLE curso ADD COLUMN teacher_sync_id TEXT',
   'ALTER TABLE users ADD COLUMN is_teacher INTEGER DEFAULT 0',
   'ALTER TABLE users ADD COLUMN email TEXT',
   'ALTER TABLE users ADD COLUMN phone TEXT',
@@ -636,8 +633,23 @@ void _backfillPeopleColumns(Database d) {
   } catch (_) {}
 }
 
-// ────────────────────────── MODELS ──────────────────────────
+/// El curso ya no pertenece a un profesor y el usuario ya no apunta a un
+/// profesor legacy: la relación vive en `student.teacher_id`. Se eliminan las
+/// columnas antiguas de `users` y `curso` (solo si existen).
+void _migrateDropLegacyTeacherColumns(Database d) {
+  for (final sql in const [
+    'ALTER TABLE users DROP COLUMN teacher_sync_id',
+    'ALTER TABLE users DROP COLUMN teacher_id',
+    'ALTER TABLE curso DROP COLUMN teacher_sync_id',
+    'ALTER TABLE curso DROP COLUMN teacher_id',
+  ]) {
+    try {
+      d.execute(sql);
+    } catch (_) {}
+  }
+}
 
+// ────────────────────────── MODELS ──────────────────────────
 class TeacherWithCount {
   final int id;
   final String? syncId;
@@ -718,7 +730,6 @@ class AppUserRow {
   final String? username;
   final String role;
   final String? permissions;
-  final int? teacherId;
   final String? teacherName;
   AppUserRow({
     required this.id,
@@ -726,7 +737,6 @@ class AppUserRow {
     this.username,
     required this.role,
     this.permissions,
-    this.teacherId,
     this.teacherName,
   });
 }
@@ -779,6 +789,7 @@ Future<void> recreateSchema(Database d) async {
   await _migrateD1Config(d);
   _migratePeopleMergeV1(d);
   _backfillPeopleColumns(d);
+  _migrateDropLegacyTeacherColumns(d);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -2286,7 +2297,6 @@ class UserRecord {
   final String role;
   final String? passwordHash;
   final String? permissions;
-  final int? teacherId;
   final String? createdAt;
   final String? updatedAt;
   final String? deletedAt;
@@ -2298,16 +2308,14 @@ class UserRecord {
     required this.role,
     this.passwordHash,
     this.permissions,
-    this.teacherId,
     this.createdAt,
     this.updatedAt,
     this.deletedAt,
   });
 }
 
-/// Fila de la página unificada «Personas». `id` es siempre el de `users`:
-/// en la Fase 1 `teacherId` apunta al profesor legacy (para la doble escritura)
-/// y en la Fase 2 será el propio `id`.
+/// Fila de la página unificada «Personas». `id` es siempre el de `users` y,
+/// para un profesor, coincide con `student.teacher_id`.
 class PersonRow {
   final int id;
   final String? syncId;
@@ -2315,7 +2323,6 @@ class PersonRow {
   final String? username;
   final String role;
   final String? permissions;
-  final int? teacherId;
   final bool isTeacher;
   final String? email;
   final String? phone;
@@ -2329,7 +2336,6 @@ class PersonRow {
     this.username,
     required this.role,
     this.permissions,
-    this.teacherId,
     required this.isTeacher,
     this.email,
     this.phone,
@@ -2343,12 +2349,12 @@ Future<List<PersonRow>> listPeople() async {
   return d
       .select(
         'SELECT u.id, u.sync_id, u.name, u.username, u.role, u.permissions, '
-        'u.teacher_id, u.is_teacher, u.email, u.phone, u.address, '
+        'u.is_teacher, u.email, u.phone, u.address, '
         'COALESCE(s.cnt, 0) AS student_count '
         'FROM users u '
         'LEFT JOIN (SELECT teacher_id, COUNT(*) AS cnt FROM student '
         "  WHERE deleted_at IS NULL AND status = 'active' GROUP BY teacher_id) s "
-        'ON s.teacher_id = COALESCE(u.teacher_id, u.id) '
+        'ON s.teacher_id = u.id '
         'WHERE u.deleted_at IS NULL ORDER BY u.name ASC',
       )
       .map(
@@ -2359,7 +2365,6 @@ Future<List<PersonRow>> listPeople() async {
           username: r['username'] as String?,
           role: r['role'] as String,
           permissions: r['permissions'] as String?,
-          teacherId: r['teacher_id'] as int?,
           isTeacher: (r['is_teacher'] as num?) == 1,
           email: r['email'] as String?,
           phone: r['phone'] as String?,
@@ -2383,7 +2388,6 @@ Future<List<UserRecord>> getUsers() async {
           role: r['role'] as String,
           passwordHash: r['password_hash'] as String?,
           permissions: r['permissions'] as String?,
-          teacherId: r['teacher_id'] as int?,
           createdAt: r['created_at'] as String?,
           updatedAt: r['updated_at'] as String?,
           deletedAt: r['deleted_at'] as String?,
@@ -2397,7 +2401,6 @@ Future<List<AppUserRow>> listAppUsers() async {
   return d
       .select(
         'SELECT u.id, u.name, u.username, u.role, u.permissions, '
-        'u.teacher_id, '
         'CASE WHEN u.is_teacher = 1 THEN u.name ELSE NULL END AS teacher_name '
         'FROM users u '
         'WHERE u.deleted_at IS NULL ORDER BY u.name ASC',
@@ -2409,7 +2412,6 @@ Future<List<AppUserRow>> listAppUsers() async {
           username: r['username'] as String?,
           role: r['role'] as String,
           permissions: r['permissions'] as String?,
-          teacherId: r['teacher_id'] as int?,
           teacherName: r['teacher_name'] as String?,
         ),
       )
@@ -2667,7 +2669,6 @@ Future<String?> getTeacherPermissions(int teacherId) async {
 class CursoRecord {
   final int id;
   final String? syncId;
-  final int? teacherId;
   final String name;
   final String? modality;
   final int? startYear;
@@ -2678,7 +2679,6 @@ class CursoRecord {
   CursoRecord({
     required this.id,
     this.syncId,
-    this.teacherId,
     required this.name,
     this.modality,
     this.startYear,
@@ -2713,7 +2713,6 @@ Future<List<CursoRecord>> getAllCursos() async {
 CursoRecord _mapCurso(Row r) => CursoRecord(
   id: r['id'] as int,
   syncId: r['sync_id'] as String?,
-  teacherId: r['teacher_id'] as int?,
   name: r['name'] as String,
   modality: r['modality'] as String?,
   startYear: r['start_year'] as int?,

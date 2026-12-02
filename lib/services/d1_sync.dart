@@ -88,8 +88,8 @@ const d1Tables = <D1TableSpec>[
   D1TableSpec(name: 'modality', pk: ['sync_id'], naturalKey: ['name'], cols: [
     'id', 'sync_id', 'name', 'created_at', 'updated_at',
   ]),
-  D1TableSpec(name: 'curso', pk: ['sync_id'], computed: [_computedTeacher], cols: [
-    'id', 'sync_id', 'teacher_id', 'name', 'modality',
+  D1TableSpec(name: 'curso', pk: ['sync_id'], cols: [
+    'id', 'sync_id', 'name', 'modality',
     'start_year', 'end_year', 'status', 'created_at', 'updated_at',
   ]),
   D1TableSpec(name: 'student', pk: ['sync_id'], computed: [_computedTeacher, _computedCurso], cols: [

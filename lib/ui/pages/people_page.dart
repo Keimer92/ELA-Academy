@@ -93,7 +93,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   bool _isMe(PersonRow p) {
     final u = ref.read(authStateProvider);
     if (u == null) return false;
-    if (u.teacherId != null) return u.teacherId == (p.teacherId ?? p.id);
+    if (u.teacherId != null) return u.teacherId == p.id;
     return p.name.toLowerCase() == u.username.toLowerCase();
   }
 
@@ -254,7 +254,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     final updatedName = result['name'] ?? p.name;
     String? updatedUsername;
     if (p.isTeacher) {
-      final teacherId = p.teacherId ?? p.id;
+      final teacherId = p.id;
       updatedUsername = await updateTeacher(
         teacherId,
         name: updatedName,
@@ -317,7 +317,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // ── Delete ──
 
   Future<void> _delete(PersonRow u) async {
-    final teacherId = u.isTeacher ? (u.teacherId ?? u.id) : null;
+    final teacherId = u.isTeacher ? u.id : null;
     if (teacherId != null) {
       final studentCount = await countStudentsForTeacher(teacherId);
       if (studentCount > 0) {
