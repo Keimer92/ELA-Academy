@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/logo_store.dart';
 import 'app_tokens.dart';
 
 /// Medidas y transparencias de la navegación lateral.
@@ -244,30 +245,56 @@ class AppBrandMark extends StatelessWidget {
   final IconData icon;
   final bool withShadow;
 
+  Widget _defaultIcon() =>
+      Icon(icon, color: Colors.white, size: iconSize ?? size * 0.55);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [cs.primary, cs.primary.withValues(alpha: 0.72)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: radius ?? BorderRadius.circular(AppRadius.input),
-        boxShadow: withShadow
-            ? [
-                BoxShadow(
-                  color: cs.primary.withValues(alpha: 0.30),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
+    final br = radius ?? BorderRadius.circular(AppRadius.input);
+    return ValueListenableBuilder<String?>(
+      valueListenable: LogoStore.value,
+      builder: (context, logo, _) {
+        // Logo subido en Configuración; si no hay, el icono real de la app.
+        final bytes = LogoStore.bytesOf(logo);
+        return Container(
+          width: size,
+          height: size,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [cs.primary, cs.primary.withValues(alpha: 0.72)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: br,
+            boxShadow: withShadow
+                ? [
+                    BoxShadow(
+                      color: cs.primary.withValues(alpha: 0.30),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: bytes != null
+              ? Image.memory(
+                  bytes,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _defaultIcon(),
+                )
+              : Image.asset(
+                  'assets/icons/favicon.png',
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _defaultIcon(),
                 ),
-              ]
-            : null,
-      ),
-      child: Icon(icon, color: Colors.white, size: iconSize ?? size * 0.55),
+        );
+      },
     );
   }
 }

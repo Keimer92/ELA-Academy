@@ -671,13 +671,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   void _openUserMenu(BuildContext context, AuthUser currentUser) async {
     try {
       final d = await getDb();
-      // Staff solo se ve a sí mismo en el selector de cuentas.
+      // El selector del topbar lista todas las cuentas para poder cambiar de
+      // usuario (la lista ya es visible en el login). No expone datos privados:
+      // solo nombre y rol.
       final rows = d.select(
-        currentUser.isAdmin
-            ? "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL ORDER BY "
-              "CASE role WHEN 'Administrador' THEN 0 ELSE 1 END, name"
-            : "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL AND id = ?",
-        currentUser.isAdmin ? const [] : [currentUser.id],
+        "SELECT id, name, username, role FROM users WHERE deleted_at IS NULL ORDER BY "
+        "CASE role WHEN 'Administrador' THEN 0 ELSE 1 END, name",
       );
       _allUsers = rows;
     } catch (_) {}
