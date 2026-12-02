@@ -85,3 +85,4 @@ bin/
 # --- Wrangler (caché local de despliegues) ---
 .wrangler/
 **/.wrangler/
+.gradle/

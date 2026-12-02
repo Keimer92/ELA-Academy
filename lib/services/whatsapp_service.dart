@@ -308,20 +308,39 @@ class WhatsappService {
     });
   }
 
+  static String _clipLog(String s, [int max = 400]) =>
+      s.length <= max ? s : '${s.substring(0, max)}… [${s.length} caracteres]';
+
   void _handleStderr(String line) {
     final text = line.trim();
     if (text.isEmpty) return;
     if (text.startsWith('{')) {
-      final match = RegExp(r'"level":(\d+)').firstMatch(text);
-      final level = int.tryParse(match?.group(1) ?? '') ?? 0;
-      debugPrint('${level >= 40 ? 'WA_ENGINE_ERR' : 'WA_ENGINE_LOG'}: $text');
+      Map<String, dynamic>? obj;
+      try {
+        obj = jsonDecode(text) as Map<String, dynamic>;
+      } catch (_) {}
+      final msg = (obj?['msg'] as String?) ?? '';
+      final lower = msg.toLowerCase();
+      // Baileys vuelca cada trama WebSocket ("communication recv" / "send")
+      // como JSON de nivel 30 con el payload en bytes: cientos de líneas
+      // enormes por minuto que no aportan nada a la consola.
+      if (lower.contains('communication recv') ||
+          lower.contains('communication send') ||
+          lower.contains('received frame') ||
+          lower.contains('sending frame')) {
+        return;
+      }
+      final rawLevel = obj?['level'];
+      final level = rawLevel is num ? rawLevel.toInt() : 0;
+      if (level < 40) return; // solo avisos y errores
+      debugPrint('WA_ENGINE_ERR: ${_clipLog(text)}');
       return;
     }
     final lower = text.toLowerCase();
     final isError = lower.contains('error') ||
         lower.contains('failed') ||
         lower.contains('exception');
-    debugPrint('${isError ? 'WA_ENGINE_ERR' : 'WA_ENGINE_LOG'}: $text');
+    debugPrint('${isError ? 'WA_ENGINE_ERR' : 'WA_ENGINE_LOG'}: ${_clipLog(text)}');
   }
 
   void _handleStdout(String line) {
@@ -449,7 +468,7 @@ class WhatsappService {
         line.startsWith('SENT_RETRY_OK:') ||
         line.startsWith('IMAGE_SENT_CONFIRM:')) {
       // Log for now, will be used for message status
-      debugPrint('WA_MSG: $line');
+      debugPrint('WA_MSG: ${_clipLog(line)}');
     }
   }
 

@@ -185,9 +185,15 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         ],
       ),
       actions: [
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Entendido'),
+        // Usar el contexto del diálogo: con el de la página, GoRouter puede
+        // intentar hacer pop de la última ruta en vez del diálogo.
+        Builder(
+          builder: (dialogCtx) => FilledButton(
+            onPressed: () {
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+            },
+            child: const Text('Entendido'),
+          ),
         ),
       ],
     );
