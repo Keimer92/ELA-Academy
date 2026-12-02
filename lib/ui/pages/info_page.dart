@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart' show kAppName;
 import '../../services/app_version.dart';
-import '../design/app_badge.dart';
+import '../../services/logo_store.dart';
 import '../design/app_card.dart';
 import '../design/app_tokens.dart';
 
-class InfoPage extends ConsumerWidget {
+class InfoPage extends StatelessWidget {
   const InfoPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final isMobile = MediaQuery.sizeOf(context).width < 600;
     final hPad = isMobile ? AppSpace.lg : AppSpace.xxl;
 
@@ -25,21 +24,17 @@ class InfoPage extends ConsumerWidget {
         ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
+            constraints: const BoxConstraints(maxWidth: 920),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _Hero(),
+                _Hero(isMobile: isMobile),
                 const SizedBox(height: AppSpace.xl),
-                SectionCard(
-                  title: 'Tecnologías',
-                  subtitle: 'Stack con el que está construida la aplicación',
-                  icon: Icons.layers_outlined,
-                  padding: EdgeInsets.zero,
-                  child: const _TechList(),
-                ),
+                const _Stats(),
                 const SizedBox(height: AppSpace.xl),
-                const _Footer(),
+                const _TechSection(),
+                const SizedBox(height: AppSpace.xl),
+                const _Credits(),
               ],
             ),
           ),
@@ -49,68 +44,164 @@ class InfoPage extends ConsumerWidget {
   }
 }
 
+// ─────────────────────────── HERO ───────────────────────────
+
 class _Hero extends StatelessWidget {
-  const _Hero();
+  const _Hero({required this.isMobile});
+  final bool isMobile;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl, vertical: AppSpace.xxl),
-      child: Column(
+    final logo = _AppLogo(size: isMobile ? 76 : 92);
+    final text = Column(
+      crossAxisAlignment:
+          isMobile ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          kAppName,
+          textAlign: isMobile ? TextAlign.center : TextAlign.start,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+          ),
+        ),
+        const SizedBox(height: AppSpace.xs),
+        Text(
+          'Gestión escolar integral, simple y siempre disponible.',
+          textAlign: isMobile ? TextAlign.center : TextAlign.start,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: Colors.white.withValues(alpha: 0.86),
+            height: 1.45,
+          ),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          alignment: isMobile ? WrapAlignment.center : WrapAlignment.start,
+          children: [
+            FutureBuilder<String>(
+              future: AppVersion.loadLabel(),
+              builder: (context, snap) {
+                final v = snap.data;
+                return _GlassChip(
+                  icon: Icons.tag_rounded,
+                  label: v == null ? 'Versión' : 'Versión $v',
+                );
+              },
+            ),
+            const _GlassChip(
+              icon: Icons.devices_rounded,
+              label: 'Windows · Android',
+            ),
+            const _GlassChip(
+              icon: Icons.cloud_done_outlined,
+              label: 'Sincronizado',
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.dialog),
+        gradient: LinearGradient(
+          colors: [
+            cs.primary,
+            Color.lerp(cs.primary, cs.tertiary, 0.45) ?? cs.primary,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: cs.primary.withValues(alpha: 0.28),
+            blurRadius: 30,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: Stack(
         children: [
-          Container(
-            width: 84,
-            height: 84,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [cs.primary, cs.primary.withValues(alpha: 0.70)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.primary.withValues(alpha: 0.28),
-                  blurRadius: 22,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.school_rounded, size: 42, color: Colors.white),
+          Positioned(top: -50, right: -30, child: _Bubble(size: 180, alpha: 0.10)),
+          Positioned(bottom: -70, left: -40, child: _Bubble(size: 210, alpha: 0.07)),
+          Padding(
+            padding: EdgeInsets.all(isMobile ? AppSpace.xl : AppSpace.xxl),
+            child: isMobile
+                ? Column(
+                    children: [
+                      logo,
+                      const SizedBox(height: AppSpace.lg),
+                      text,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      logo,
+                      const SizedBox(width: AppSpace.xxl),
+                      Expanded(child: text),
+                    ],
+                  ),
           ),
-          const SizedBox(height: AppSpace.lg),
+        ],
+      ),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.size, required this.alpha});
+  final double size;
+  final double alpha;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+  }
+}
+
+class _GlassChip extends StatelessWidget {
+  const _GlassChip({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          const SizedBox(width: 6),
           Text(
-            kAppName,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: AppSpace.sm),
-          // Misma fuente que el instalador y los manifiestos: `version:` de
-          // pubspec.yaml, que se empaqueta como asset (ver AppVersion).
-          FutureBuilder<String>(
-            future: AppVersion.loadLabel(),
-            builder: (context, snap) {
-              final version = snap.data;
-              if (version == null) return const SizedBox(height: 24);
-              return AppBadge.info('Versión $version', icon: Icons.tag_rounded);
-            },
-          ),
-          const SizedBox(height: AppSpace.lg),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Text(
-              'Sistema de gestión escolar integral. Administración de estudiantes, '
-              'profesores, niveles, pagos, asistencia y calificaciones.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-                height: 1.5,
-              ),
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -119,87 +210,143 @@ class _Hero extends StatelessWidget {
   }
 }
 
-class _TechList extends StatelessWidget {
-  const _TechList();
+/// Logo real de la app: el subido en Configuración o el icono empaquetado.
+class _AppLogo extends StatelessWidget {
+  const _AppLogo({required this.size});
+  final double size;
 
-  static const _items = <(IconData, String, String)>[
-    (Icons.flutter_dash, 'Flutter', 'Framework multiplataforma'),
-    (Icons.code, 'Dart', 'Lenguaje de programación'),
-    (Icons.storage, 'SQLite', 'Base de datos local'),
-    (Icons.cloud_outlined, 'Cloudflare D1', 'Base de datos cloud compartida'),
-    (Icons.alt_route, 'Riverpod', 'Manejo de estado'),
-    (Icons.map_outlined, 'GoRouter', 'Enrutamiento declarativo'),
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: LogoStore.value,
+      builder: (context, logo, _) {
+        final bytes = LogoStore.bytesOf(logo);
+        return Container(
+          width: size,
+          height: size,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(size * 0.26),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: size * 0.18,
+                offset: Offset(0, size * 0.06),
+              ),
+            ],
+          ),
+          child: bytes != null
+              ? Image.memory(bytes, fit: BoxFit.cover)
+              : Image.asset('assets/icons/favicon.png', fit: BoxFit.cover),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────── STATS ───────────────────────────
+
+class _Stats extends StatelessWidget {
+  const _Stats();
+
+  static const _items = <_Stat>[
+    _Stat(
+      icon: Icons.storage_rounded,
+      label: 'Base local',
+      value: 'SQLite',
+      hint: 'Funciona sin conexión',
+    ),
+    _Stat(
+      icon: Icons.cloud_done_outlined,
+      label: 'Nube',
+      value: 'Cloudflare D1',
+      hint: 'Datos compartidos',
+    ),
+    _Stat(
+      icon: Icons.system_update_alt_rounded,
+      label: 'Actualizaciones',
+      value: 'Automáticas',
+      hint: 'Windows y Android',
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        for (var i = 0; i < _items.length; i++) ...[
-          if (i > 0)
-            Divider(
-              height: 1,
-              indent: 68,
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-            ),
-          _TechRow(
-            icon: _items[i].$1,
-            name: _items[i].$2,
-            description: _items[i].$3,
-          ),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, c) {
+        final cols = c.maxWidth >= 720 ? 3 : (c.maxWidth >= 480 ? 2 : 1);
+        const spacing = AppSpace.md;
+        final w = (c.maxWidth - spacing * (cols - 1)) / cols;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final s in _items)
+              SizedBox(width: w, child: _StatCard(stat: s)),
+          ],
+        );
+      },
     );
   }
 }
 
-class _TechRow extends StatelessWidget {
-  const _TechRow({
+class _Stat {
+  const _Stat({
     required this.icon,
-    required this.name,
-    required this.description,
+    required this.label,
+    required this.value,
+    required this.hint,
   });
-
   final IconData icon;
-  final String name;
-  final String description;
+  final String label;
+  final String value;
+  final String hint;
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.stat});
+  final _Stat stat;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.lg,
-        vertical: AppSpace.md + 2,
-      ),
+    return AppCard(
       child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: cs.primary.withValues(alpha: 0.10),
               borderRadius: AppRadius.inputBorder,
             ),
-            child: Icon(icon, size: 18, color: cs.primary),
+            child: Icon(stat.icon, size: 22, color: cs.primary),
           ),
-          const SizedBox(width: AppSpace.md + 2),
+          const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  name,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  stat.label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: cs.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  description,
+                  stat.value,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  stat.hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant,
                   ),
@@ -213,30 +360,139 @@ class _TechRow extends StatelessWidget {
   }
 }
 
-class _Footer extends StatelessWidget {
-  const _Footer();
+// ─────────────────────────── TECNOLOGÍAS ───────────────────────────
+
+class _Tech {
+  const _Tech(this.icon, this.name, this.description);
+  final IconData icon;
+  final String name;
+  final String description;
+}
+
+class _TechSection extends StatelessWidget {
+  const _TechSection();
+
+  static const _items = <_Tech>[
+    _Tech(Icons.flutter_dash, 'Flutter', 'Interfaz multiplataforma'),
+    _Tech(Icons.code_rounded, 'Dart', 'Lenguaje de la aplicación'),
+    _Tech(Icons.storage_rounded, 'SQLite', 'Base de datos local'),
+    _Tech(Icons.cloud_outlined, 'Cloudflare D1', 'Base compartida en la nube'),
+    _Tech(Icons.alt_route_rounded, 'Riverpod', 'Estado de la aplicación'),
+    _Tech(Icons.map_outlined, 'GoRouter', 'Navegación declarativa'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.layers_outlined, size: 20, color: theme.colorScheme.primary),
+            const SizedBox(width: AppSpace.sm),
+            Text(
+              'Tecnologías',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        LayoutBuilder(
+          builder: (context, c) {
+            final cols = c.maxWidth >= 760 ? 3 : (c.maxWidth >= 500 ? 2 : 1);
+            const spacing = AppSpace.md;
+            final w = (c.maxWidth - spacing * (cols - 1)) / cols;
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final t in _items)
+                  SizedBox(width: w, child: _TechCard(tech: t)),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _TechCard extends StatelessWidget {
+  const _TechCard({required this.tech});
+  final _Tech tech;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Column(
-      children: [
-        Divider(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        const SizedBox(height: AppSpace.lg),
-        Text(
-          'Hecho por Pedro Luis Barrera Arostegui (Keimer)',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-        ),
-        const SizedBox(height: AppSpace.xs),
-        Text(
-          '© ${DateTime.now().year} $kAppName',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: cs.primary.withValues(alpha: 0.10),
+              borderRadius: AppRadius.inputBorder,
+            ),
+            child: Icon(tech.icon, size: 20, color: cs.primary),
           ),
-        ),
-      ],
+          const SizedBox(height: AppSpace.md),
+          Text(
+            tech.name,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            tech.description,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────── CRÉDITOS ───────────────────────────
+
+class _Credits extends StatelessWidget {
+  const _Credits();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return AppCard(
+      child: Column(
+        children: [
+          Icon(Icons.favorite_rounded, size: 20, color: cs.primary),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            'Hecho por Pedro Luis Barrera Arostegui (Keimer)',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+            '© ${DateTime.now().year} $kAppName',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
