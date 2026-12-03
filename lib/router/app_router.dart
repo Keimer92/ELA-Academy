@@ -61,14 +61,24 @@ const _allDests = <_NavDest>[
 class _RouterNotifier extends ChangeNotifier {
   AuthUser? authUser;
 
+  /// Diferencia el arranque (sin sesión guardada → bienvenida) de un cierre
+  /// de sesión explícito (→ login directo).
+  bool closedByUser = false;
+
+  void markLoggedOut() => closedByUser = true;
+
   void updateAuth(AuthUser? user) {
     authUser = user;
+    if (user != null) closedByUser = false;
     notifyListeners();
   }
 }
 
+final _routerNotifier = _RouterNotifier();
+
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final notifier = _RouterNotifier()..authUser = ref.read(authStateProvider);
+  final notifier = _routerNotifier;
+  notifier.authUser = ref.read(authStateProvider);
   ref.listen(authStateProvider, (_, user) {
     notifier.updateAuth(user);
   });
@@ -85,10 +95,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         // Con sesión iniciada no se muestra la bienvenida: se va directo al
         // inicio, que es donde el usuario ya estaba antes de cerrar la app.
         if (authUser != null && uri == '/welcome') return '/';
+        if (authUser == null && notifier.closedByUser && uri == '/welcome') {
+          return '/login';
+        }
         return null;
       }
 
-      if (authUser == null) return '/welcome';
+      if (authUser == null) {
+        return notifier.closedByUser ? '/login' : '/welcome';
+      }
 
       final basePath = '/${uri.split('/').where((s) => s.isNotEmpty).firstOrNull ?? ''}';
       final dest = _allDests.where((d) => d.route == basePath).firstOrNull;
@@ -840,6 +855,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Future<void> _handleLogout() async {
     await logout();
+    _routerNotifier.markLoggedOut();
     ref.read(authStateProvider.notifier).state = null;
   }
 
