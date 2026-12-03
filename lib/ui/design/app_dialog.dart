@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_tokens.dart';
 
@@ -37,8 +38,9 @@ class AppDialogFrame extends StatelessWidget {
     final accent = destructive ? colors.danger : theme.colorScheme.primary;
     final compact = MediaQuery.sizeOf(context).width < kAppDialogBreakpoint;
 
+    final Widget frame;
     if (compact) {
-      return Dialog.fullscreen(
+      frame = Dialog.fullscreen(
         child: Scaffold(
           appBar: AppBar(
             leading: const CloseButton(),
@@ -93,9 +95,8 @@ class AppDialogFrame extends StatelessWidget {
                 ),
         ),
       );
-    }
-
-    return AlertDialog(
+    } else {
+      frame = AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogBorder),
       titlePadding: EdgeInsets.fromLTRB(24, 24, 24, subtitle == null ? 12 : 4),
       contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -113,7 +114,51 @@ class AppDialogFrame extends StatelessWidget {
               child: content,
             ),
       actions: actions,
+      );
+    }
+
+    // Atajos comunes a todos los diálogos: Enter ejecuta la acción principal
+    // y Escape cancela. Envolver el marco aquí evita repetirlo en cada modal.
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+          return KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          closeAppDialog(context);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+          final action = _primaryAction(context);
+          if (action != null) {
+            action();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: frame,
     );
+  }
+
+  /// Último `FilledButton` habilitado del diálogo (el botón de confirmar por
+  /// convención); si no hay, el último botón habilitado.
+  static VoidCallback? _primaryAction(BuildContext context) {
+    VoidCallback? filled;
+    VoidCallback? last;
+    void visit(Element element) {
+      final widget = element.widget;
+      if (widget is ButtonStyleButton && widget.onPressed != null) {
+        last = widget.onPressed;
+        if (widget is FilledButton) filled = widget.onPressed;
+      }
+      element.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return filled ?? last;
   }
 }
 
