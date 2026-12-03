@@ -733,6 +733,61 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     await _load();
   }
 
+  /// Mueve los estudiantes seleccionados a otro profesor.
+  Future<void> _batchTeacher() async {
+    final ids = _selectedIds.toList();
+    if (ids.isEmpty) return;
+    if (_teachers.isEmpty) {
+      _showSnack('No hay profesores registrados');
+      return;
+    }
+    int? teacherId;
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AppDialogFrame(
+          title: 'Cambiar profesor',
+          subtitle: '${ids.length} estudiante(s) seleccionado(s)',
+          icon: Icons.swap_horiz_rounded,
+          maxWidth: 380,
+          content: DropdownButtonFormField<int>(
+            initialValue: teacherId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Nuevo profesor',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+            items: _teachers
+                .map((t) => DropdownMenuItem(
+                      value: t.id,
+                      child: Text(t.name, overflow: TextOverflow.ellipsis),
+                    ))
+                .toList(),
+            onChanged: (v) => setD(() => teacherId = v),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: teacherId == null
+                  ? null
+                  : () => Navigator.of(ctx).pop(teacherId),
+              child: const Text('Cambiar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final moved = await setStudentsTeacher(ids, picked);
+    if (mounted) _showSnack('$moved estudiante(s) movido(s) de profesor');
+    setState(() => _selectedIds.clear());
+    await _load();
+  }
+
   // ── Excel Export ──
 
   Future<void> _downloadTemplate() async {
@@ -2697,6 +2752,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             label: const Text('Retirar'),
             style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
           ),
+          if (!_isStaff)
+            OutlinedButton.icon(
+              onPressed: _batchTeacher,
+              icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+              label: const Text('Cambiar profesor'),
+            ),
           OutlinedButton.icon(
             onPressed: _batchDelete,
             icon: const Icon(Icons.delete_outline, size: 16),

@@ -1484,6 +1484,36 @@ Future<int> setStudentsLevel(List<int> ids, String level) async {
   return ids.length;
 }
 
+/// Mueve un grupo de estudiantes a otro profesor y deja rastro en el historial.
+Future<int> setStudentsTeacher(List<int> ids, int teacherId) async {
+  if (ids.isEmpty) return 0;
+  final d = await getDb();
+  final teacher = d
+      .select('SELECT sync_id FROM users WHERE id = ?', [teacherId])
+      .firstOrNull;
+  if (teacher == null) return 0;
+  final teacherSyncId = teacher['sync_id'] as String?;
+  final ts = now();
+  for (final id in ids) {
+    final prev = d
+        .select('SELECT teacher_id FROM student WHERE id = ?', [id])
+        .firstOrNull?['teacher_id'] as int?;
+    d.execute(
+      'UPDATE student SET teacher_id = ?, teacher_sync_id = ?, updated_at = ? '
+      'WHERE id = ?',
+      [teacherId, teacherSyncId, ts, id],
+    );
+    if (prev != teacherId) {
+      _recordTeacherChange(d, id, teacherId, ts);
+    }
+  }
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+  return ids.length;
+}
+
 Future<void> updateStudentStatus(int id, String status) async {
   final d = await getDb();
   d.execute('UPDATE student SET status = ?, updated_at = ? WHERE id = ?', [
