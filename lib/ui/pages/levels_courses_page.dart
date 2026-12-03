@@ -496,8 +496,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                             Text('${selected.length} de ${students.length}',
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                             const Spacer(),
-                            TextButton(
-                              onPressed: visible.isEmpty
+                            InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: visible.isEmpty
                                   ? null
                                   : () => setD(() {
                                         if (allVisibleSelected) {
@@ -510,9 +511,46 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                           }
                                         }
                                       }),
-                              child: Text(
-                                  allVisibleSelected ? 'Ninguno' : 'Todos',
-                                  style: const TextStyle(fontSize: 12)),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: Checkbox(
+                                        tristate: true,
+                                        value: visible.isEmpty
+                                            ? false
+                                            : allVisibleSelected
+                                                ? true
+                                                : visible.any(
+                                                        (s) => selected.contains(s.id))
+                                                    ? null
+                                                    : false,
+                                        onChanged: visible.isEmpty
+                                            ? null
+                                            : (_) => setD(() {
+                                                  if (allVisibleSelected) {
+                                                    for (final s in visible) {
+                                                      selected.remove(s.id);
+                                                    }
+                                                  } else {
+                                                    for (final s in visible) {
+                                                      selected.add(s.id);
+                                                    }
+                                                  }
+                                                }),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Text('Todos',
+                                        style: TextStyle(fontSize: 12)),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -583,6 +621,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                         : teacherNames[s.teacherId];
                                     final subtitleParts = [
                                       ?teacherName,
+                                      if (s.level != null && s.level!.isNotEmpty)
+                                        s.level!,
                                       if (other != null) 'Actualmente en $other',
                                     ];
                                     return CheckboxListTile(

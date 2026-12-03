@@ -84,8 +84,8 @@ Future<String?> showAvatarPicker(
     icon: Icons.face_retouching_natural,
     maxWidth: side + 64,
     content: SizedBox(
-      // El ancho fijo evita que `AlertDialog` intente calcular el ancho
-      // intrínseco del `GridView`, que un viewport no puede devolver.
+      // Tamaño fijo para que la galería quede cuadrada; el marco del diálogo
+      // no mide dimensiones intrínsecas de viewports.
       width: side,
       height: side,
       child: GridView.builder(

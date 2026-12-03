@@ -9,7 +9,7 @@ const double kAppDialogBreakpoint = 600;
 
 /// Marco visual de cualquier diálogo de la app.
 ///
-/// - Escritorio: `AlertDialog` con radio 20 y contenido desplazable.
+/// - Escritorio: `Dialog` con radio 20, ancho fijo y contenido flexible.
 /// - Móvil (< 600 px): página completa con `AppBar` y acciones abajo.
 class AppDialogFrame extends StatelessWidget {
   const AppDialogFrame({
@@ -96,24 +96,58 @@ class AppDialogFrame extends StatelessWidget {
         ),
       );
     } else {
-      frame = AlertDialog(
+      // `AlertDialog` envuelve su contenido en `IntrinsicWidth`, y un viewport
+      // (ListView/GridView) no puede devolver dimensiones intrínsecas. Por eso
+      // el marco de escritorio se construye con `Dialog` y ancho fijo.
+      frame = Dialog(
         shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogBorder),
-        titlePadding: EdgeInsets.fromLTRB(24, 24, 24, subtitle == null ? 12 : 4),
-        contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        title: _DialogHeader(
-          title: title,
-          subtitle: subtitle,
-          icon: icon,
-          accent: accent,
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth + 48,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+          ),
+          child: SizedBox(
+            width: maxWidth + 48,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    24,
+                    24,
+                    subtitle == null ? 12 : 4,
+                  ),
+                  child: _DialogHeader(
+                    title: title,
+                    subtitle: subtitle,
+                    icon: icon,
+                    accent: accent,
+                  ),
+                ),
+                if (content != null)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                      child: content,
+                    ),
+                  ),
+                if (actions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      spacing: 8,
+                      overflowSpacing: 8,
+                      children: actions,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
-        content: content == null
-            ? null
-            : ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxWidth),
-                child: content,
-              ),
-        actions: actions,
       );
     }
 
