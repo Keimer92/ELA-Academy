@@ -2735,6 +2735,23 @@ CursoRecord _mapCurso(Row r) => CursoRecord(
   updatedAt: r['updated_at'] as String?,
 );
 
+/// Un curso es único por modalidad y rango de años. Al editar se excluye el
+/// propio curso para no contarlo como duplicado.
+Future<bool> cursoDuplicado({
+  required String? modality,
+  required int? startYear,
+  required int? endYear,
+  int? excludeId,
+}) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT id FROM curso WHERE modality IS ? AND start_year IS ? '
+    'AND end_year IS ? AND id != ? LIMIT 1',
+    [modality, startYear, endYear, excludeId ?? -1],
+  );
+  return rows.isNotEmpty;
+}
+
 /// Curso = generación académica (año inicio/fin + modalidad). No pertenece a un
 /// profesor y abarca todos los niveles del catálogo; cada alumno lleva su nivel.
 Future<int> createCurso({

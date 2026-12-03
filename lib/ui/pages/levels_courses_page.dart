@@ -33,6 +33,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   List<StudentRecord> _students = [];
   List<TeacherWithCount> _teachers = [];
   int _cycleMonths = 3;
+  int _durationYears = 3;
   bool _loading = true;
   bool _seeded = false;
 
@@ -73,9 +74,11 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       getAllStudents(),
       getTeachers(),
       getLevelCycleMonths(),
+      getCourseDurationYears(),
     ]);
     if (!mounted) return;
     final cycle = results[5] as int;
+    final duration = results[6] as int;
     final user = ref.read(authStateProvider);
     // Staff no docente: -1 no coincide con ningún alumno, así que no ve datos
     // de otros profesores.
@@ -92,6 +95,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _teachers = results[4] as List<TeacherWithCount>;
       _cycleMonths = cycle;
+      _durationYears = duration;
       _loading = false;
     });
     if (!_seeded && _editingCurso == null) {
@@ -164,13 +168,15 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   void _startNewCurso() {
     final year = DateTime.now().year;
+    // 3 años calendario = 2026, 2027, 2028 → el fin es inicio + 2.
+    final end = year + _durationYears - 1;
     setState(() {
       _editingCurso = null;
       _formModality = _modalities.isNotEmpty ? _modalities.first.name : null;
       _formStartYear = year;
-      _formEndYear = year + 2;
+      _formEndYear = end;
       _startCtrl.text = year.toString();
-      _endCtrl.text = (year + 2).toString();
+      _endCtrl.text = end.toString();
       _newEnroll
         ..clear()
         ..addAll(_unassigned.map((s) => s.id));
@@ -213,8 +219,20 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _snack('Revisa los años de inicio y fin');
       return;
     }
-    if (_formEndYear! < _formStartYear!) {
-      _snack('El año de fin no puede ser anterior al de inicio');
+    // 3 años calendario = 2026-2028: el fin es inicio + (duración - 1).
+    if (_formEndYear! - _formStartYear! != _durationYears - 1) {
+      _snack('Un curso dura $_durationYears años (ej. $_formStartYear-${_formStartYear! + _durationYears - 1})');
+      return;
+    }
+    final duplicate = await cursoDuplicado(
+      modality: _formModality,
+      startYear: _formStartYear,
+      endYear: _formEndYear,
+      excludeId: _editingCurso?.id,
+    );
+    if (!mounted) return;
+    if (duplicate) {
+      _snack('Ya existe un curso con esa modalidad y esos años');
       return;
     }
     final name = _autoName;
@@ -945,7 +963,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           ),
           AppBadge.neutral(_autoName, dense: true),
           Tooltip(
-            message: 'El nombre se genera con los años; el curso abarca los ${_levels.length} niveles',
+            message: 'Un curso dura $_durationYears años (ej. 2026-${2026 + _durationYears - 1}) y abarca los ${_levels.length} niveles',
             child: Icon(
               Icons.info_outline,
               size: 18,
