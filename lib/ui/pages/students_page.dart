@@ -457,7 +457,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     key: ValueKey('level_$level'),
                     initialValue: _levels.any((l) => l.name == level) ? level : null,
                     decoration: const InputDecoration(
-                      labelText: 'Nivel',
+                      labelText: 'Nivel *',
                       prefixIcon: Icon(Icons.bar_chart_outlined, size: 20),
                       helperText: 'Nivel que cursa el estudiante dentro del curso',
                     ),
@@ -465,6 +465,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       value: l.name,
                       child: Text(l.name),
                     )).toList(),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Requerido' : null,
                     onChanged: (v) => setDState(() => level = v),
                   ),
                   const SizedBox(height: 16),
@@ -951,6 +953,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Map<String, int> _teacherResolutionMap = {};
   Map<String, int?> _tentativeTeacherMap = {};
   bool _hasPaymentColumns = false;
+  /// Curso al que se mandan las filas del Excel que no tienen curso activo
+  /// para su modalidad (o que no traen modalidad). Null = dejarlas sin curso.
+  int? _importDefaultCursoId;
   Map<String, dynamic>? _importResult;
   Map<String, dynamic>? _paymentImportResult;
   String? _importFileName;
@@ -1151,6 +1156,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     _importResult = null;
     _paymentImportResult = null;
     _importErrorMessages = [];
+    _importDefaultCursoId = null;
     final bytes = await File(filePath).readAsBytes();
     final excel = Excel.decodeBytes(bytes);
 
@@ -1442,6 +1448,22 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final validWithPayment = toCreate.where((r) => r.hasPayment && r.paymentErrors.isEmpty).length;
     final paymentErrors = toCreate.where((r) => r.hasPayment && r.paymentErrors.isNotEmpty).length;
 
+    // Filas que no caen en ningún curso activo: sin modalidad en el archivo o
+    // sin curso para esa modalidad. Se resuelven aquí, sin pasos extra.
+    final activeCursos = _cursos.where((c) => c.status == 'active').toList();
+    bool tieneCurso(ExcelImportRow r) {
+      final m = (r.data['modality'] ?? '').trim();
+      if (m.isEmpty) return false;
+      return activeCursos.any((c) => c.modality == m);
+    }
+
+    final sinCurso = toCreate.where((r) => !tieneCurso(r)).length;
+    // Solo estas se pueden mandar a un curso por defecto: las que sí traen
+    // modalidad pero no tienen curso activo necesitan que se cree el curso,
+    // no que se les cambie la modalidad.
+    final sinModalidad =
+        toCreate.where((r) => (r.data['modality'] ?? '').trim().isEmpty).length;
+
     final byTeacher = <String, int>{};
     for (final r in toCreate) {
       final name = r.data['teacher'] ?? '';
@@ -1492,6 +1514,34 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                           _summaryRow('Pagos a crear', '$validWithPayment'),
                         if (paymentErrors > 0)
                           _summaryRow('Pagos con errores', '$paymentErrors', color: colors.danger),
+                        if (sinCurso > 0)
+                          _summaryRow('Sin curso activo', '$sinCurso', color: colors.warning),
+                        if (sinModalidad > 0 && activeCursos.isNotEmpty) ...[
+                          const SizedBox(height: AppSpace.md),
+                          DropdownButtonFormField<int>(
+                            initialValue: _importDefaultCursoId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Asignar las filas sin modalidad a',
+                              helperText: 'Las que traen modalidad sin curso activo '
+                                  'quedan sin curso',
+                            ),
+                            items: [
+                              const DropdownMenuItem<int>(
+                                value: null,
+                                child: Text('Dejar sin curso'),
+                              ),
+                              ...activeCursos.map((c) => DropdownMenuItem<int>(
+                                    value: c.id,
+                                    child: Text(
+                                      '${c.name} · ${c.modality ?? ''}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  )),
+                            ],
+                            onChanged: (v) => setDState(() => _importDefaultCursoId = v),
+                          ),
+                        ],
                         if (byTeacher.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           const Text('Delegación por profesor:',
@@ -1596,6 +1646,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       _hasPaymentColumns = false;
       _importErrorMessages = [];
       _importFileName = null;
+      _importDefaultCursoId = null;
     });
   }
 
@@ -1706,7 +1757,13 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
       final rowLevel = _emptyToNull(d['level']);
       final rowModality = _emptyToNull(d['modality']);
-      final importCurso = await getActiveCursoForModality(rowModality);
+      var importCurso = await getActiveCursoForModality(rowModality);
+      if (importCurso == null && rowModality == null && _importDefaultCursoId != null) {
+        importCurso = _cursos.cast<CursoRecord?>().firstWhere(
+              (c) => c?.id == _importDefaultCursoId,
+              orElse: () => null,
+            );
+      }
       if (importCurso == null) sinCurso++;
       try {
         final studentId = await createStudent(
