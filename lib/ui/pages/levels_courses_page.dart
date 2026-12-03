@@ -449,15 +449,34 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }) {
     final selected = {...initial};
     var query = '';
+    // -1 = todos, 0 = sin profesor, > 0 = id del profesor.
+    var teacherSel = -1;
     return showDialog<Set<int>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
           final cursoNames = {for (final c in _cursos) c.id: c.name};
+          final teacherNames = {for (final t in _teachers) t.id: t.name};
+          final teacherIds = students
+              .map((s) => s.teacherId)
+              .whereType<int>()
+              .toSet();
+          final hasNoTeacher = students.any((s) => s.teacherId == null);
+          final showTeacherFilter =
+              teacherIds.length + (hasNoTeacher ? 1 : 0) > 1;
+          final byTeacher = switch (teacherSel) {
+            0 => students.where((s) => s.teacherId == null).toList(),
+            > 0 => students.where((s) => s.teacherId == teacherSel).toList(),
+            _ => students,
+          };
           final q = query.trim().toLowerCase();
           final visible = q.isEmpty
-              ? students
-              : students.where((s) => s.name.toLowerCase().contains(q)).toList();
+              ? byTeacher
+              : byTeacher
+                  .where((s) => s.name.toLowerCase().contains(q))
+                  .toList();
+          final allVisibleSelected =
+              visible.isNotEmpty && visible.every((s) => selected.contains(s.id));
           return AppDialogFrame(
             title: title,
             subtitle: '${students.length} estudiantes disponibles',
@@ -478,20 +497,59 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                             const Spacer(),
                             TextButton(
-                              onPressed: () => setD(() {
-                                if (selected.length == students.length) {
-                                  selected.clear();
-                                } else {
-                                  selected
-                                    ..clear()
-                                    ..addAll(students.map((s) => s.id));
-                                }
-                              }),
-                              child: Text(selected.length == students.length ? 'Ninguno' : 'Todos',
+                              onPressed: visible.isEmpty
+                                  ? null
+                                  : () => setD(() {
+                                        if (allVisibleSelected) {
+                                          for (final s in visible) {
+                                            selected.remove(s.id);
+                                          }
+                                        } else {
+                                          for (final s in visible) {
+                                            selected.add(s.id);
+                                          }
+                                        }
+                                      }),
+                              child: Text(
+                                  allVisibleSelected ? 'Ninguno' : 'Todos',
                                   style: const TextStyle(fontSize: 12)),
                             ),
                           ],
                         ),
+                        if (showTeacherFilter) ...[
+                          const Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: DropdownButtonFormField<int>(
+                              initialValue: teacherSel,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Profesor',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              items: [
+                                const DropdownMenuItem(
+                                  value: -1,
+                                  child: Text('Todos los profesores'),
+                                ),
+                                if (hasNoTeacher)
+                                  const DropdownMenuItem(
+                                    value: 0,
+                                    child: Text('Sin profesor'),
+                                  ),
+                                ...teacherIds.map((id) => DropdownMenuItem(
+                                      value: id,
+                                      child: Text(
+                                        teacherNames[id] ?? 'Profesor #$id',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    )),
+                              ],
+                              onChanged: (v) => setD(() => teacherSel = v ?? -1),
+                            ),
+                          ),
+                        ],
                         const Divider(height: 1),
                         TextField(
                           decoration: const InputDecoration(
@@ -520,6 +578,13 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                             !initial.contains(s.id)
                                         ? cursoNames[s.cursoId]
                                         : null;
+                                    final teacherName = s.teacherId == null
+                                        ? null
+                                        : teacherNames[s.teacherId];
+                                    final subtitleParts = [
+                                      ?teacherName,
+                                      if (other != null) 'Actualmente en $other',
+                                    ];
                                     return CheckboxListTile(
                                       dense: true,
                                       contentPadding: EdgeInsets.zero,
@@ -533,10 +598,12 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                         }
                                       }),
                                       title: Text(s.name, style: const TextStyle(fontSize: 13)),
-                                      subtitle: other != null
-                                          ? Text('Actualmente en $other',
-                                              style: const TextStyle(fontSize: 11))
-                                          : null,
+                                      subtitle: subtitleParts.isEmpty
+                                          ? null
+                                          : Text(
+                                              subtitleParts.join(' · '),
+                                              style: const TextStyle(fontSize: 11),
+                                            ),
                                     );
                                   },
                                 ),
