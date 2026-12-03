@@ -33,6 +33,9 @@ class _ActivationDialogState extends State<ActivationDialog> {
   }
 
   Future<void> _activate() async {
+    // Enter puede llegar dos veces: la acción del teclado (onSubmitted) y el
+    // atajo global del diálogo. Evitamos activar dos veces la licencia.
+    if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;

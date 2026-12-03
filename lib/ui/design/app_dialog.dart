@@ -97,23 +97,23 @@ class AppDialogFrame extends StatelessWidget {
       );
     } else {
       frame = AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogBorder),
-      titlePadding: EdgeInsets.fromLTRB(24, 24, 24, subtitle == null ? 12 : 4),
-      contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      title: _DialogHeader(
-        title: title,
-        subtitle: subtitle,
-        icon: icon,
-        accent: accent,
-      ),
-      content: content == null
-          ? null
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              child: content,
-            ),
-      actions: actions,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogBorder),
+        titlePadding: EdgeInsets.fromLTRB(24, 24, 24, subtitle == null ? 12 : 4),
+        contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        title: _DialogHeader(
+          title: title,
+          subtitle: subtitle,
+          icon: icon,
+          accent: accent,
+        ),
+        content: content == null
+            ? null
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxWidth),
+                child: content,
+              ),
+        actions: actions,
       );
     }
 
@@ -126,6 +126,12 @@ class AppDialogFrame extends StatelessWidget {
           return KeyEventResult.ignored;
         }
         if (event.logicalKey == LogicalKeyboardKey.escape) {
+          // Los diálogos no descartables (activación, importaciones en curso)
+          // tampoco se cierran con Escape.
+          final route = ModalRoute.of(context);
+          if (route != null && !route.barrierDismissible) {
+            return KeyEventResult.handled;
+          }
           closeAppDialog(context);
           return KeyEventResult.handled;
         }
@@ -144,21 +150,21 @@ class AppDialogFrame extends StatelessWidget {
   }
 
   /// Último `FilledButton` habilitado del diálogo (el botón de confirmar por
-  /// convención); si no hay, el último botón habilitado.
+  /// convención); si no hay, el primer botón habilitado.
   static VoidCallback? _primaryAction(BuildContext context) {
     VoidCallback? filled;
-    VoidCallback? last;
+    VoidCallback? first;
     void visit(Element element) {
       final widget = element.widget;
       if (widget is ButtonStyleButton && widget.onPressed != null) {
-        last = widget.onPressed;
+        first ??= widget.onPressed;
         if (widget is FilledButton) filled = widget.onPressed;
       }
       element.visitChildren(visit);
     }
 
     context.visitChildElements(visit);
-    return filled ?? last;
+    return filled ?? first;
   }
 }
 
