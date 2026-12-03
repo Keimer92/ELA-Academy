@@ -203,14 +203,14 @@ Future<Country?> showCountryPicker(BuildContext context, {required Country curre
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            onTap: () => Navigator.of(context).pop(c),
+            onTap: () => closeAppDialog(context, c),
           );
         },
       ),
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: () => closeAppDialog(context),
         child: const Text('Cancelar'),
       ),
     ],

@@ -704,11 +704,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => closeAppDialog(context, false),
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => closeAppDialog(context, true),
           child: const Text('Exonerar de todas formas'),
         ),
       ],
@@ -890,23 +890,23 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       actions: [
         if (status == 'paid' || status == 'pending') ...[
           FilledButton.icon(
-            onPressed: () { Navigator.of(context).pop(); _showReceiptDialog(payment!); },
+            onPressed: () { closeAppDialog(context); _showReceiptDialog(payment!); },
             icon: const Icon(Icons.receipt_long, size: 16),
             label: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
           ),
           OutlinedButton.icon(
-            onPressed: () { Navigator.of(context).pop(); _openEditModal(payment!); },
+            onPressed: () { closeAppDialog(context); _openEditModal(payment!); },
             icon: const Icon(Icons.edit, size: 16),
             label: const Text('Editar', style: TextStyle(fontSize: 12)),
           ),
           TextButton.icon(
-            onPressed: () { Navigator.of(context).pop(); _deletePaymentFlow(payment!); },
+            onPressed: () { closeAppDialog(context); _deletePaymentFlow(payment!); },
             icon: Icon(Icons.delete, size: 16, color: colors.danger),
             label: Text('Eliminar', style: TextStyle(fontSize: 12, color: colors.danger)),
           ),
         ] else if (exempt) ...[
           FilledButton.icon(
-            onPressed: () { Navigator.of(context).pop(); _handleExemption(student.id, monthIdx); },
+            onPressed: () { closeAppDialog(context); _handleExemption(student.id, monthIdx); },
             icon: Icon(Icons.block, size: 16, color: colors.warning),
             label: const Text('Quitar exoneración', style: TextStyle(fontSize: 12)),
             style: FilledButton.styleFrom(
@@ -916,13 +916,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           ),
         ] else if (status != 'future') ...[
           FilledButton.icon(
-            onPressed: () { Navigator.of(context).pop(); _openPaymentModal(student, defaultMonthIdx: monthIdx); },
+            onPressed: () { closeAppDialog(context); _openPaymentModal(student, defaultMonthIdx: monthIdx); },
             icon: const Icon(Icons.payments, size: 16),
             label: const Text('Pagar', style: TextStyle(fontSize: 12)),
           ),
           OutlinedButton.icon(
             onPressed: () async {
-              Navigator.of(context).pop();
+              closeAppDialog(context);
               await toggleExemption(student.id, month, _year);
               if (mounted) _load();
             },
@@ -931,7 +931,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           ),
         ],
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
         ),
       ],
@@ -2779,14 +2779,14 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
           ),
         ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        TextButton(onPressed: () => closeAppDialog(context), child: const Text('Cancelar')),
         FilledButton(
           onPressed: _submitting
               ? null
               : () async {
                   setState(() => _submitting = true);
                   await widget.onSubmit(_amount, _discount, _date, _method, _selectedMonths);
-                  if (context.mounted) Navigator.of(context).pop();
+                  if (context.mounted) closeAppDialog(context);
                 },
           child: Text(
             _submitting
@@ -2947,12 +2947,12 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Cancelar'),
         ),
         FilledButton(
           onPressed: _selectedMonths.isEmpty ? null : () {
-            Navigator.of(context).pop(_selectedMonths);
+            closeAppDialog(context, _selectedMonths);
           },
           child: const Text('Aplicar exoneración'),
         ),

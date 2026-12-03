@@ -144,6 +144,22 @@ Future<T?> showAppDialog<T>(
   );
 }
 
+/// Cierra el diálogo abierto devolviendo [result].
+///
+/// Los diálogos se montan en el Navigator **raíz** (`showDialog` usa
+/// `useRootNavigator: true`), pero el `context` de una página vive dentro del
+/// Navigator anidado de GoRouter, que solo contiene esa página. Hacer
+/// `Navigator.of(context).pop()` con ese contexto saca la página del stack y
+/// GoRouter lanza «You have popped the last page off of the stack».
+///
+/// Usa siempre este helper (o el `context` del builder del diálogo) en las
+/// acciones que se construyen desde la página.
+void closeAppDialog<T>(BuildContext context, [T? result]) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (!navigator.canPop()) return;
+  navigator.pop(result);
+}
+
 /// Diálogo con formulario: valida, muestra estado de guardado y error.
 ///
 /// Devuelve `true` si `onSave` terminó bien y el diálogo se cerró.

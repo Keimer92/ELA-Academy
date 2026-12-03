@@ -976,7 +976,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Cerrar'),
         ),
       ],

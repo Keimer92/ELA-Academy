@@ -1404,7 +1404,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       ),
       actions: [
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Cerrar'),
         ),
       ],

@@ -335,7 +335,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           ),
           actions: [
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => closeAppDialog(context),
               child: const Text('Entendido'),
             ),
           ],

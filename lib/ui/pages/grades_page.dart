@@ -415,11 +415,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         content: const Text('¿Qué deseas hacer?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => closeAppDialog(context, false),
             child: const Text('Seleccionar profesor'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => closeAppDialog(context, true),
             child: const Text('Generar para todos'),
           ),
         ],
@@ -458,13 +458,13 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.school_outlined, size: 20),
                     title: Text(_teacherName(t.id)),
-                    onTap: () => Navigator.of(context).pop(t.id),
+                    onTap: () => closeAppDialog(context, t.id),
                   ),
               ],
             ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Cancelar'),
         ),
       ],

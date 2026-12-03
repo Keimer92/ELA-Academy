@@ -662,11 +662,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         content: Text('$hasPayments pago(s) asociado(s). ¿Eliminar de todas formas?'),
         actions: [
           OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => closeAppDialog(context, false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => closeAppDialog(context, true),
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
@@ -699,11 +699,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         content: Text('$paymentsCount pago(s) asociado(s). ¿Eliminar de todas formas?'),
         actions: [
           OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => closeAppDialog(context, false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => closeAppDialog(context, true),
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
@@ -1029,11 +1029,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => closeAppDialog(context, false),
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => closeAppDialog(context, true),
           child: const Text('Elegir archivo'),
         ),
       ],
@@ -1076,7 +1076,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       content: Text(message),
       actions: [
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Entendido'),
         ),
       ],
@@ -1391,7 +1391,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       actions: [
         TextButton(
           onPressed: () {
-            Navigator.of(context).pop();
+            closeAppDialog(context);
             setState(() {
               _unresolvedTeachers = [];
               _tentativeTeacherMap = {};
@@ -1412,7 +1412,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             for (final name in _unresolvedTeachers) {
               _teacherResolutionMap[name] = _tentativeTeacherMap[name]!;
             }
-            Navigator.of(context).pop();
+            closeAppDialog(context);
             _importResult = null;
             _paymentImportResult = null;
             _showImportDialog();
@@ -1825,7 +1825,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       ),
       actions: [
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Entendido'),
         ),
       ],
@@ -1865,7 +1865,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeAppDialog(context),
           child: const Text('Cerrar'),
         ),
       ],

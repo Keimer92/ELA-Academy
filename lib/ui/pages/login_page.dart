@@ -323,7 +323,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
         ),
         actions: [
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => closeAppDialog(context),
             child: const Text('Entendido'),
           ),
         ],
