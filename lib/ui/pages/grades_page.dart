@@ -53,6 +53,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   final Map<String, FocusNode> _cellFocusNodes = {};
   final ScrollController _tableScroll = ScrollController();
   int _selectedLevelIndex = 0;
+  bool _levelInitialized = false;
   int? _focusedStudentId;
 
   static const double _rowExtent = 48;
@@ -169,6 +170,19 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   }
 
   List<String> get _levelNames => _levels.map((l) => l.name).toList();
+
+  /// Nivel donde está la mayoría de los estudiantes, restringido a los
+  /// niveles disponibles (por ejemplo, los que ya tienen notas).
+  String _predominantLevel(List<StudentRecord> students, List<String> available) {
+    final counts = <String, int>{};
+    for (final s in students) {
+      final level = s.level;
+      if (level == null || level.isEmpty || !available.contains(level)) continue;
+      counts[level] = (counts[level] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return '';
+    return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+  }
 
   List<StudentRecord> get _teacherStudents {
     if (_filterTeacher != null) {
@@ -287,6 +301,16 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           _cursos = results[3] as List<CursoRecord>;
         });
         _applyStaffFilter();
+      }
+      // Al entrar por primera vez, abrir la pestaña del nivel donde están
+      // realmente los estudiantes (luego el usuario puede cambiarla).
+      if (!_levelInitialized && _levels.isNotEmpty) {
+        final preferred = _predominantLevel(_teacherStudents, _levelNames);
+        final idx = _levelNames.indexOf(preferred);
+        if (idx >= 0) {
+          setState(() => _selectedLevelIndex = idx);
+        }
+        _levelInitialized = true;
       }
       await _loadGrades();
     } catch (_) {
@@ -478,7 +502,17 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     if (savedTemplate != null && savedTemplate.isNotEmpty && File(savedTemplate).existsSync()) {
       templatePath = savedTemplate;
     }
-    String selectedLevel = '';
+    final certCandidates = certForAll
+        ? _activeStudents
+        : (_filterTeacher != null ? _teacherStudents : _activeStudents);
+    final certLevels = _levelNames.where((l) {
+      final graded = certCandidates
+          .where((s) => _gradeMap[_gradeKey(s.id, l)] != null)
+          .length;
+      return certCandidates.isNotEmpty && graded * 2 >= certCandidates.length;
+    }).toList();
+    // Si los estudiantes están en 4.º nivel, el modal abre en 4.º nivel.
+    String selectedLevel = _predominantLevel(certCandidates, certLevels);
     String format = 'pdf';
     String certDate = _getSaturdayDate();
 
@@ -528,15 +562,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
 
         return StatefulBuilder(
           builder: (ctx, setDState) {
-            final certCandidates = certForAll
-                ? _activeStudents
-                : (_filterTeacher != null ? _teacherStudents : _activeStudents);
-            final certLevels = _levelNames.where((l) {
-              final graded = certCandidates
-                  .where((s) => _gradeMap[_gradeKey(s.id, l)] != null)
-                  .length;
-              return certCandidates.isNotEmpty && graded * 2 >= certCandidates.length;
-            }).toList();
             final gradedStudents = selectedLevel.isEmpty
                 ? certCandidates
                 : certCandidates
