@@ -640,98 +640,192 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return result;
   }
 
-  // ── Status Change ──
+  // ── Estados y graduación ──
 
-  Future<void> _changeStatus(StudentRecord s, String newStatus) async {
-    await updateStudentStatus(s.id, newStatus);
-    if (mounted) _showSnack('Estado actualizado a ${newStatus == 'active' ? 'Activo' : newStatus == 'graduated' ? 'Graduado' : 'Retirado'}');
+  /// Último nivel del catálogo: solo quien está aquí puede graduarse.
+  String? get _lastLevelName {
+    if (_levels.isEmpty) return null;
+    final sorted = [..._levels]
+      ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
+    return sorted.last.name;
+  }
+
+  bool _isAtLastLevel(StudentRecord s) =>
+      _lastLevelName != null && s.level == _lastLevelName;
+
+  /// Gradúa solo a quienes están en el último nivel; el resto sigue activo.
+  Future<void> _graduateStudents(List<StudentRecord> students) async {
+    final candidates = students.where((s) => s.status == 'active').toList();
+    if (candidates.isEmpty) {
+      _showSnack('Solo se pueden graduar estudiantes activos');
+      return;
+    }
+    final last = _lastLevelName;
+    if (last == null) {
+      _showSnack('No hay niveles configurados');
+      return;
+    }
+    final eligible = candidates.where(_isAtLastLevel).toList();
+    final pending = candidates.where((s) => !_isAtLastLevel(s)).toList();
+    if (eligible.isEmpty) {
+      _showSnack('Solo se gradúan estudiantes en $last');
+      return;
+    }
+    final byLevel = <String, int>{};
+    for (final s in pending) {
+      final lvl = (s.level == null || s.level!.isEmpty) ? 'Sin nivel' : s.level!;
+      byLevel[lvl] = (byLevel[lvl] ?? 0) + 1;
+    }
+    final ok = await showAppDialog<bool>(
+      context,
+      title: 'Graduar estudiantes',
+      subtitle: 'Último nivel: $last',
+      icon: Icons.workspace_premium_outlined,
+      maxWidth: 440,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${eligible.length} estudiante(s) en $last se graduarán.'),
+          if (pending.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${pending.length} no están en el último nivel y seguirán activos:',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            for (final e in byLevel.entries)
+              Text('• ${e.value} en ${e.key}',
+                  style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 10),
+            const Text(
+              'Para graduarlos antes, primero promuévelos en Niveles y cursos.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => closeAppDialog(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => closeAppDialog(context, true),
+          child: Text('Graduar ${eligible.length}'),
+        ),
+      ],
+    );
+    if (ok != true) return;
+    for (final s in eligible) {
+      await updateStudentStatus(s.id, 'graduated');
+    }
+    if (!mounted) return;
+    _showSnack(pending.isEmpty
+        ? '${eligible.length} estudiante(s) graduado(s)'
+        : '${eligible.length} graduado(s); ${pending.length} siguen activos');
+    setState(() => _selectedIds.clear());
     await _load();
   }
+
+  Future<void> _retireStudents(List<StudentRecord> students) async {
+    final targets = students.where((s) => s.status == 'active').toList();
+    if (targets.isEmpty) {
+      _showSnack('No hay estudiantes activos que retirar');
+      return;
+    }
+    final ok = await showAppDialog<bool>(
+      context,
+      title: targets.length == 1 ? 'Retirar estudiante' : 'Retirar estudiantes',
+      subtitle: '${targets.length} estudiante(s)',
+      icon: Icons.exit_to_app_outlined,
+      maxWidth: 420,
+      content: const Text(
+        'Dejarán de aparecer en Activos. Su historial y pagos se conservan, '
+        'y puedes reactivarlos cuando quieras.',
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => closeAppDialog(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => closeAppDialog(context, true),
+          child: const Text('Retirar'),
+        ),
+      ],
+    );
+    if (ok != true) return;
+    for (final s in targets) {
+      await updateStudentStatus(s.id, 'inactive');
+    }
+    if (!mounted) return;
+    _showSnack('${targets.length} estudiante(s) retirado(s)');
+    setState(() => _selectedIds.clear());
+    await _load();
+  }
+
+  Future<void> _reactivateStudents(List<StudentRecord> students) async {
+    final targets = students.where((s) => s.status != 'active').toList();
+    if (targets.isEmpty) {
+      _showSnack('Los estudiantes seleccionados ya están activos');
+      return;
+    }
+    for (final s in targets) {
+      await updateStudentStatus(s.id, 'active');
+    }
+    if (!mounted) return;
+    _showSnack('${targets.length} estudiante(s) reactivado(s)');
+    setState(() => _selectedIds.clear());
+    await _load();
+  }
+
+  List<StudentRecord> get _selectedStudents =>
+      _allStudents.where((s) => _selectedIds.contains(s.id)).toList();
 
   // ── Delete ──
 
   Future<void> _delete(StudentRecord s) async {
     final hasPayments = await countPaymentsByStudent(s.id);
-    if (hasPayments > 0) {
-      if (!mounted) return;
-      final confirm = await showAppDialog<bool>(
-        context,
-        title: 'Estudiante con pagos',
-        subtitle: 'Se eliminará junto con su historial',
-        icon: Icons.warning_amber_rounded,
-        destructive: true,
-        maxWidth: 420,
-        content: Text('$hasPayments pago(s) asociado(s). ¿Eliminar de todas formas?'),
-        actions: [
-          OutlinedButton(
-            onPressed: () => closeAppDialog(context, false),
-            child: const Text('Cancelar'),
+    if (!mounted) return;
+    final confirm = await showAppDialog<bool>(
+      context,
+      title: 'Eliminar estudiante',
+      subtitle: 'Esta acción no se puede deshacer',
+      icon: Icons.warning_amber_rounded,
+      destructive: true,
+      maxWidth: 420,
+      content: Text(
+        hasPayments > 0
+            ? '${s.name} tiene $hasPayments pago(s) asociado(s). Se eliminará junto con su historial. ¿Eliminar de todas formas?'
+            : '¿Eliminar a ${s.name}? Se borrará su historial. Si solo dejó de asistir, usa Retirar.',
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => closeAppDialog(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => closeAppDialog(context, true),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
           ),
-          FilledButton(
-            onPressed: () => closeAppDialog(context, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      );
-      if (confirm != true) return;
-    }
+          child: const Text('Eliminar'),
+        ),
+      ],
+    );
+    if (confirm != true) return;
     await deleteStudent(s.id);
     if (mounted) _showSnack('Estudiante eliminado');
     await _load();
   }
 
-  Future<void> _batchDelete() async {
-    final ids = _selectedIds.toList();
-    int paymentsCount = 0;
-    for (final id in ids) {
-      paymentsCount += await countPaymentsByStudent(id);
-    }
-    if (paymentsCount > 0 && mounted) {
-      final confirm = await showAppDialog<bool>(
-        context,
-        title: 'Estudiantes con pagos',
-        subtitle: 'Se eliminarán junto con su historial',
-        icon: Icons.warning_amber_rounded,
-        destructive: true,
-        maxWidth: 420,
-        content: Text('$paymentsCount pago(s) asociado(s). ¿Eliminar de todas formas?'),
-        actions: [
-          OutlinedButton(
-            onPressed: () => closeAppDialog(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => closeAppDialog(context, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      );
-      if (confirm != true) return;
-    }
-    for (final id in ids) {
-      await deleteStudent(id);
-    }
-    if (mounted) _showSnack('${ids.length} estudiante(s) eliminado(s)');
-    setState(() => _selectedIds.clear());
-    await _load();
-  }
+  Future<void> _batchGraduate() => _graduateStudents(_selectedStudents);
 
-  Future<void> _batchStatus(String status) async {
-    for (final id in _selectedIds) {
-      await updateStudentStatus(id, status);
-    }
-    if (mounted) _showSnack('${_selectedIds.length} estudiante(s) actualizado(s)');
-    setState(() => _selectedIds.clear());
-    await _load();
-  }
+  Future<void> _batchRetire() => _retireStudents(_selectedStudents);
+
+  Future<void> _batchReactivate() => _reactivateStudents(_selectedStudents);
 
   /// Mueve los estudiantes seleccionados a otro profesor.
   Future<void> _batchTeacher() async {
@@ -2054,6 +2148,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       ),
       actions: [
         TextButton(
+          onPressed: () {
+            closeAppDialog(context);
+            _delete(s);
+          },
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: const Text('Eliminar'),
+        ),
+        TextButton(
           onPressed: () => closeAppDialog(context),
           child: const Text('Cerrar'),
         ),
@@ -2125,7 +2229,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(child: _statusToggle(theme)),
+                        Center(child: _statusPopover(theme)),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 6,
@@ -2181,7 +2285,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       spacing: 12,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        _statusToggle(theme),
+                        _statusPopover(theme),
                         Expanded(
                           child: TextField(
                             controller: _searchCtrl,
@@ -2261,24 +2365,78 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     );
   }
 
-  Widget _statusToggle(ThemeData theme) {
-    final statuses = [
-      ('active', 'Activos', AppTone.success),
-      ('inactive', 'Retirados', AppTone.warning),
-      ('graduated', 'Graduados', AppTone.info),
-      ('all', 'Todos', AppTone.neutral),
+  Widget _statusPopover(ThemeData theme) {
+    final colors = AppColors.of(context);
+    final options = <(String, String, IconData, Color)>[
+      ('active', 'Activos', Icons.check_circle_outline, colors.success),
+      ('inactive', 'Retirados', Icons.exit_to_app_outlined, colors.warning),
+      ('graduated', 'Graduados', Icons.workspace_premium_outlined, colors.info),
+      ('all', 'Todos', Icons.people_outline, theme.colorScheme.onSurfaceVariant),
     ];
-    return Wrap(
-      spacing: AppSpace.xs,
-      runSpacing: AppSpace.xs,
-      children: statuses
-          .map((s) => AppPill(
-                label: s.$2,
-                selected: _statusFilter == s.$1,
-                tone: s.$3,
-                onTap: () => setState(() => _statusFilter = s.$1),
-              ))
-          .toList(),
+    final current = options.firstWhere((o) => o.$1 == _statusFilter);
+    int countFor(String key) => key == 'all'
+        ? _allStudents.length
+        : _allStudents.where((s) => s.status == key).length;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Filtrar por estado',
+      initialValue: _statusFilter,
+      onSelected: (v) => setState(() {
+        _statusFilter = v;
+        _selectedIds.clear();
+      }),
+      itemBuilder: (_) => [
+        for (final o in options)
+          PopupMenuItem<String>(
+            value: o.$1,
+            child: Row(
+              children: [
+                Icon(o.$3, size: 16, color: o.$4),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(o.$2, style: const TextStyle(fontSize: 13)),
+                ),
+                Text(
+                  '${countFor(o.$1)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (_statusFilter == o.$1) ...[
+                  const SizedBox(width: 6),
+                  Icon(Icons.check, size: 16, color: theme.colorScheme.primary),
+                ],
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: AppRadius.inputBorder,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(current.$3, size: 16, color: current.$4),
+            const SizedBox(width: 8),
+            Text(
+              '${current.$2} · ${countFor(current.$1)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.expand_more,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2537,27 +2695,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    _statusDropdown(s),
-                    AppRowActions(
-                      actions: [
-                        AppRowAction(
-                          icon: Icons.visibility_outlined,
-                          tooltip: 'Ver detalle',
-                          onPressed: () => _showDetail(s),
-                        ),
-                        AppRowAction(
-                          icon: Icons.edit_outlined,
-                          tooltip: 'Editar',
-                          onPressed: () => _edit(s),
-                        ),
-                        AppRowAction(
-                          icon: Icons.delete_outline,
-                          tooltip: 'Eliminar',
-                          onPressed: () => _delete(s),
-                          isDestructive: true,
-                        ),
-                      ],
-                    ),
+                    AppRowActions(actions: _actionsFor(s), maxInline: 4),
                   ],
                 ),
               ],
@@ -2664,32 +2802,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         cModalidad: Text(s.modality ?? '-', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         cRegistro: Text(formatDate(s.enrollmentDate).isEmpty ? '-' : formatDate(s.enrollmentDate), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
         cEstado: Align(alignment: Alignment.centerLeft, child: _statusChip(s.status ?? 'active')),
-        cAcciones: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _statusDropdown(s),
-            AppRowActions(
-              actions: [
-                AppRowAction(
-                  icon: Icons.visibility_outlined,
-                  tooltip: 'Ver detalle',
-                  onPressed: () => _showDetail(s),
-                ),
-                AppRowAction(
-                  icon: Icons.edit_outlined,
-                  tooltip: 'Editar',
-                  onPressed: () => _edit(s),
-                ),
-                AppRowAction(
-                  icon: Icons.delete_outline,
-                  tooltip: 'Eliminar',
-                  onPressed: () => _delete(s),
-                  isDestructive: true,
-                ),
-              ],
-            ),
-          ],
-        ),
+        cAcciones: AppRowActions(actions: _actionsFor(s), maxInline: 4),
       ),
     );
   }
@@ -2700,26 +2813,40 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return AppBadge.warning('Retirado', dense: true);
   }
 
-  Widget _statusDropdown(StudentRecord s) {
-    final statuses = [
-      {'key': 'active', 'label': 'Activo'},
-      {'key': 'inactive', 'label': 'Retirado'},
-      {'key': 'graduated', 'label': 'Graduado'},
+  /// Acciones de una fila según su estado: se gradúa solo en el último nivel,
+  /// se retira si está activo y se reactiva si ya no lo está.
+  List<AppRowAction> _actionsFor(StudentRecord s) {
+    final last = _lastLevelName;
+    return [
+      AppRowAction(
+        icon: Icons.visibility_outlined,
+        tooltip: 'Ver detalle',
+        onPressed: () => _showDetail(s),
+      ),
+      AppRowAction(
+        icon: Icons.edit_outlined,
+        tooltip: 'Editar',
+        onPressed: () => _edit(s),
+      ),
+      if (s.status == 'active' && _isAtLastLevel(s))
+        AppRowAction(
+          icon: Icons.workspace_premium_outlined,
+          tooltip: 'Graduar · $last',
+          onPressed: () => _graduateStudents([s]),
+        ),
+      if (s.status == 'active')
+        AppRowAction(
+          icon: Icons.exit_to_app_outlined,
+          tooltip: 'Retirar',
+          onPressed: () => _retireStudents([s]),
+        )
+      else
+        AppRowAction(
+          icon: Icons.undo_rounded,
+          tooltip: 'Reactivar',
+          onPressed: () => _reactivateStudents([s]),
+        ),
     ];
-    return PopupMenuButton<String>(
-      icon: const Icon(Icons.arrow_drop_down, size: 18),
-      tooltip: 'Cambiar estado',
-      onSelected: (v) {
-        if (v != s.status) _changeStatus(s, v);
-      },
-      itemBuilder: (_) => statuses
-          .where((st) => st['key'] != s.status)
-          .map((st) => PopupMenuItem(
-                value: st['key'],
-                child: Text(st['label'] as String, style: const TextStyle(fontSize: 13)),
-              ))
-          .toList(),
-    );
   }
 
   Widget _buildBatchBar(ThemeData theme) {
@@ -2741,16 +2868,21 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ),
           const SizedBox(width: AppSpace.sm),
           OutlinedButton.icon(
-            onPressed: () => _batchStatus('graduated'),
+            onPressed: _batchGraduate,
             icon: const Icon(Icons.workspace_premium_outlined, size: 16),
             label: const Text('Graduar'),
             style: OutlinedButton.styleFrom(foregroundColor: colors.info),
           ),
           OutlinedButton.icon(
-            onPressed: () => _batchStatus('inactive'),
+            onPressed: _batchRetire,
             icon: const Icon(Icons.exit_to_app_outlined, size: 16),
             label: const Text('Retirar'),
             style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
+          ),
+          OutlinedButton.icon(
+            onPressed: _batchReactivate,
+            icon: const Icon(Icons.undo_rounded, size: 16),
+            label: const Text('Reactivar'),
           ),
           if (!_isStaff)
             OutlinedButton.icon(
@@ -2758,12 +2890,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
               icon: const Icon(Icons.swap_horiz_rounded, size: 16),
               label: const Text('Cambiar profesor'),
             ),
-          OutlinedButton.icon(
-            onPressed: _batchDelete,
-            icon: const Icon(Icons.delete_outline, size: 16),
-            label: const Text('Eliminar'),
-            style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
-          ),
           TextButton(
             onPressed: () => setState(() => _selectedIds.clear()),
             child: const Text('Cancelar'),
