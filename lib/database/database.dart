@@ -2483,6 +2483,19 @@ Future<void> updateAppUserPassword(int id, String passwordHash) async {
   }
 }
 
+/// Comprueba la contraseña actual antes de permitir cambiarla.
+Future<bool> verifyAppUserPassword(int id, String plainPassword) async {
+  if (plainPassword.isEmpty) return false;
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT password_hash FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+    [id],
+  );
+  if (rows.isEmpty) return false;
+  final stored = rows.first['password_hash'] as String? ?? '';
+  return stored.isNotEmpty && stored == sha256Hex(plainPassword);
+}
+
 // ─────────────────────── PREGUNTAS DE SEGURIDAD ───────────────────────
 //
 // Se guardan en el setting `security_answers` como

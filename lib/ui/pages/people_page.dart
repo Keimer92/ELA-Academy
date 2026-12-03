@@ -254,28 +254,24 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     final updatedName = result['name'] ?? p.name;
     String? updatedUsername;
     if (p.isTeacher) {
-      final teacherId = p.id;
       updatedUsername = await updateTeacher(
-        teacherId,
+        p.id,
         name: updatedName,
         email: result['email'],
         phone: result['phone'],
         address: result['address'],
       );
-      if (!_staffMode && result['permissions'] != null) {
-        await updateTeachersPermissions(teacherId, result['permissions']!);
-      }
-    } else {
+    }
+    // El id de la persona es también el de su cuenta: actualizar el rol aquí
+    // cubre tanto a profesores como a usuarios independientes.
+    if (!_staffMode || !p.isTeacher) {
       await updateAppUser(
         p.id,
-        name: result['name'],
-        username: result['username'],
+        name: p.isTeacher ? null : result['name'],
+        username: p.isTeacher ? null : result['username'],
         role: _staffMode ? null : result['role'],
         permissions: _staffMode ? null : result['permissions'],
       );
-    }
-    if ((result['password'] ?? '').isNotEmpty) {
-      await updateAppUserPassword(p.id, sha256Hex(result['password']!));
     }
     final oldKey = (p.username ?? p.name).trim();
     final newKey = (updatedUsername ??
@@ -382,6 +378,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     Country selectedCountry = kDefaultCountry;
     String? selectedAvatar;
     String? avatarError;
+    final scrollCtrl = ScrollController();
 
     final parsedPerms = <String>[..._allPermissionPages];
 
@@ -403,6 +400,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
             ),
             child: SingleChildScrollView(
+              controller: scrollCtrl,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,16 +578,28 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             FilledButton(
               onPressed: () {
                 final name = nameCtrl.text.trim();
-                if (name.isEmpty) return;
-                if (passwordCtrl.text.trim().isEmpty) {
-                  setDialogState(() => passwordError = 'Requerido');
+                if (name.isEmpty) {
+                  AppSnack.warning(ctx, 'Escribe el nombre de la persona');
                   return;
                 }
-                // El avatar es obligatorio al crear una persona nueva.
+                if (passwordCtrl.text.trim().isEmpty) {
+                  setDialogState(() => passwordError = 'Requerido');
+                  scrollCtrl.animateTo(0,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut);
+                  return;
+                }
+                // El avatar es obligatorio al crear una persona nueva. El aviso
+                // inline queda arriba del scroll, así que también se muestra
+                // flotante y se vuelve al inicio del formulario.
                 if (selectedAvatar == null || selectedAvatar!.isEmpty) {
                   setDialogState(
                     () => avatarError = 'Elige un avatar para la nueva persona',
                   );
+                  AppSnack.warning(ctx, 'Elige un avatar para la nueva persona');
+                  scrollCtrl.animateTo(0,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut);
                   return;
                 }
                 final phoneLocal = phoneCtrl.text.trim();
@@ -617,6 +627,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         ),
       ),
     );
+    scrollCtrl.dispose();
     return result;
   }
 
@@ -624,13 +635,10 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     var selectedRole = user.role;
     var nameCtrl = TextEditingController(text: user.name);
     var usernameCtrl = TextEditingController(text: user.username ?? '');
-    var passwordCtrl = TextEditingController();
     var answerCtrl = TextEditingController();
     var emailCtrl = TextEditingController(text: user.email ?? '');
     var phoneCtrl = TextEditingController(text: phoneLocalPart(user.phone));
     var addressCtrl = TextEditingController(text: user.address ?? '');
-    String? passwordError;
-    var obscurePassword = true;
     String? answerError;
     String? nameError;
     final currentQuestion = await getSecurityQuestion(user.id);
@@ -648,7 +656,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       context: context,
       builder: (ctx) => _ControllerDisposer(
         controllers: [
-          nameCtrl, usernameCtrl, passwordCtrl, answerCtrl,
+          nameCtrl, usernameCtrl, answerCtrl,
           emailCtrl, phoneCtrl, addressCtrl,
         ],
         child: StatefulBuilder(
@@ -764,32 +772,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         : (v) {
                             if (v != null) setDialogState(() => selectedRole = v);
                           },
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: passwordCtrl,
-                    decoration: InputDecoration(
-                      labelText: selectedRole != user.role
-                          ? 'Nueva contraseña (requerida)'
-                          : 'Nueva contraseña (opcional)',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      errorText: passwordError,
-                      suffixIcon: IconButton(
-                        tooltip: obscurePassword ? 'Mostrar contraseña' : 'Ocultar contraseña',
-                        icon: Icon(
-                          obscurePassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          size: 19,
-                        ),
-                        onPressed: () =>
-                            setDialogState(() => obscurePassword = !obscurePassword),
-                      ),
-                    ),
-                    obscureText: obscurePassword,
-                    onChanged: (_) {
-                      if (passwordError != null) setDialogState(() => passwordError = null);
-                    },
                   ),
                   if (selectedRole == 'Administrador') ...[
                     const SizedBox(height: 12),
@@ -914,10 +896,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   setDialogState(() => nameError = 'El nombre no puede estar vacío');
                   return;
                 }
-                if (selectedRole != user.role && passwordCtrl.text.trim().isEmpty) {
-                  setDialogState(() => passwordError = 'Requerido al cambiar de rol');
-                  return;
-                }
                 final answer = answerCtrl.text.trim();
                 final needsAnswer = selectedQuestion != null && currentQuestion != selectedQuestion;
                 if (needsAnswer && answer.isEmpty) {
@@ -937,7 +915,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       : usernameCtrl.text.trim(),
                   'role': selectedRole != user.role ? selectedRole : user.role,
                   'permissions': finalPerms,
-                  'password': passwordCtrl.text.trim().isNotEmpty ? passwordCtrl.text.trim() : null,
                   'avatar': selectedAvatar ?? '',
                   'secQuestion': selectedQuestion,
                   'secAnswer': answer,
@@ -958,56 +935,93 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   }
 
   Future<Map<String, String>?> _showPasswordForm(int userId) async {
-    var newPassword = '';
-    String? passwordError;
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    String? currentError;
+    String? newError;
     var obscure = true;
 
     final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AppDialogFrame(
-          title: 'Cambiar contraseña',
-          subtitle: 'La contraseña anterior dejará de funcionar',
-          icon: Icons.lock_reset_rounded,
-          maxWidth: 360,
-          content: TextField(
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: 'Nueva contraseña',
-              prefixIcon: const Icon(Icons.lock_outline, size: 19),
-              errorText: passwordError,
-              suffixIcon: IconButton(
-                icon: Icon(
-                  obscure
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 19,
+      builder: (ctx) => _ControllerDisposer(
+        controllers: [currentCtrl, newCtrl],
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => AppDialogFrame(
+            title: 'Cambiar contraseña',
+            subtitle: 'Confirma la contraseña actual y escribe la nueva',
+            icon: Icons.lock_reset_rounded,
+            maxWidth: 360,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  autofocus: true,
+                  controller: currentCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Contraseña actual',
+                    prefixIcon: const Icon(Icons.lock_outline, size: 19),
+                    errorText: currentError,
+                  ),
+                  obscureText: true,
+                  onChanged: (_) {
+                    if (currentError != null) {
+                      setDialogState(() => currentError = null);
+                    }
+                  },
                 ),
-                onPressed: () => setDialogState(() => obscure = !obscure),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: newCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Nueva contraseña',
+                    prefixIcon: const Icon(Icons.lock_reset_outlined, size: 19),
+                    errorText: newError,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscure
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 19,
+                      ),
+                      onPressed: () => setDialogState(() => obscure = !obscure),
+                    ),
+                  ),
+                  obscureText: obscure,
+                  onChanged: (_) {
+                    if (newError != null) setDialogState(() => newError = null);
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
               ),
-            ),
-            obscureText: obscure,
-            onChanged: (v) {
-              newPassword = v;
-              if (passwordError != null) setDialogState(() => passwordError = null);
-            },
+              FilledButton(
+                onPressed: () async {
+                  final current = currentCtrl.text;
+                  final next = newCtrl.text.trim();
+                  if (next.isEmpty) {
+                    setDialogState(() => newError = 'Ingresa la nueva contraseña');
+                    return;
+                  }
+                  if (current.isEmpty) {
+                    setDialogState(() => currentError = 'Ingresa la contraseña actual');
+                    return;
+                  }
+                  final ok = await verifyAppUserPassword(userId, current);
+                  if (!ctx.mounted) return;
+                  if (!ok) {
+                    setDialogState(() => currentError = 'Contraseña actual incorrecta');
+                    return;
+                  }
+                  Navigator.of(ctx).pop({'newPassword': next});
+                },
+                child: const Text('Guardar'),
+              ),
+            ],
           ),
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (newPassword.trim().isEmpty) {
-                  setDialogState(() => passwordError = 'Ingresa la nueva contraseña');
-                  return;
-                }
-                Navigator.of(ctx).pop({'newPassword': newPassword.trim()});
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
         ),
       ),
     );
@@ -1214,20 +1228,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 const SizedBox(height: AppSpace.sm),
                 Row(
                   children: [
-                    if (u.isTeacher)
-                      AppBadge.success(
-                        'Profesor',
-                        icon: Icons.school_outlined,
-                        dense: true,
-                      )
-                    else
-                      Text(
-                        'Independiente',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontStyle: FontStyle.italic,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
+                    _linkedLabel(u, theme),
                     const Spacer(),
                     if (u.role != 'Administrador')
                       Text(
@@ -1361,21 +1362,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         ),
                       ),
               ),
-              DataCell(
-                u.isTeacher
-                    ? AppBadge.success(
-                        'Profesor',
-                        icon: Icons.school_outlined,
-                        dense: true,
-                      )
-                    : Text(
-                        'Independiente',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontStyle: FontStyle.italic,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-              ),
+              DataCell(_linkedLabel(u, theme)),
               DataCell(AppRowActions(
                 actions: [
                   AppRowAction(
@@ -1409,6 +1396,32 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     return isAdmin
         ? AppBadge.warning(role, icon: Icons.shield_outlined, dense: true)
         : AppBadge.info(role, icon: Icons.badge_outlined, dense: true);
+  }
+
+  Widget _linkedLabel(PersonRow u, ThemeData theme) {
+    if (u.role == 'Administrador') {
+      return Text(
+        'Sistema',
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontStyle: FontStyle.italic,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    if (u.isTeacher) {
+      return AppBadge.success(
+        'Profesor',
+        icon: Icons.school_outlined,
+        dense: true,
+      );
+    }
+    return Text(
+      'Independiente',
+      style: theme.textTheme.bodySmall?.copyWith(
+        fontStyle: FontStyle.italic,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
   }
 }
 
