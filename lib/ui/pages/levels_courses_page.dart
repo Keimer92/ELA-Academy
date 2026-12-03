@@ -33,17 +33,14 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   List<StudentRecord> _students = [];
   List<TeacherWithCount> _teachers = [];
   int _cycleMonths = 3;
-  int _durationYears = 3;
   bool _loading = true;
   bool _seeded = false;
 
   CursoRecord? _editingCurso;
   final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
+  final _formAnchorKey = GlobalKey();
   final _startCtrl = TextEditingController();
   final _endCtrl = TextEditingController();
-  bool _nameAuto = true;
-  String _lastAutoName = '';
   final Set<int> _newEnroll = {};
   String? _formModality;
   int? _formStartYear;
@@ -53,16 +50,12 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   void initState() {
     super.initState();
     dataChangeCallbacks.add(_onDataChange);
-    _nameCtrl.addListener(() {
-      if (_nameCtrl.text != _lastAutoName) _nameAuto = false;
-    });
     _load();
   }
 
   @override
   void dispose() {
     dataChangeCallbacks.remove(_onDataChange);
-    _nameCtrl.dispose();
     _startCtrl.dispose();
     _endCtrl.dispose();
     super.dispose();
@@ -80,11 +73,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       getAllStudents(),
       getTeachers(),
       getLevelCycleMonths(),
-      getCourseDurationYears(),
     ]);
     if (!mounted) return;
     final cycle = results[5] as int;
-    final duration = results[6] as int;
     final user = ref.read(authStateProvider);
     // Staff no docente: -1 no coincide con ningún alumno, así que no ve datos
     // de otros profesores.
@@ -101,7 +92,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _teachers = results[4] as List<TeacherWithCount>;
       _cycleMonths = cycle;
-      _durationYears = duration;
       _loading = false;
     });
     if (!_seeded && _editingCurso == null) {
@@ -169,53 +159,47 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   // ── Formulario ──
 
-  void _syncAutoName() {
-    final s = _formStartYear;
-    if (s == null) {
-      _formEndYear = null;
-      _endCtrl.text = '';
-      return;
-    }
-    _formEndYear = s + _durationYears;
-    _endCtrl.text = _formEndYear.toString();
-    final auto = 'Curso $s - $_formEndYear';
-    _lastAutoName = auto;
-    if (_nameAuto) {
-      _nameCtrl.text = auto;
-      _nameCtrl.selection = TextSelection.collapsed(offset: auto.length);
-    }
-  }
+  /// El nombre del curso no se escribe: se deriva de los años.
+  String get _autoName => 'Curso ${_formStartYear ?? '?'} - ${_formEndYear ?? '?'}';
 
   void _startNewCurso() {
-    final currentYear = DateTime.now().year;
+    final year = DateTime.now().year;
     setState(() {
       _editingCurso = null;
-      _nameAuto = true;
-      _lastAutoName = '';
       _formModality = _modalities.isNotEmpty ? _modalities.first.name : null;
-      _formStartYear = currentYear;
-      _formEndYear = currentYear + _durationYears;
-      _startCtrl.text = currentYear.toString();
-      _endCtrl.text = _formEndYear.toString();
+      _formStartYear = year;
+      _formEndYear = year + 2;
+      _startCtrl.text = year.toString();
+      _endCtrl.text = (year + 2).toString();
       _newEnroll
         ..clear()
         ..addAll(_unassigned.map((s) => s.id));
-      _syncAutoName();
     });
   }
 
   void _startEditCurso(CursoRecord c) {
     setState(() {
       _editingCurso = c;
-      _nameAuto = false;
-      _lastAutoName = '';
-      _nameCtrl.text = c.name;
       _formModality = c.modality;
       _formStartYear = c.startYear;
       _formEndYear = c.endYear;
       _startCtrl.text = c.startYear?.toString() ?? '';
       _endCtrl.text = c.endYear?.toString() ?? '';
       _newEnroll.clear();
+    });
+    // El formulario está arriba de la lista de cursos: sin esto, al pulsar
+    // «Editar» desde una fila inferior no se ve ningún cambio.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _formAnchorKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+          alignment: 0.0,
+        );
+      }
     });
   }
 
@@ -225,7 +209,15 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _snack('Selecciona la modalidad');
       return;
     }
-    final name = _nameCtrl.text.trim();
+    if (_formEndYear == null || _formStartYear == null) {
+      _snack('Revisa los años de inicio y fin');
+      return;
+    }
+    if (_formEndYear! < _formStartYear!) {
+      _snack('El año de fin no puede ser anterior al de inicio');
+      return;
+    }
+    final name = _autoName;
     if (_editingCurso != null) {
       await updateCurso(_editingCurso!.id,
         name: name,
@@ -233,6 +225,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         startYear: _formStartYear,
         endYear: _formEndYear,
       );
+      if (mounted) _snack('Curso "$name" actualizado');
     } else {
       final newId = await createCurso(
         name: name,
@@ -244,6 +237,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       for (final id in _newEnroll) {
         await setStudentCurso(id, newId);
       }
+      if (mounted) _snack('Curso "$name" creado');
     }
     await _load();
     _startNewCurso();
@@ -603,7 +597,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                       : 'Editando ${_editingCurso!.name}',
                   icon: Icons.class_outlined,
                   padding: const EdgeInsets.all(AppSpace.md),
-                  child: _buildForm(theme, isMobile: true),
+                  child: Container(
+                    key: _formAnchorKey,
+                    child: _buildForm(theme, isMobile: true),
+                  ),
                 ),
                 if (_editingCurso == null && _unassigned.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.md),
@@ -842,11 +839,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   AppBadge.warning('${_unassigned.length} sin curso', dense: true),
                 ],
                 const Spacer(),
-                FilledButton.tonalIcon(
-                  onPressed: _startNewCurso,
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Nuevo curso'),
-                ),
+                if (_editingCurso != null)
+                  AppBadge.warning('Editando ${_editingCurso!.name}', dense: true),
               ],
             ),
           ),
@@ -862,7 +856,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     AppSpace.lg,
                     AppSpace.sm,
                   ),
-                  child: _buildForm(theme),
+                  child: Container(key: _formAnchorKey, child: _buildForm(theme)),
                 ),
                 if (_editingCurso == null && _students.isNotEmpty)
                   Padding(
@@ -907,14 +901,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           SizedBox(
-            width: isMobile ? double.infinity : 220,
-            child: TextFormField(
-              controller: _nameCtrl,
-              decoration: deco('Nombre del curso'),
-              validator: (v) => v == null || v.trim().isEmpty ? 'Requerido' : null,
-            ),
-          ),
-          SizedBox(
             width: isMobile ? double.infinity : 160,
             child: DropdownButtonFormField<String>(
               initialValue:
@@ -937,22 +923,29 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
               controller: _startCtrl,
               decoration: deco('Inicio'),
               keyboardType: TextInputType.number,
-              onChanged: (v) => setState(() {
-                _formStartYear = int.tryParse(v);
-                _syncAutoName();
-              }),
+              validator: (v) => int.tryParse((v ?? '').trim()) == null
+                  ? 'Año inválido'
+                  : null,
+              onChanged: (v) =>
+                  setState(() => _formStartYear = int.tryParse(v.trim())),
             ),
           ),
           SizedBox(
             width: 88,
             child: TextFormField(
               controller: _endCtrl,
-              readOnly: true,
               decoration: deco('Fin'),
+              keyboardType: TextInputType.number,
+              validator: (v) => int.tryParse((v ?? '').trim()) == null
+                  ? 'Año inválido'
+                  : null,
+              onChanged: (v) =>
+                  setState(() => _formEndYear = int.tryParse(v.trim())),
             ),
           ),
+          AppBadge.neutral(_autoName, dense: true),
           Tooltip(
-            message: 'El curso dura $_durationYears años y abarca los ${_levels.length} niveles',
+            message: 'El nombre se genera con los años; el curso abarca los ${_levels.length} niveles',
             child: Icon(
               Icons.info_outline,
               size: 18,
@@ -1091,7 +1084,13 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             )
           else
             AppRowActions(
+              maxInline: 4,
               actions: [
+                AppRowAction(
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Editar',
+                  onPressed: () => _startEditCurso(c),
+                ),
                 AppRowAction(
                   icon: Icons.trending_up_rounded,
                   tooltip: 'Nivel del grupo',
@@ -1112,11 +1111,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   icon: Icons.person_add_alt_1_outlined,
                   tooltip: 'Matricular estudiantes',
                   onPressed: () => _manageCursoStudents(c),
-                ),
-                AppRowAction(
-                  icon: Icons.edit_outlined,
-                  tooltip: 'Editar',
-                  onPressed: () => _startEditCurso(c),
                 ),
                 AppRowAction(
                   icon: Icons.delete_outline,
