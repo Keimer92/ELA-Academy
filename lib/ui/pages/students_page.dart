@@ -883,8 +883,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         ['Modalidad', 'Ej: Sabatino. Define a qué curso activo entra', 'No'],
         ['Correo', 'Correo electrónico del estudiante o tutor', 'No'],
         ['Teléfono', 'Con o sin código de país', 'No'],
-        ['Fecha de nacimiento', 'Formato AAAA-MM-DD', 'No'],
-        ['Fecha de inscripción', 'Desde este mes el sistema empieza a cobrar (AAAA-MM-DD)', 'No'],
+        ['Fecha de nacimiento', 'Formato 2/Dic/2026 (también AAAA-MM-DD)', 'No'],
+        ['Fecha de inscripción', 'Desde este mes se cobra (2/Dic/2026 o AAAA-MM-DD)', 'No'],
         ['Monto', 'Si lo llenas, se registra un pago de esa fila', 'Solo con pago'],
         ['Mes', 'Enero…Diciembre o January…December', 'Solo con pago'],
         ['Año', 'Ej: 2026', 'Solo con pago'],
@@ -909,6 +909,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       final notes = [
         'Las filas vacías se ignoran; puedes borrar las que no uses.',
         'Los estudiantes duplicados (mismo nombre + profesor) se omiten.',
+        'Las fechas se aceptan como 2/Dic/2026 o 2026-12-02.',
         'La modalidad decide el curso activo; el nivel lo cursa el alumno.',
         'Si un profesor no existe, la app te pedirá asignarlo antes de importar.',
       ];
@@ -1710,14 +1711,76 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return v.isEmpty ? null : v;
   }
 
-  /// Normaliza fechas de Excel (que pueden venir como texto ISO o con hora)
-  /// al `yyyy-MM-dd` que usa la base.
+  /// Meses aceptados en el Excel: nombre corto o completo, en español o inglés.
+  static const Map<String, int> _monthAliases = {
+    'ene': 1, 'enero': 1, 'jan': 1, 'january': 1,
+    'feb': 2, 'febrero': 2, 'february': 2,
+    'mar': 3, 'marzo': 3, 'march': 3,
+    'abr': 4, 'abril': 4, 'apr': 4, 'april': 4,
+    'may': 5, 'mayo': 5,
+    'jun': 6, 'junio': 6, 'june': 6,
+    'jul': 7, 'julio': 7, 'july': 7,
+    'ago': 8, 'agosto': 8, 'aug': 8, 'august': 8,
+    'sep': 9, 'sept': 9, 'septiembre': 9, 'setiembre': 9, 'september': 9,
+    'oct': 10, 'octubre': 10, 'october': 10,
+    'nov': 11, 'noviembre': 11, 'november': 11,
+    'dic': 12, 'diciembre': 12, 'dec': 12, 'december': 12,
+  };
+
+  String _normMonthToken(String raw) {
+    var v = raw.trim().toLowerCase();
+    const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
+    accents.forEach((k, rep) => v = v.replaceAll(k, rep));
+    return v;
+  }
+
+  /// Acepta la fecha visible de la app (`2/Dic/2026`, `2 diciembre 2026`,
+  /// `2-12-2026`) y también ISO (`2026-12-02`), porque el Excel lo llena una
+  /// persona. Devuelve el `yyyy-MM-dd` que guarda la base.
   String? _isoDate(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return null;
-    final d = DateTime.tryParse(v);
-    if (d == null) return v;
-    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    final iso = DateTime.tryParse(v);
+    if (iso != null) {
+      return '${iso.year}-${iso.month.toString().padLeft(2, '0')}-${iso.day.toString().padLeft(2, '0')}';
+    }
+
+    final match = RegExp(
+      r'^(\d{1,2})\s*[/\-.\s]\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+|\d{1,2})\s*[/\-.\s]\s*(\d{2,4})$',
+    ).firstMatch(v);
+    if (match == null) return v;
+
+    final first = int.parse(match.group(1)!);
+    final secondRaw = match.group(2)!;
+    final yearRaw = int.parse(match.group(3)!);
+    final year = yearRaw < 100 ? 2000 + yearRaw : yearRaw;
+    final secondIsNumber = RegExp(r'^\d+$').hasMatch(secondRaw);
+
+    int? second;
+    if (secondIsNumber) {
+      second = int.parse(secondRaw);
+    } else {
+      second = _monthAliases[_normMonthToken(secondRaw)];
+    }
+    if (second == null) return v;
+
+    // Con mes numérico se asume día/mes (formato de la app); si el segundo
+    // número no puede ser un mes, se interpreta como mes/día.
+    final int day;
+    final int month;
+    if (secondIsNumber && second > 12 && first <= 12) {
+      day = second;
+      month = first;
+    } else {
+      day = first;
+      month = second;
+    }
+    if (month < 1 || month > 12 || day < 1 || day > 31) return v;
+
+    final date = DateTime(year, month, day);
+    if (date.month != month || date.day != day) return v;
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
   Future<void> _handleImport() async {
@@ -1867,8 +1930,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           Text('  • modality / modalidad — Modalidad; define el curso activo al que entra'),
           Text('  • email / correo — Correo electrónico'),
           Text('  • phone / teléfono — Teléfono'),
-          Text('  • birth_date / fecha de nacimiento — YYYY-MM-DD'),
-          Text('  • enrollment_date / fecha de inscripción — inicio del cobro'),
+          Text('  • birth_date / fecha de nacimiento — 2/Dic/2026 (o AAAA-MM-DD)'),
+          Text('  • enrollment_date / fecha de inscripción — desde qué mes se cobra (2/Dic/2026)'),
           SizedBox(height: 12),
           Text('Columnas de pago (opcional):', style: TextStyle(fontWeight: FontWeight.w600)),
           SizedBox(height: 8),
@@ -1887,6 +1950,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           Text('  • La primera fila debe contener los nombres de columna'),
           Text('  • Los encabezados se aceptan en inglés o español'),
           Text('  • Los estudiantes duplicados se omiten automáticamente'),
+          Text('  • Las fechas se aceptan como 2/Dic/2026 o 2026-12-02'),
           Text('  • La modalidad decide el curso; sin curso activo el alumno queda sin matrícula'),
           Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
           Text('  • Si no hay un curso activo para esa modalidad, el estudiante se crea sin curso y se puede matricular después en Niveles y Cursos'),
