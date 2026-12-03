@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'database/database.dart' show kAppName;
@@ -8,6 +9,17 @@ import 'services/auth_provider.dart';
 import 'services/sync_provider.dart';
 import 'ui/themes/app_theme.dart';
 import 'ui/themes/theme_provider.dart';
+
+/// La app es en español: se fuerza el locale para que también los widgets de
+/// Material (calendario, botones, tooltips) salgan en español aunque el
+/// sistema operativo esté en otro idioma.
+const Locale _kLocale = Locale('es');
+const List<Locale> _kSupportedLocales = [Locale('es'), Locale('en')];
+const List<LocalizationsDelegate<dynamic>> _kLocalizationsDelegates = [
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
 
 class ElaAcademyApp extends ConsumerWidget {
   const ElaAcademyApp({super.key});
@@ -37,6 +49,9 @@ class ElaAcademyApp extends ConsumerWidget {
               theme: activeTheme.lightTheme,
               darkTheme: activeTheme.darkTheme,
               themeMode: themeMode,
+              locale: _kLocale,
+              supportedLocales: _kSupportedLocales,
+              localizationsDelegates: _kLocalizationsDelegates,
             ),
             data: (_) => MaterialApp.router(
               title: kAppName,
@@ -45,6 +60,9 @@ class ElaAcademyApp extends ConsumerWidget {
               theme: activeTheme.lightTheme,
               darkTheme: activeTheme.darkTheme,
               themeMode: themeMode,
+              locale: _kLocale,
+              supportedLocales: _kSupportedLocales,
+              localizationsDelegates: _kLocalizationsDelegates,
             ),
           );
         },
@@ -59,6 +77,9 @@ class ElaAcademyApp extends ConsumerWidget {
       theme: theme.lightTheme,
       darkTheme: theme.darkTheme,
       themeMode: mode,
+      locale: _kLocale,
+      supportedLocales: _kSupportedLocales,
+      localizationsDelegates: _kLocalizationsDelegates,
       home: Scaffold(
         body: Center(
           child: Column(
@@ -78,6 +99,9 @@ class ElaAcademyApp extends ConsumerWidget {
     return MaterialApp(
       title: kAppName,
       debugShowCheckedModeBanner: false,
+      locale: _kLocale,
+      supportedLocales: _kSupportedLocales,
+      localizationsDelegates: _kLocalizationsDelegates,
       home: Scaffold(body: Center(child: Text(msg))),
     );
   }
