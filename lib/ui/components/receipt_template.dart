@@ -28,7 +28,12 @@ String _moneyShort(double v) =>
 (String, String, String) _dateParts(String iso) {
   final p = iso.split('-');
   if (p.length < 3) return ('', '', '');
-  return (p[2], p[1], p[0]);
+  final month = int.tryParse(p[1]);
+  return (
+    int.tryParse(p[2])?.toString() ?? p[2],
+    (month != null && month >= 1 && month <= 12) ? kShortMonths[month - 1] : p[1],
+    p[0],
+  );
 }
 
 List<String> _schoolParts(String name) {

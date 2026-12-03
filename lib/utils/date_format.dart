@@ -14,19 +14,20 @@ DateTime? _parse(dynamic value) {
   return null;
 }
 
+/// Fecha visible en toda la app: `2/Dic/2026` (día sin cero a la izquierda).
 String formatDate(dynamic value) {
   final d = _parse(value);
   if (d == null) return value is String ? value : '';
-  final day = d.day.toString().padLeft(2, '0');
-  return '$day/${kShortMonths[d.month - 1]}/${d.year}';
+  return '${d.day}/${kShortMonths[d.month - 1]}/${d.year}';
 }
 
+/// Hora visible en toda la app: `3:05 p.m.` / `9:40 a.m.`.
 String formatTime(dynamic value) {
   final d = _parse(value);
   if (d == null) return '';
   final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
   final minute = d.minute.toString().padLeft(2, '0');
-  final period = d.hour < 12 ? 'A.M' : 'P.M';
+  final period = d.hour < 12 ? 'a.m.' : 'p.m.';
   return '$hour:$minute $period';
 }
 
