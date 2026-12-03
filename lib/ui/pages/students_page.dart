@@ -877,8 +877,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         ['Nombre', 'Nombre completo del estudiante', 'Sí'],
         ['Profesor', 'Debe coincidir exactamente con el nombre del profesor en el sistema', 'Sí'],
         ['Género', 'Masculino / Femenino (también M o F)', 'Sí'],
-        ['Nivel', 'Ej: 10mo Nivel. Si se omite, se toma del profesor', 'No'],
-        ['Modalidad', 'Ej: Sabatino. Si se omite, se toma del profesor', 'No'],
+        ['Nivel', 'Ej: 10mo Nivel. Nivel que cursa dentro del curso', 'No'],
+        ['Modalidad', 'Ej: Sabatino. Define a qué curso activo entra', 'No'],
         ['Correo', 'Correo electrónico del estudiante o tutor', 'No'],
         ['Teléfono', 'Con o sin código de país', 'No'],
         ['Fecha de nacimiento', 'Formato AAAA-MM-DD', 'No'],
@@ -907,7 +907,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       final notes = [
         'Las filas vacías se ignoran; puedes borrar las que no uses.',
         'Los estudiantes duplicados (mismo nombre + profesor) se omiten.',
-        'El nivel y la modalidad determinan el curso del alumno automáticamente.',
+        'La modalidad decide el curso activo; el nivel lo cursa el alumno.',
         'Si un profesor no existe, la app te pedirá asignarlo antes de importar.',
       ];
       for (var i = 0; i < notes.length; i++) {
@@ -1002,7 +1002,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             theme,
             Icons.person_outline,
             'Los profesores deben existir ya en el sistema',
-            'El Excel no los crea. Créalos en Profesores antes de importar.',
+            'El Excel no los crea. Créalos en Personas antes de importar.',
           ),
           _warningItem(
             theme,
@@ -1022,8 +1022,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             theme,
             Icons.class_outlined,
             'Sin curso activo el estudiante queda sin curso',
-            'Si no hay un curso para su nivel y modalidad se crea igual, '
-                'y lo puedes matricular después en Niveles y Cursos.',
+            'La modalidad del archivo decide el curso. Si no hay un curso activo '
+                'para esa modalidad, el estudiante se crea igual y lo puedes '
+                'matricular después en Niveles y Cursos.',
           ),
         ],
       ),
@@ -1613,6 +1614,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 style: TextStyle(color: colors.danger)),
           if ((_importResult!['skipped'] as int) > 0)
             Text('⏭️ ${_importResult!['skipped']} fila(s) omitida(s) por duplicado'),
+          if (((_importResult!['sin_curso'] as int?) ?? 0) > 0)
+            Text(
+              '⚠️ ${_importResult!['sin_curso']} estudiante(s) sin curso: '
+              'no había curso activo para su modalidad',
+              style: TextStyle(color: colors.warning),
+            ),
         ],
         if (_paymentImportResult != null) ...[
           const SizedBox(height: 12),
@@ -1664,7 +1671,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
   Future<void> _handleImport() async {
     _importProcessing = true;
-    var studentSuccess = 0, skipped = 0, studentErrors = 0;
+    var studentSuccess = 0, skipped = 0, studentErrors = 0, sinCurso = 0;
     var paymentSuccess = 0, paymentErrorsCount = 0;
     _importErrorMessages = [];
 
@@ -1700,6 +1707,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       final rowLevel = _emptyToNull(d['level']);
       final rowModality = _emptyToNull(d['modality']);
       final importCurso = await getActiveCursoForModality(rowModality);
+      if (importCurso == null) sinCurso++;
       try {
         final studentId = await createStudent(
           name: d['name']!,
@@ -1762,7 +1770,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     }
 
     _importProcessing = false;
-    _importResult = {'success': studentSuccess, 'errors': studentErrors, 'skipped': skipped};
+    _importResult = {
+      'success': studentSuccess,
+      'errors': studentErrors,
+      'skipped': skipped,
+      'sin_curso': sinCurso,
+    };
     _paymentImportResult = {'success': paymentSuccess, 'errors': paymentErrorsCount};
   }
 
@@ -1793,8 +1806,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           SizedBox(height: 12),
           Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
           SizedBox(height: 8),
-          Text('  • level / nivel — Nivel (si falta, se hereda del profesor)'),
-          Text('  • modality / modalidad — Modalidad (se hereda del curso activo)'),
+          Text('  • level / nivel — Nivel que cursa el alumno (opcional)'),
+          Text('  • modality / modalidad — Modalidad; define el curso activo al que entra'),
           Text('  • email / correo — Correo electrónico'),
           Text('  • phone / teléfono — Teléfono'),
           Text('  • birth_date / fecha de nacimiento — YYYY-MM-DD'),
@@ -1817,9 +1830,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           Text('  • La primera fila debe contener los nombres de columna'),
           Text('  • Los encabezados se aceptan en inglés o español'),
           Text('  • Los estudiantes duplicados se omiten automáticamente'),
-          Text('  • El nivel y modalidad se toman del archivo o del profesor'),
+          Text('  • La modalidad decide el curso; sin curso activo el alumno queda sin matrícula'),
           Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
-          Text('  • Si aún no existe un curso activo para ese nivel y modalidad, el estudiante se crea sin curso y se puede matricular después en Niveles y Cursos'),
+          Text('  • Si no hay un curso activo para esa modalidad, el estudiante se crea sin curso y se puede matricular después en Niveles y Cursos'),
           Text('  • Antes de importar verás un resumen con cuántos se crearán y a qué profesor'),
         ],
       ),
