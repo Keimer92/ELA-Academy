@@ -3069,7 +3069,25 @@ Future<void> setCursoActive(int id) async {
   }
 }
 
+/// Estudiantes activos matriculados en un curso. Un curso con activos no se
+/// puede eliminar: primero hay que moverlos o retirarlos.
+Future<int> countActiveStudentsInCurso(int cursoId) async {
+  final d = await getDb();
+  final result = d.select(
+    "SELECT COUNT(*) as cnt FROM student WHERE curso_id = ? AND status = 'active'",
+    [cursoId],
+  );
+  return (result.firstOrNull?['cnt'] as num?)?.toInt() ?? 0;
+}
+
 Future<void> deleteCurso(int id) async {
+  final activos = await countActiveStudentsInCurso(id);
+  if (activos > 0) {
+    throw StateError(
+      'El curso tiene $activos estudiante(s) activo(s); '
+      'muévelos a otro curso o retíralos antes de eliminarlo.',
+    );
+  }
   final d = await getDb();
   final ts = now();
   final rows = d.select('SELECT sync_id FROM curso WHERE id = ?', [id]);

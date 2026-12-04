@@ -155,6 +155,24 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     return _levels.where(seen.contains).map((l) => l.name).toList();
   }
 
+  /// Profesores con estudiantes en el curso y cuántos lleva cada uno.
+  List<(String, int)> _teachersIn(CursoRecord c) {
+    final counts = <int?, int>{};
+    for (final s in _studentsIn(c)) {
+      counts[s.teacherId] = (counts[s.teacherId] ?? 0) + 1;
+    }
+    final names = {for (final t in _teachers) t.id: t.name};
+    return counts.entries
+        .map((e) => (
+              e.key == null
+                  ? 'Sin profesor'
+                  : (names[e.key] ?? 'Profesor #${e.key}'),
+              e.value,
+            ))
+        .toList()
+      ..sort((a, b) => b.$2.compareTo(a.$2));
+  }
+
   String _nextLevelAfter(String? current) {
     final idx = _levels.indexWhere((l) => l.name == current);
     if (idx < 0) return _levels.isEmpty ? '' : _levels.first.name;
@@ -279,15 +297,48 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }
 
   Future<void> _deleteCurso(CursoRecord c) async {
+    final activos = await countActiveStudentsInCurso(c.id);
+    if (!mounted) return;
+    if (activos > 0) {
+      await showAppDialog<void>(
+        context,
+        title: 'No se puede eliminar',
+        subtitle: c.name,
+        icon: Icons.block_outlined,
+        destructive: true,
+        maxWidth: 420,
+        content: Text(
+          'Este curso tiene $activos estudiante(s) activo(s). '
+          'Muévelos a otro curso o retíralos antes de eliminarlo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => closeAppDialog(context),
+            child: const Text('Entendido'),
+          ),
+          FilledButton(
+            onPressed: () {
+              closeAppDialog(context);
+              _manageCursoStudents(c);
+            },
+            child: const Text('Matricular estudiantes'),
+          ),
+        ],
+      );
+      return;
+    }
     final ok = await ConfirmDialog.show(context,
       title: 'Eliminar curso',
-      message: '¿Eliminar permanentemente el curso "${c.name}"?\nLos estudiantes quedarán sin curso asignado.',
+      message: '¿Eliminar permanentemente el curso "${c.name}"?\nLos estudiantes retirados o graduados quedarán sin curso asignado.',
       confirmText: 'Eliminar',
     );
-    if (ok == true) {
+    if (ok != true) return;
+    try {
       await deleteCurso(c.id);
-      await _load();
+    } on StateError catch (e) {
+      if (mounted) _snack(e.message);
     }
+    await _load();
   }
 
   Future<void> _pickEnrollForNew() async {
@@ -1096,6 +1147,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final enrolled = _enrolledIn(c);
     final levels = _levelsIn(c);
     final due = _dueIn(c).length;
+    final teacherRows = _teachersIn(c);
     final cs = theme.colorScheme;
     final colors = AppColors.of(context);
     final meta = [
@@ -1168,6 +1220,57 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (teacherRows.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final t in teacherRows)
+                        Container(
+                          constraints: const BoxConstraints(maxWidth: 220),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.neutralSurface,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.person_outline,
+                                size: 11,
+                                color: colors.neutral,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  t.$1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: colors.neutral,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${t.$2}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.neutral,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
