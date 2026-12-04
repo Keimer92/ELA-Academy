@@ -118,12 +118,6 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   List<StudentRecord> get _unassigned =>
       _students.where((s) => s.cursoId == null && _matchesForm(s)).toList();
 
-  /// Alumnos candidatos a un curso: misma modalidad. El nivel ya no filtra
-  /// porque cada grupo avanza a su ritmo dentro de la misma generación.
-  List<StudentRecord> _candidatesFor(CursoRecord c) => _students
-      .where((s) => c.modality == null || s.modality == null || s.modality == c.modality)
-      .toList();
-
   List<StudentRecord> _studentsIn(CursoRecord c) =>
       _students.where((s) => s.cursoId == c.id).toList();
 
@@ -474,15 +468,18 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }
 
   Future<void> _manageCursoStudents(CursoRecord c) async {
-    final candidates = _candidatesFor(c);
+    // Se listan alumnos de todas las modalidades: al matricular, el curso
+    // impone su modalidad. Así se pueden mover entre cursos aunque su
+    // modalidad anterior haya quedado marcada.
     final selected = await _showEnrollPicker(
       title: 'Estudiantes · ${c.name}',
-      students: candidates,
-      initial: {for (final s in candidates) if (s.cursoId == c.id) s.id},
+      students: _students,
+      initial: {for (final s in _students) if (s.cursoId == c.id) s.id},
       showCurrentCourse: true,
+      courseModality: c.modality,
     );
     if (selected == null) return;
-    for (final s in candidates) {
+    for (final s in _students) {
       final was = s.cursoId == c.id;
       final nowIn = selected.contains(s.id);
       if (was != nowIn) {
@@ -497,6 +494,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     required List<StudentRecord> students,
     required Set<int> initial,
     bool showCurrentCourse = false,
+    String? courseModality,
   }) {
     final selected = {...initial};
     var query = '';
@@ -542,6 +540,17 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (courseModality != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              'Al matricular, el estudiante pasa a la modalidad del curso ($courseModality).',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         Row(
                           children: [
                             Text('${selected.length} de ${students.length}',
@@ -670,10 +679,16 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                     final teacherName = s.teacherId == null
                                         ? null
                                         : teacherNames[s.teacherId];
+                                    final modalityMismatch = courseModality != null &&
+                                        s.modality != null &&
+                                        s.modality!.isNotEmpty &&
+                                        s.modality != courseModality;
                                     final subtitleParts = [
                                       ?teacherName,
                                       if (s.level != null && s.level!.isNotEmpty)
                                         s.level!,
+                                      if (modalityMismatch)
+                                        '${s.modality} → $courseModality',
                                       if (other != null) 'Actualmente en $other',
                                     ];
                                     return CheckboxListTile(
