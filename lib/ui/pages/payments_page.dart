@@ -1215,7 +1215,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           color: AppColors.of(context).success),
       _statBadge(theme,
           icon: Icons.warning_amber_rounded,
-          label: 'Total multas',
+          label: 'Multas cobradas',
           value: _money(finesTotal),
           color: AppColors.of(context).warning),
       _statBadge(theme,
@@ -1225,7 +1225,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           color: AppColors.of(context).info),
       _statBadge(theme,
           icon: Icons.schedule,
-          label: 'Total mora',
+          label: 'Deuda pendiente',
           value: _money(moraTotal),
           color: AppColors.of(context).danger),
     ];
@@ -1888,9 +1888,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               final colors = AppColors.of(context);
               final cards = <Widget>[
                 _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments_outlined, colors.success),
-                _earningsCard(theme, 'Total Multas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, colors.warning),
+                _earningsCard(theme, 'Multas cobradas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, colors.warning),
                 _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.calculate_outlined, colors.info),
-                _earningsCard(theme, 'Total Mora', _money(mora, decimals: true), Icons.schedule, colors.danger),
+                _earningsCard(theme, 'Deuda pendiente', _money(mora, decimals: true), Icons.schedule, colors.danger),
                 _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart_outlined, colors.danger),
                 _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up_rounded, totals.net >= 0 ? colors.success : colors.danger),
               ];
