@@ -491,6 +491,87 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     await _load();
   }
 
+  /// Mueve estudiantes de este curso a otro, conservando su nivel.
+  Future<void> _transferCurso(CursoRecord c) async {
+    final source = _studentsIn(c);
+    if (source.isEmpty) {
+      _snack('Este curso no tiene estudiantes');
+      return;
+    }
+    final others = _cursos.where((o) => o.id != c.id).toList()
+      ..sort((a, b) {
+        final aActive = a.status == 'active' ? 0 : 1;
+        final bActive = b.status == 'active' ? 0 : 1;
+        if (aActive != bActive) return aActive - bActive;
+        return (b.startYear ?? 0).compareTo(a.startYear ?? 0);
+      });
+    if (others.isEmpty) {
+      _snack('No hay otro curso para transferir');
+      return;
+    }
+    int? destId;
+    final dest = await showAppDialog<CursoRecord>(
+      context,
+      title: 'Transferir estudiantes',
+      subtitle: 'Desde ${c.name}',
+      icon: Icons.swap_horiz_rounded,
+      maxWidth: 420,
+      content: StatefulBuilder(
+        builder: (ctx, setD) => DropdownButtonFormField<int>(
+          initialValue: destId,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Curso destino',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          items: others
+              .map((o) => DropdownMenuItem(
+                    value: o.id,
+                    child: Text(
+                      '${o.name}${o.modality == null ? '' : ' · ${o.modality}'}'
+                      '${o.status == 'active' ? '' : ' (cerrado)'}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ))
+              .toList(),
+          onChanged: (v) => setD(() => destId = v),
+        ),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => closeAppDialog(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: destId == null
+              ? null
+              : () => closeAppDialog(
+                    context,
+                    others.firstWhere((o) => o.id == destId),
+                  ),
+          child: const Text('Continuar'),
+        ),
+      ],
+    );
+    if (dest == null) return;
+    final selected = await _showEnrollPicker(
+      title: 'Transferir a ${dest.name}',
+      students: source,
+      initial: const <int>{},
+      courseModality: dest.modality,
+    );
+    if (selected == null || selected.isEmpty) return;
+    for (final s in source) {
+      if (selected.contains(s.id)) {
+        await setStudentCurso(s.id, dest.id);
+      }
+    }
+    if (!mounted) return;
+    _snack('${selected.length} estudiante(s) transferido(s) a ${dest.name}');
+    await _load();
+  }
+
   Future<Set<int>?> _showEnrollPicker({
     required String title,
     required List<StudentRecord> students,
@@ -1305,6 +1386,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     }
                   case 'enroll':
                     _manageCursoStudents(c);
+                  case 'transfer':
+                    _transferCurso(c);
                   case 'level':
                     _showLevelDialog(c);
                   case 'promote':
@@ -1323,13 +1406,14 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                 const PopupMenuItem(value: 'level', child: Text('Nivel del grupo…')),
                 const PopupMenuItem(value: 'promote', child: Text('Promover al siguiente nivel')),
                 const PopupMenuItem(value: 'enroll', child: Text('Matricular estudiantes')),
+                const PopupMenuItem(value: 'transfer', child: Text('Transferir a otro curso…')),
                 const PopupMenuItem(value: 'edit', child: Text('Editar')),
                 const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
               ],
             )
           else
             AppRowActions(
-              maxInline: 4,
+              maxInline: 5,
               actions: [
                 AppRowAction(
                   icon: Icons.edit_outlined,
@@ -1356,6 +1440,11 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   icon: Icons.person_add_alt_1_outlined,
                   tooltip: 'Matricular estudiantes',
                   onPressed: () => _manageCursoStudents(c),
+                ),
+                AppRowAction(
+                  icon: Icons.swap_horiz_rounded,
+                  tooltip: 'Transferir a otro curso',
+                  onPressed: () => _transferCurso(c),
                 ),
                 AppRowAction(
                   icon: Icons.delete_outline,
