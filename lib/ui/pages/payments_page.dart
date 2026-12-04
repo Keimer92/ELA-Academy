@@ -44,7 +44,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   int _year = DateTime.now().year;
   int _minYear = DateTime.now().year;
   int? _filterTeacher;
-  int? _filterCurso;
   String _query = '';
   int? _selectedStudentId;
   bool _loading = true;
@@ -191,9 +190,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     if (_filterTeacher != null) {
       items = items.where((s) => s.teacherId == _filterTeacher).toList();
     }
-    if (_filterCurso != null) {
-      items = items.where((s) => s.cursoId == _filterCurso).toList();
-    }
     if (_query.trim().isNotEmpty) {
       final q = _query.trim().toLowerCase();
       items = items.where((s) => s.name.toLowerCase().contains(q)).toList();
@@ -216,10 +212,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     items.sort((a, b) => a.name.compareTo(b.name));
     return items;
   }
-
-  /// Los cursos son grupos por nivel: no pertenecen a un profesor, así que se
-  /// ofrecen todos y el filtro de profesor se aplica al alumno.
-  List<CursoRecord> get _availableCursos => _cursos;
 
   List<TeacherWithCount> get _teachersWithStudents {
     return _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
@@ -1199,35 +1191,27 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           .toList(),
       onChanged: (v) => setState(() => _delayMonthIdx = v!),
     );
-    final toggleBtn = IconButton(
-      icon: Icon(
-        _showDelayedOnly ? Icons.toggle_on : Icons.toggle_off_outlined,
-        color: _showDelayedOnly ? theme.colorScheme.primary : null,
-        size: 24,
-      ),
+    final toggleBtn = _toolbarPill(
+      active: _showDelayedOnly,
       tooltip: 'Mostrar solo atrasados',
-      onPressed: () => setState(() {
+      onTap: () => setState(() {
         _showDelayedOnly = !_showDelayedOnly;
         _selectedStudentId = null;
       }),
+      icon: _showDelayedOnly ? Icons.filter_alt : Icons.filter_alt_outlined,
+      label: 'Solo atrasados',
     );
-    final countLabel = Text('👥 $studentCount',
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withValues(alpha: 0.71)));
-    final exonerarBtn = isPhone
-        ? IconButton(
-            icon: const Icon(Icons.bolt, size: 20),
-            tooltip: 'Exoneración masiva',
-            onPressed: _openBulkExemption,
-          )
-        : OutlinedButton.icon(
-            onPressed: _openBulkExemption,
-            icon: const Icon(Icons.bolt, size: 16),
-            label: const Text('Exonerar meses', style: TextStyle(fontSize: 12)),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              visualDensity: VisualDensity.compact,
-            ),
-          );
+    final countLabel = _toolbarPill(
+      icon: Icons.people_outline,
+      label: '$studentCount',
+      tooltip: '$studentCount estudiante${studentCount == 1 ? '' : 's'} en la lista',
+    );
+    final exonerarBtn = _toolbarPill(
+      icon: Icons.bolt,
+      label: 'Exonerar meses',
+      tooltip: 'Exoneración masiva',
+      onTap: _openBulkExemption,
+    );
 
     final tabs = Container(
       padding: const EdgeInsets.all(4),
@@ -1299,8 +1283,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 _yearSelector(),
                 const SizedBox(width: 6),
                 Expanded(child: _filterTeacherDropdown(expanded: true)),
-                const SizedBox(width: 6),
-                Expanded(child: _filterCursoDropdown(expanded: true)),
               ],
             ),
             if (_viewMode == 'grid') ...[
@@ -1324,7 +1306,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 SizedBox(width: 200, child: _searchField(theme)),
                 _yearSelector(),
                 _filterTeacherDropdown(),
-                _filterCursoDropdown(),
                 if (_viewMode == 'grid') ...[
                   hastaDropdown,
                   toggleBtn,
@@ -1386,6 +1367,52 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         ),
       ),
     );
+  }
+
+  /// Control compacto del panel: misma altura y radio que las pestañas.
+  Widget _toolbarPill({
+    required IconData icon,
+    required String label,
+    VoidCallback? onTap,
+    bool active = false,
+    String? tooltip,
+  }) {
+    final theme = Theme.of(context);
+    final color = active
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    final body = InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? theme.colorScheme.primaryContainer : null,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active ? theme.colorScheme.primary : theme.dividerColor,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (tooltip == null) return body;
+    return Tooltip(message: tooltip, child: body);
   }
 
   Widget _viewTab(String mode, String label, bool isMobile) {
@@ -1503,22 +1530,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       )).toList(),
       onChanged: (v) => setState(() {
         _filterTeacher = v;
-        _filterCurso = null;
-        _selectedStudentId = null;
-      }),
-    );
-  }
-
-  Widget _filterCursoDropdown({bool expanded = false}) {
-    return _filterDropdown<int>(
-      value: _filterCurso,
-      label: 'Curso',
-      expanded: expanded,
-      items: _availableCursos.map((c) => DropdownMenuItem(
-        value: c.id, child: Text(c.name, style: const TextStyle(fontSize: 13)),
-      )).toList(),
-      onChanged: (v) => setState(() {
-        _filterCurso = v;
         _selectedStudentId = null;
       }),
     );
@@ -2122,7 +2133,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   List<StudentRecord> _pendingStudents() {
     return _activeStudents.where((s) {
       if (_filterTeacher != null && s.teacherId != _filterTeacher) return false;
-      if (_filterCurso != null && s.cursoId != _filterCurso) return false;
       if (_query.isNotEmpty && !s.name.toLowerCase().contains(_query.toLowerCase())) return false;
       final count = _getUnpaidCount(s.id);
       return count >= 1;
