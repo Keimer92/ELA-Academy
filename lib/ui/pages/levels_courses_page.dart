@@ -468,18 +468,20 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }
 
   Future<void> _manageCursoStudents(CursoRecord c) async {
-    // Se listan alumnos de todas las modalidades: al matricular, el curso
-    // impone su modalidad. Así se pueden mover entre cursos aunque su
-    // modalidad anterior haya quedado marcada.
+    // Solo alumnos sin curso o ya inscritos en este curso. Para mover a alguien
+    // desde otro curso primero hay que desmatricularlo allí.
+    final candidates = _students
+        .where((s) => s.cursoId == null || s.cursoId == c.id)
+        .toList();
     final selected = await _showEnrollPicker(
       title: 'Estudiantes · ${c.name}',
-      students: _students,
-      initial: {for (final s in _students) if (s.cursoId == c.id) s.id},
+      students: candidates,
+      initial: {for (final s in candidates) if (s.cursoId == c.id) s.id},
       showCurrentCourse: true,
       courseModality: c.modality,
     );
     if (selected == null) return;
-    for (final s in _students) {
+    for (final s in candidates) {
       final was = s.cursoId == c.id;
       final nowIn = selected.contains(s.id);
       if (was != nowIn) {
