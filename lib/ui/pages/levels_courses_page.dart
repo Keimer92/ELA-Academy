@@ -594,8 +594,13 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
               .whereType<int>()
               .toSet();
           final hasNoTeacher = students.any((s) => s.teacherId == null);
-          final showTeacherFilter =
-              teacherIds.length + (hasNoTeacher ? 1 : 0) > 1;
+          final teacherOptions = teacherIds.length + (hasNoTeacher ? 1 : 0);
+          // Con un solo profesor el desplegable no aporta, pero su nombre debe
+          // verse igual: se muestra como encabezado.
+          final onlyTeacherName = teacherOptions == 1 && !hasNoTeacher
+              ? teacherNames[teacherIds.first]
+              : null;
+          final showTeacherFilter = teacherOptions > 1;
           final byTeacher = switch (teacherSel) {
             0 => students.where((s) => s.teacherId == null).toList(),
             > 0 => students.where((s) => s.teacherId == teacherSel).toList(),
@@ -623,6 +628,35 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (onlyTeacherName != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.person_outline,
+                                  size: 13,
+                                  color: Theme.of(ctx)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Profesor: $onlyTeacherName',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(ctx)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         if (courseModality != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
@@ -759,15 +793,18 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                             !initial.contains(s.id)
                                         ? cursoNames[s.cursoId]
                                         : null;
-                                    final teacherName = s.teacherId == null
-                                        ? null
-                                        : teacherNames[s.teacherId];
+                                    final teacherLabel = s.teacherId == null
+                                        ? 'Sin profesor'
+                                        : (teacherNames[s.teacherId] ??
+                                            'Profesor #${s.teacherId}');
                                     final modalityMismatch = courseModality != null &&
                                         s.modality != null &&
                                         s.modality!.isNotEmpty &&
                                         s.modality != courseModality;
                                     final subtitleParts = [
-                                      ?teacherName,
+                                      // Con un solo profesor ya se muestra
+                                      // arriba; en listas mixtas va por fila.
+                                      if (showTeacherFilter) teacherLabel,
                                       if (s.level != null && s.level!.isNotEmpty)
                                         s.level!,
                                       if (modalityMismatch)
