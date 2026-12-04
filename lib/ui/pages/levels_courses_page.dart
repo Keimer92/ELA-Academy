@@ -149,19 +149,34 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     return _levels.where(seen.contains).map((l) => l.name).toList();
   }
 
-  /// Profesores con estudiantes en el curso y cuántos lleva cada uno.
-  List<(String, int)> _teachersIn(CursoRecord c) {
+  /// Profesores con estudiantes en el curso, cuántos lleva cada uno y en qué
+  /// niveles están (pueden ser varios si avanza a distinto ritmo).
+  List<(String, int, List<String>)> _teachersIn(CursoRecord c) {
     final counts = <int?, int>{};
+    final levels = <int?, Set<String>>{};
     for (final s in _studentsIn(c)) {
       counts[s.teacherId] = (counts[s.teacherId] ?? 0) + 1;
+      final l = s.level;
+      if (l != null && l.isNotEmpty) {
+        levels.putIfAbsent(s.teacherId, () => <String>{}).add(l);
+      }
     }
     final names = {for (final t in _teachers) t.id: t.name};
+    final order = {for (var i = 0; i < _levels.length; i++) _levels[i].name: i};
+    List<String> levelsOf(int? id) {
+      final set = levels[id];
+      if (set == null || set.isEmpty) return const [];
+      return set.toList()
+        ..sort((a, b) => (order[a] ?? 999).compareTo(order[b] ?? 999));
+    }
+
     return counts.entries
         .map((e) => (
               e.key == null
                   ? 'Sin profesor'
                   : (names[e.key] ?? 'Profesor #${e.key}'),
               e.value,
+              levelsOf(e.key),
             ))
         .toList()
       ..sort((a, b) => b.$2.compareTo(a.$2));
@@ -362,6 +377,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final teacherNames = {for (final t in _teachers) t.id: t.name};
     var teacherSel = -1;
 
+    // Nivel efectivo de cada alumno: refleja lo aplicado sin cerrar el modal.
+    final levelsById = <int, String?>{for (final s in inCourse) s.id: s.level};
+
     List<StudentRecord> filtered() => teacherSel == -1
         ? inCourse
         : inCourse.where((s) => s.teacherId == teacherSel).toList();
@@ -369,7 +387,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     String groupLevel() {
       final counts = <String, int>{};
       for (final s in filtered()) {
-        final l = s.level;
+        final l = levelsById[s.id];
         if (l != null && l.isNotEmpty) counts[l] = (counts[l] ?? 0) + 1;
       }
       if (counts.isEmpty) {
@@ -379,18 +397,38 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     }
 
     var target = _nextLevelAfter(groupLevel());
+    var busy = false;
+    String? status;
 
-    final ok = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
           final list = filtered();
-          final changing = list.where((s) => s.level != target).length;
+          final changing =
+              list.where((s) => levelsById[s.id] != target).length;
+
+          Future<void> apply() async {
+            if (busy) return;
+            final ids = list.map((s) => s.id).toList();
+            if (ids.isEmpty) return;
+            setD(() => busy = true);
+            await setStudentsLevel(ids, target);
+            if (!ctx.mounted) return;
+            setD(() {
+              for (final id in ids) {
+                levelsById[id] = target;
+              }
+              status = '${ids.length} estudiante(s) en $target';
+              busy = false;
+            });
+          }
+
           return AppDialogFrame(
             title: promote ? 'Promover nivel' : 'Nivel del grupo',
             subtitle: c.name,
             icon: Icons.trending_up_rounded,
-            maxWidth: 420,
+            maxWidth: 440,
             content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -418,11 +456,15 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                       onChanged: (v) => setD(() {
                         teacherSel = v ?? -1;
                         target = _nextLevelAfter(groupLevel());
+                        status = null;
                       }),
                     ),
                     const SizedBox(height: 12),
                   ],
                   DropdownButtonFormField<String>(
+                    // El nivel destino se recalcula al cambiar de profesor; la
+                    // clave fuerza a reflejar el valor nuevo en el desplegable.
+                    key: ValueKey('nivel_$target'),
                     initialValue: _levels.any((l) => l.name == target) ? target : null,
                     decoration: const InputDecoration(
                       labelText: 'Nivel destino',
@@ -433,7 +475,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                         .map((l) => DropdownMenuItem(value: l.name, child: Text(l.name)))
                         .toList(),
                     onChanged: (v) => setD(() {
-                      if (v != null) target = v;
+                      if (v != null) {
+                        target = v;
+                        status = null;
+                      }
                     }),
                   ),
                   const SizedBox(height: 12),
@@ -443,27 +488,52 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                         : '$changing de ${list.length} estudiante(s) pasarán a $target',
                     style: const TextStyle(fontSize: 12),
                   ),
+                  if (status != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: 15,
+                          color: AppColors.of(ctx).success,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            status!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.of(ctx).success,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
             ),
             actions: [
-              OutlinedButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancelar'),
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cerrar'),
               ),
               FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: Text(promote ? 'Promover' : 'Aplicar'),
+                onPressed: busy ? null : apply,
+                child: busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(promote ? 'Promover' : 'Aplicar'),
               ),
             ],
           );
         },
       ),
     );
-    if (ok != true) return;
-    final ids = filtered().map((s) => s.id).toList();
-    await setStudentsLevel(ids, target);
     if (!mounted) return;
-    _snack('${ids.length} estudiante(s) en $target');
     await _load();
   }
 
@@ -491,7 +561,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     await _load();
   }
 
-  /// Mueve estudiantes de este curso a otro, conservando su nivel.
+  /// Transfiere el grupo de un profesor (no todo el curso) a otro curso.
   Future<void> _transferCurso(CursoRecord c) async {
     final source = _studentsIn(c);
     if (source.isEmpty) {
@@ -509,33 +579,84 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _snack('No hay otro curso para transferir');
       return;
     }
+    final teacherNames = {for (final t in _teachers) t.id: t.name};
+    final ids = <int>{
+      for (final s in source)
+        if (s.teacherId != null) s.teacherId!,
+    };
+    final hasNoTeacher = source.any((s) => s.teacherId == null);
+    // 0 = sin profesor; los ids reales son > 0.
+    final options = <int>[if (hasNoTeacher) 0, ...ids];
+    int? teacherSel = options.length == 1 ? options.first : null;
     int? destId;
-    final dest = await showAppDialog<CursoRecord>(
+
+    final picked = await showAppDialog<(int, int)>(
       context,
-      title: 'Transferir estudiantes',
+      title: 'Transferir grupo',
       subtitle: 'Desde ${c.name}',
       icon: Icons.swap_horiz_rounded,
-      maxWidth: 420,
+      maxWidth: 460,
       content: StatefulBuilder(
-        builder: (ctx, setD) => DropdownButtonFormField<int>(
-          initialValue: destId,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Curso destino',
-            isDense: true,
-            border: OutlineInputBorder(),
-          ),
-          items: others
-              .map((o) => DropdownMenuItem(
-                    value: o.id,
-                    child: Text(
-                      '${o.name}${o.modality == null ? '' : ' · ${o.modality}'}'
-                      '${o.status == 'active' ? '' : ' (cerrado)'}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ))
-              .toList(),
-          onChanged: (v) => setD(() => destId = v),
+        builder: (ctx, setD) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<int>(
+              initialValue: teacherSel,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Profesor',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: options.map((id) {
+                final name = id == 0
+                    ? 'Sin profesor'
+                    : (teacherNames[id] ?? 'Profesor #$id');
+                final count = source
+                    .where((s) =>
+                        id == 0 ? s.teacherId == null : s.teacherId == id)
+                    .length;
+                return DropdownMenuItem(
+                  value: id,
+                  child: Text(
+                    '$name · $count est',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              onChanged: (v) => setD(() => teacherSel = v),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              initialValue: destId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Curso destino',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: others
+                  .map((o) => DropdownMenuItem(
+                        value: o.id,
+                        child: Text(
+                          '${o.name}${o.modality == null ? '' : ' · ${o.modality}'}'
+                          '${o.status == 'active' ? '' : ' (cerrado)'}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ))
+                  .toList(),
+              onChanged: (v) => setD(() => destId = v),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Se transfiere solo el grupo del profesor elegido.',
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -544,25 +665,29 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: destId == null
+          onPressed: teacherSel == null || destId == null
               ? null
-              : () => closeAppDialog(
-                    context,
-                    others.firstWhere((o) => o.id == destId),
-                  ),
+              : () => closeAppDialog(context, (destId!, teacherSel!)),
           child: const Text('Continuar'),
         ),
       ],
     );
-    if (dest == null) return;
+    if (picked == null) return;
+    final (destIdSel, teacherIdSel) = picked;
+    final dest = others.firstWhere((o) => o.id == destIdSel);
+    final group = source
+        .where((s) =>
+            teacherIdSel == 0 ? s.teacherId == null : s.teacherId == teacherIdSel)
+        .toList();
+    if (group.isEmpty) return;
     final selected = await _showEnrollPicker(
       title: 'Transferir a ${dest.name}',
-      students: source,
-      initial: const <int>{},
+      students: group,
+      initial: {for (final s in group) s.id},
       courseModality: dest.modality,
     );
     if (selected == null || selected.isEmpty) return;
-    for (final s in source) {
+    for (final s in group) {
       if (selected.contains(s.id)) {
         await setStudentCurso(s.id, dest.id);
       }
@@ -597,8 +722,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           final teacherOptions = teacherIds.length + (hasNoTeacher ? 1 : 0);
           // Con un solo profesor el desplegable no aporta, pero su nombre debe
           // verse igual: se muestra como encabezado.
-          final onlyTeacherName = teacherOptions == 1 && !hasNoTeacher
-              ? teacherNames[teacherIds.first]
+          final onlyTeacherName = teacherOptions == 1
+              ? (hasNoTeacher
+                  ? 'Sin profesor'
+                  : teacherNames[teacherIds.first])
               : null;
           final showTeacherFilter = teacherOptions > 1;
           final byTeacher = switch (teacherSel) {
@@ -630,20 +757,40 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                       children: [
                         if (onlyTeacherName != null)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.person_outline,
-                                  size: 13,
-                                  color: Theme.of(ctx)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    'Profesor: $onlyTeacherName',
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(ctx)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.10),
+                                borderRadius: AppRadius.inputBorder,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.school_outlined,
+                                    size: 16,
+                                    color: Theme.of(ctx).colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Profesor: $onlyTeacherName',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Theme.of(ctx).colorScheme.primary,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${students.length} est',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -651,10 +798,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                                           .colorScheme
                                           .onSurfaceVariant,
                                     ),
-                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         if (courseModality != null)
@@ -1363,7 +1509,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     children: [
                       for (final t in teacherRows)
                         Container(
-                          constraints: const BoxConstraints(maxWidth: 220),
+                          constraints: const BoxConstraints(maxWidth: 300),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 2,
@@ -1382,22 +1528,27 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                               ),
                               const SizedBox(width: 4),
                               Flexible(
-                                child: Text(
-                                  t.$1,
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(
+                                        text: t.$1,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      TextSpan(
+                                        text:
+                                            ' · ${t.$2} est · ${t.$3.isEmpty ? 'Sin nivel' : t.$3.join(', ')}',
+                                      ),
+                                    ],
+                                  ),
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: colors.neutral,
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${t.$2}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.neutral,
                                 ),
                               ),
                             ],
