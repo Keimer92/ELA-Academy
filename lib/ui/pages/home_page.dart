@@ -200,27 +200,44 @@ class _HomePageState extends ConsumerState<HomePage> {
             style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
         const SizedBox(height: AppSpace.xs),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Panel de control',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
+        if (isMobile) ...[
+          Text(
+            'Panel de control',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          AppBadge.neutral(
+            '$_studentCount estudiantes activos',
+            icon: Icons.people_outline_rounded,
+            dense: true,
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Panel de control',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpace.md),
-            AppBadge.neutral(
-              '$_studentCount estudiantes activos',
-              icon: Icons.people_outline_rounded,
-              dense: true,
-            ),
-          ],
-        ),
+              const SizedBox(width: AppSpace.md),
+              AppBadge.neutral(
+                '$_studentCount estudiantes activos',
+                icon: Icons.people_outline_rounded,
+                dense: true,
+              ),
+            ],
+          ),
       ],
     );
 

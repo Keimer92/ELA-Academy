@@ -1113,47 +1113,59 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             isMobile ? AppSpace.md : AppSpace.lg,
             AppSpace.md,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Acceso del Staff',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Páginas disponibles para Staff y profesores. Pagos y Configuración quedan fuera; cada cuenta solo ve lo suyo.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.sm),
-                    Wrap(
-                      spacing: AppSpace.xs,
-                      runSpacing: AppSpace.xs,
-                      children: _alwaysEnabledPages
-                          .map((p) => AppBadge(
-                                _pageLabels[p] ?? p,
-                                tone: AppTone.primary,
-                                dense: true,
-                              ))
-                          .toList(),
-                    ),
-                  ],
+          child: Builder(builder: (_) {
+            final info = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Acceso del Staff',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpace.md),
-              OutlinedButton(
-                onPressed: _openStaffPerms,
-                child: const Text('Ver'),
-              ),
-            ],
-          ),
+                const SizedBox(height: 2),
+                Text(
+                  'Páginas disponibles para Staff y profesores. Pagos y Configuración quedan fuera; cada cuenta solo ve lo suyo.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.xs,
+                  runSpacing: AppSpace.xs,
+                  children: _alwaysEnabledPages
+                      .map((p) => AppBadge(
+                            _pageLabels[p] ?? p,
+                            tone: AppTone.primary,
+                            dense: true,
+                          ))
+                      .toList(),
+                ),
+              ],
+            );
+            final verButton = OutlinedButton(
+              onPressed: _openStaffPerms,
+              child: const Text('Ver'),
+            );
+            if (isMobile) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  info,
+                  const SizedBox(height: AppSpace.sm),
+                  verButton,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: info),
+                const SizedBox(width: AppSpace.md),
+                verButton,
+              ],
+            );
+          }),
         ),
         ],
         Divider(height: 1, color: theme.dividerColor),
@@ -1226,10 +1238,12 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   ],
                 ),
                 const SizedBox(height: AppSpace.sm),
-                Row(
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _linkedLabel(u, theme),
-                    const Spacer(),
                     if (u.role != 'Administrador')
                       Text(
                         '${perms.length} permiso${perms.length != 1 ? 's' : ''}',

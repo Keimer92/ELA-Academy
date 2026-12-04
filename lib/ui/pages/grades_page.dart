@@ -14,6 +14,7 @@ import '../../services/certificate_service.dart' hide formatDate;
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
 import '../design/app_badge.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
@@ -819,7 +820,9 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               // Toolbar + filters
               Padding(
                 padding: EdgeInsets.fromLTRB(hp, 0, hp, 0),
-                child: isCompact
+                child: isMobile
+                  ? _buildMobileToolbar(theme, filtered, filledCells, totalCells, errorCount, dirtyCount)
+                  : isCompact
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -862,7 +865,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                             spacing: 6,
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
-                            children: _buildFilterDropdowns(theme, true),
+                            children: _buildFilterDropdowns(theme, false),
                           ),
                         ),
                       ],
@@ -944,6 +947,74 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     },
   );
 }
+
+  Widget _buildMobileToolbar(
+    ThemeData theme,
+    List<StudentRecord> filtered,
+    int filledCells,
+    int totalCells,
+    int errorCount,
+    int dirtyCount,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _studentCountBadge(theme, filtered),
+                  _filledBadge(theme, filledCells, totalCells),
+                  if (errorCount > 0) _errorBadge(theme, errorCount),
+                  if (dirtyCount > 0) _dirtyBadge(theme, dirtyCount),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            SearchOverlayButton(
+              hintText: 'Buscar estudiante...',
+              initialQuery: _query,
+              onChanged: (v) {
+                _searchCtrl.text = v;
+                _searchCtrl.selection =
+                    TextSelection.collapsed(offset: v.length);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: FilledButton(
+            onPressed: dirtyCount > 0 && errorCount == 0 ? _saveAll : null,
+            child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+          ),
+        ),
+        if (defaultTargetPlatform == TargetPlatform.windows) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton.tonalIcon(
+              onPressed: _handleCertClick,
+              icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+              label: const Text('Certificados', style: TextStyle(fontSize: 13)),
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        AppControlGrid(
+          children: _buildFilterDropdowns(theme, true),
+        ),
+      ],
+    );
+  }
 
   Widget _searchField(ThemeData theme) {
     return TextField(
@@ -1056,22 +1127,21 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     bool disabled = false,
     bool expanded = false,
   }) {
-    final width = expanded ? 165.0 : 140.0;
-    return SizedBox(
-      width: width,
-      child: DropdownButtonFormField<T>(
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          isDense: true,
-        ),
-        items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
-        onChanged: disabled ? null : onChanged,
+    final field = DropdownButtonFormField<T>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        isDense: true,
       ),
+      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+      onChanged: disabled ? null : onChanged,
     );
+    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho.
+    if (expanded) return field;
+    return SizedBox(width: 140, child: field);
   }
 
   Widget _buildLevelTabs(ThemeData theme, List<String> levels) {

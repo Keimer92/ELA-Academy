@@ -13,6 +13,7 @@ import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
@@ -2225,11 +2226,16 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
               // Filters bar
               Padding(
                 padding: EdgeInsets.fromLTRB(hp, 0, hp, 0),
-                child: isCompact
+                child: isMobile
+                    ? _buildMobileFilterBar(theme)
+                    : isCompact
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(child: _statusPopover(theme)),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _statusPopover(theme),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 6,
@@ -2357,7 +2363,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       ),
               ),
               // Batch action bar
-              if (_hasSelection) _buildBatchBar(theme),
+              if (_hasSelection) _buildBatchBar(theme, isMobile: isMobile),
             ],
           ),
         );
@@ -2437,6 +2443,67 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMobileFilterBar(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _statusPopover(theme)),
+            if (!_isStaff) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: _showHelpModal,
+                icon: const Icon(Icons.help_outline, size: 18),
+                tooltip: 'Ayuda formato Excel',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+            const SizedBox(width: 4),
+            SearchOverlayButton(
+              hintText: 'Buscar estudiante...',
+              initialQuery: _query,
+              onChanged: _onSearchChanged,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (!_isStaff) ...[
+          AppControlRow(
+            itemHeight: 44,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _downloadTemplate,
+                icon: const Icon(Icons.description_outlined, size: 16),
+                label: const Text('Plantilla', style: TextStyle(fontSize: 12)),
+              ),
+              OutlinedButton.icon(
+                onPressed: _triggerFileImport,
+                icon: const Icon(Icons.file_upload_outlined, size: 16),
+                label: const Text('Importar', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: FilledButton.icon(
+            onPressed: _create,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Nuevo'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppControlGrid(
+          children: _buildFilterDropdowns(theme, true),
+        ),
+      ],
     );
   }
 
@@ -2849,53 +2916,76 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     ];
   }
 
-  Widget _buildBatchBar(ThemeData theme) {
+  Widget _buildBatchBar(ThemeData theme, {bool isMobile = false}) {
     final colors = AppColors.of(context);
+    final actions = <Widget>[
+      OutlinedButton.icon(
+        onPressed: _batchGraduate,
+        icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+        label: const Text('Graduar'),
+        style: OutlinedButton.styleFrom(foregroundColor: colors.info),
+      ),
+      OutlinedButton.icon(
+        onPressed: _batchRetire,
+        icon: const Icon(Icons.exit_to_app_outlined, size: 16),
+        label: const Text('Retirar'),
+        style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
+      ),
+      OutlinedButton.icon(
+        onPressed: _batchReactivate,
+        icon: const Icon(Icons.undo_rounded, size: 16),
+        label: const Text('Reactivar'),
+      ),
+      if (!_isStaff)
+        OutlinedButton.icon(
+          onPressed: _batchTeacher,
+          icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+          label: const Text('Cambiar profesor'),
+        ),
+    ];
+    final countLabel = Text(
+      '${_selectedIds.length} seleccionado${_selectedIds.length != 1 ? 's' : ''}',
+      style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
+    );
+    final cancel = TextButton(
+      onPressed: () => setState(() => _selectedIds.clear()),
+      child: const Text('Cancelar'),
+    );
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl, vertical: AppSpace.md),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? AppSpace.md : AppSpace.xl,
+        vertical: AppSpace.md,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.primary.withValues(alpha: 0.08),
         border: Border(top: BorderSide(color: theme.dividerColor)),
       ),
-      child: Wrap(
-        spacing: AppSpace.sm, runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text('${_selectedIds.length} seleccionado${_selectedIds.length != 1 ? 's' : ''}',
-                style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          OutlinedButton.icon(
-            onPressed: _batchGraduate,
-            icon: const Icon(Icons.workspace_premium_outlined, size: 16),
-            label: const Text('Graduar'),
-            style: OutlinedButton.styleFrom(foregroundColor: colors.info),
-          ),
-          OutlinedButton.icon(
-            onPressed: _batchRetire,
-            icon: const Icon(Icons.exit_to_app_outlined, size: 16),
-            label: const Text('Retirar'),
-            style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
-          ),
-          OutlinedButton.icon(
-            onPressed: _batchReactivate,
-            icon: const Icon(Icons.undo_rounded, size: 16),
-            label: const Text('Reactivar'),
-          ),
-          if (!_isStaff)
-            OutlinedButton.icon(
-              onPressed: _batchTeacher,
-              icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-              label: const Text('Cambiar profesor'),
+      child: isMobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                countLabel,
+                const SizedBox(height: 8),
+                AppControlGrid(itemHeight: 44, children: actions),
+                const SizedBox(height: 4),
+                SizedBox(width: double.infinity, child: cancel),
+              ],
+            )
+          : Wrap(
+              spacing: AppSpace.sm, runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: countLabel,
+                ),
+                const SizedBox(width: AppSpace.sm),
+                ...actions,
+                cancel,
+              ],
             ),
-          TextButton(
-            onPressed: () => setState(() => _selectedIds.clear()),
-            child: const Text('Cancelar'),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import '../../services/auth_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
@@ -1350,6 +1351,88 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final isEditing = _editingCurso != null;
     InputDecoration deco(String label) => InputDecoration(labelText: label);
 
+    final modality = DropdownButtonFormField<String>(
+      initialValue:
+          _modalities.any((m) => m.name == _formModality) ? _formModality : null,
+      decoration: deco('Modalidad'),
+      items: _modalities
+          .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
+          .toList(),
+      onChanged: (v) => setState(() {
+        _formModality = v;
+        _newEnroll
+          ..clear()
+          ..addAll(_unassigned.map((s) => s.id));
+      }),
+    );
+    final startField = TextFormField(
+      controller: _startCtrl,
+      decoration: deco('Inicio'),
+      keyboardType: TextInputType.number,
+      validator: (v) =>
+          int.tryParse((v ?? '').trim()) == null ? 'Año inválido' : null,
+      onChanged: (v) => setState(() => _formStartYear = int.tryParse(v.trim())),
+    );
+    final endField = TextFormField(
+      controller: _endCtrl,
+      decoration: deco('Fin'),
+      keyboardType: TextInputType.number,
+      validator: (v) =>
+          int.tryParse((v ?? '').trim()) == null ? 'Año inválido' : null,
+      onChanged: (v) => setState(() => _formEndYear = int.tryParse(v.trim())),
+    );
+    final autoNameRow = Row(
+      children: [
+        Flexible(child: AppBadge.neutral(_autoName, dense: true)),
+        const SizedBox(width: AppSpace.sm),
+        Tooltip(
+          message:
+              'Un curso dura $_durationYears años (ej. 2026-${2026 + _durationYears - 1}) y abarca los ${_levels.length} niveles',
+          child: Icon(
+            Icons.info_outline,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    if (isMobile) {
+      return Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            modality,
+            const SizedBox(height: AppSpace.sm),
+            AppControlRow(children: [startField, endField]),
+            const SizedBox(height: AppSpace.sm),
+            autoNameRow,
+            const SizedBox(height: AppSpace.md),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: FilledButton(
+                onPressed: _saveCurso,
+                child: Text(isEditing ? 'Actualizar' : 'Crear Curso'),
+              ),
+            ),
+            if (isEditing) ...[
+              const SizedBox(height: AppSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: _startNewCurso,
+                  child: const Text('Cancelar'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return Form(
       key: _formKey,
       child: Wrap(
@@ -1357,52 +1440,13 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(
-            width: isMobile ? double.infinity : 160,
-            child: DropdownButtonFormField<String>(
-              initialValue:
-                  _modalities.any((m) => m.name == _formModality) ? _formModality : null,
-              decoration: deco('Modalidad'),
-              items: _modalities
-                  .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
-                  .toList(),
-              onChanged: (v) => setState(() {
-                _formModality = v;
-                _newEnroll
-                  ..clear()
-                  ..addAll(_unassigned.map((s) => s.id));
-              }),
-            ),
-          ),
-          SizedBox(
-            width: 88,
-            child: TextFormField(
-              controller: _startCtrl,
-              decoration: deco('Inicio'),
-              keyboardType: TextInputType.number,
-              validator: (v) => int.tryParse((v ?? '').trim()) == null
-                  ? 'Año inválido'
-                  : null,
-              onChanged: (v) =>
-                  setState(() => _formStartYear = int.tryParse(v.trim())),
-            ),
-          ),
-          SizedBox(
-            width: 88,
-            child: TextFormField(
-              controller: _endCtrl,
-              decoration: deco('Fin'),
-              keyboardType: TextInputType.number,
-              validator: (v) => int.tryParse((v ?? '').trim()) == null
-                  ? 'Año inválido'
-                  : null,
-              onChanged: (v) =>
-                  setState(() => _formEndYear = int.tryParse(v.trim())),
-            ),
-          ),
+          SizedBox(width: 160, child: modality),
+          SizedBox(width: 88, child: startField),
+          SizedBox(width: 88, child: endField),
           AppBadge.neutral(_autoName, dense: true),
           Tooltip(
-            message: 'Un curso dura $_durationYears años (ej. 2026-${2026 + _durationYears - 1}) y abarca los ${_levels.length} niveles',
+            message:
+                'Un curso dura $_durationYears años (ej. 2026-${2026 + _durationYears - 1}) y abarca los ${_levels.length} niveles',
             child: Icon(
               Icons.info_outline,
               size: 18,

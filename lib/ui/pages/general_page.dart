@@ -17,6 +17,7 @@ import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
 import '../components/update_dialog.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
@@ -943,7 +944,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             child: _Column(
               children: [
                 SizedBox(
-                  width: 100,
+                  width: _isNarrow ? double.infinity : 100,
                   child: TextField(
                     controller: _dailyLimitCtrl,
                     keyboardType: TextInputType.number,
@@ -963,43 +964,79 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             desc: 'Solo enviar mensajes entre estas horas',
             child: _Column(
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 70,
-                      child: TextField(
-                        controller: _hourStartCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                          hintText: '8',
+                if (_isNarrow)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _hourStartCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            hintText: '8',
+                          ),
+                          style: const TextStyle(fontSize: 13),
                         ),
-                        style: const TextStyle(fontSize: 13),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text('a', style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant)),
-                    ),
-                    SizedBox(
-                      width: 70,
-                      child: TextField(
-                        controller: _hourEndCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                          hintText: '20',
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text('a', style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant)),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _hourEndCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            hintText: '20',
+                          ),
+                          style: const TextStyle(fontSize: 13),
                         ),
-                        style: const TextStyle(fontSize: 13),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('hrs', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
-                  ],
-                ),
+                      const SizedBox(width: 8),
+                      Text('hrs', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                    ],
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 70,
+                        child: TextField(
+                          controller: _hourStartCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            hintText: '8',
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text('a', style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant)),
+                      ),
+                      SizedBox(
+                        width: 70,
+                        child: TextField(
+                          controller: _hourEndCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            hintText: '20',
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('hrs', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -1018,14 +1055,23 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(74, 0, 24, 16),
+            padding: EdgeInsets.fromLTRB(_isNarrow ? 16 : 74, 0, _isNarrow ? 16 : 24, 16),
             child: Row(
               children: [
-                _SaveButton(
-                  saving: _waSaving,
-                  saved: _waSaved,
-                  onPressed: _saveWhatsAppConfig,
-                ),
+                if (_isNarrow)
+                  Expanded(
+                    child: _SaveButton(
+                      saving: _waSaving,
+                      saved: _waSaved,
+                      onPressed: _saveWhatsAppConfig,
+                    ),
+                  )
+                else
+                  _SaveButton(
+                    saving: _waSaving,
+                    saved: _waSaved,
+                    onPressed: _saveWhatsAppConfig,
+                  ),
               ],
             ),
           ),
@@ -1055,30 +1101,53 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          SizedBox(
-                            height: 38,
-                            child: FilledButton.icon(
-                              onPressed: _backupBusy ? null : _createBackup,
-                              icon: _backupBusy
-                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                  : const Icon(Icons.save_alt, size: 18),
-                              label: Text(_backupBusy ? 'Guardando...' : 'Crear respaldo ahora'),
+                      child: _isNarrow
+                          ? AppControlStack(
+                              children: [
+                                SizedBox(
+                                  height: 38,
+                                  child: FilledButton.icon(
+                                    onPressed: _backupBusy ? null : _createBackup,
+                                    icon: _backupBusy
+                                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                        : const Icon(Icons.save_alt, size: 18),
+                                    label: Text(_backupBusy ? 'Guardando...' : 'Crear respaldo ahora'),
+                                  ),
+                                ),
+                                SizedBox(
+                                  height: 38,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _backupPath.isEmpty ? null : _openBackupsFolder,
+                                    icon: const Icon(Icons.folder_open, size: 18),
+                                    label: const Text('Abrir carpeta'),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                SizedBox(
+                                  height: 38,
+                                  child: FilledButton.icon(
+                                    onPressed: _backupBusy ? null : _createBackup,
+                                    icon: _backupBusy
+                                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                        : const Icon(Icons.save_alt, size: 18),
+                                    label: Text(_backupBusy ? 'Guardando...' : 'Crear respaldo ahora'),
+                                  ),
+                                ),
+                                SizedBox(
+                                  height: 38,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _backupPath.isEmpty ? null : _openBackupsFolder,
+                                    icon: const Icon(Icons.folder_open, size: 18),
+                                    label: const Text('Abrir carpeta'),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          SizedBox(
-                            height: 38,
-                            child: OutlinedButton.icon(
-                              onPressed: _backupPath.isEmpty ? null : _openBackupsFolder,
-                              icon: const Icon(Icons.folder_open, size: 18),
-                              label: const Text('Abrir carpeta'),
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -1503,7 +1572,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     );
   }
 
-  bool get _isNarrow => MediaQuery.of(context).size.width < 500;
+  bool get _isNarrow => MediaQuery.of(context).size.width < 600;
 
   bool get _isWindows => !kIsWeb && Platform.isWindows;
 
@@ -1516,7 +1585,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final t = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 500;
+        final isWide = constraints.maxWidth >= 600;
         return Padding(
           padding: EdgeInsets.fromLTRB(isWide ? 24 : 16, 16, isWide ? 24 : 16, 16),
           child: isWide

@@ -13,6 +13,7 @@ import '../../services/auth_provider.dart';
 import '../../services/file_saver.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
@@ -377,18 +378,15 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           ),
           if (isMobile)
             Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Fila 1: modo + fecha + lupa
-                if (!_reportMode)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                if (!_reportMode) ...[
+                  // Fila: modo + lupa + recargar
+                  Row(
                     children: [
-                      _modeToggle(theme),
-                      _datePicker(theme),
+                      Expanded(child: _modeToggle(theme)),
+                      const SizedBox(width: 6),
                       SearchOverlayButton(
                         hintText: 'Buscar estudiante...',
                         initialQuery: _query,
@@ -398,77 +396,82 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                               TextSelection.collapsed(offset: v.length);
                         },
                       ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh, size: 20),
+                        tooltip: 'Recargar',
+                        onPressed: _loading ? null : () => _load(),
+                      ),
                     ],
-                  )
-                    else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          spacing: 6,
-                          children: [
-                            _modeToggle(theme),
-                            _reportYearSelector(theme),
-                            _reportMonthSelector(theme),
-                            OutlinedButton.icon(
-                              onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
-                                  ? () => _printReport()
-                                  : null,
-                              icon: Icon(
-                                Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
-                                size: 16,
-                              ),
-                              label: Text(
-                                Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                            ),
-                        ],
+                  ),
+                  const SizedBox(height: 8),
+                  // Fecha a ancho completo
+                  SizedBox(width: double.infinity, child: _datePicker(theme)),
+                  const SizedBox(height: 8),
+                  // Chips de conteo (solo chips, en su propia fila)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _studentCountChip(theme, filtered),
+                      _statChip(const Color(0xFF22c55e), 'P', present),
+                      _statChip(const Color(0xFFef4444), 'A', absent),
+                      _statChip(const Color(0xFF3b82f6), 'J', excused),
+                      if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  // Acciones en fila de igual ancho
+                  AppControlRow(
+                    itemHeight: 44,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: filtered.isEmpty ? null : _markAllPresent,
+                        icon: const Icon(Icons.done_all, size: 16),
+                        label: const Text('Todos P', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: dirtyCount > 0 ? _saveAll : null,
+                        child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  Row(children: [Expanded(child: _modeToggle(theme))]),
+                  const SizedBox(height: 8),
+                  AppControlRow(
+                    itemHeight: 44,
+                    children: [
+                      _reportYearSelector(theme),
+                      _reportMonthSelector(theme),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
+                          ? () => _printReport()
+                          : null,
+                      icon: Icon(
+                        Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
+                        size: 16,
+                      ),
+                      label: Text(
+                        Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
+                        style: const TextStyle(fontSize: 13),
                       ),
                     ),
-                // Fila 2: chips + guardar
-                if (!_reportMode)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _studentCountChip(theme, filtered),
-                        _statChip(const Color(0xFF22c55e), 'P', present),
-                        _statChip(const Color(0xFFef4444), 'A', absent),
-                        _statChip(const Color(0xFF3b82f6), 'J', excused),
-                        if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
-                        OutlinedButton.icon(
-                          onPressed: filtered.isEmpty ? null : _markAllPresent,
-                          icon: const Icon(Icons.done_all, size: 16),
-                          label: const Text('Todos P', style: TextStyle(fontSize: 12)),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          ),
-                        ),
-                        FilledButton(
-                          onPressed: dirtyCount > 0 ? _saveAll : null,
-                          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                          child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh, size: 20),
-                          tooltip: 'Recargar',
-                          onPressed: _loading ? null : () => _load(),
-                        ),
-                      ],
-                    ),
                   ),
-                // Fila 3: filtros
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: _buildFilterDropdowns(theme, isMobile),
-                  ),
+                ],
+                const SizedBox(height: 8),
+                // Filtros en rejilla 2x2
+                AppControlGrid(
+                  children: _buildFilterDropdowns(theme, isMobile),
                 ),
               ],
             )
@@ -726,22 +729,21 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     bool disabled = false,
     bool expanded = false,
   }) {
-    final width = expanded ? 165.0 : 140.0;
-    return SizedBox(
-      width: width,
-      child: DropdownButtonFormField<T>(
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          isDense: true,
-        ),
-        items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
-        onChanged: disabled ? null : onChanged,
+    final field = DropdownButtonFormField<T>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        isDense: true,
       ),
+      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+      onChanged: disabled ? null : onChanged,
     );
+    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho.
+    if (expanded) return field;
+    return SizedBox(width: 140, child: field);
   }
 
   Widget _statChip(Color color, String label, int count) {

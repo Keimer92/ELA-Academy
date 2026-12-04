@@ -10,6 +10,7 @@ import '../components/receipt_template.dart';
 import '../components/receipt_viewer.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
@@ -1263,14 +1264,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             ),
             if (_viewMode == 'grid') ...[
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [countLabel, exonerarBtn],
-              ),
+              AppControlRow(itemHeight: 48, children: [countLabel, exonerarBtn]),
               const SizedBox(height: 8),
-              Wrap(spacing: 6, runSpacing: 6, children: badges),
+              AppControlGrid(
+                columns: 2,
+                itemHeight: 48,
+                children: badges,
+              ),
             ],
           ] else
             Wrap(
@@ -1476,22 +1476,21 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     bool disabled = false,
     bool expanded = false,
   }) {
-    final width = expanded ? 165.0 : 140.0;
-    return SizedBox(
-      width: width,
-      child: DropdownButtonFormField<T>(
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          isDense: true,
-        ),
-        items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
-        onChanged: disabled ? null : onChanged,
+    final field = DropdownButtonFormField<T>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        isDense: true,
       ),
+      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+      onChanged: disabled ? null : onChanged,
     );
+    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho.
+    if (expanded) return field;
+    return SizedBox(width: 140, child: field);
   }
 
   Widget _filterTeacherDropdown({bool expanded = false}) {
