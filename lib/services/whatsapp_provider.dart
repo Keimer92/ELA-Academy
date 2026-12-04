@@ -269,36 +269,40 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
         final ids = group.map((p) => p.id).toList();
 
-        if (group.length >= 2 && _imageReceipts) {
-          // Multi-mes: imagen
-          try {
-            final pngBytes = await ReceiptRenderer.renderToPng(
-              payments: group,
-              schoolName: schoolName,
-              receivedBy: receivedBy,
-              fineAmount: fineAmount,
-            );
-            final tempDir = Directory.systemTemp;
-            final tempFile = File(
-              '${tempDir.path}\\receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
-            );
-            await tempFile.writeAsBytes(pngBytes);
+        if (group.length >= 2) {
+          // Varios meses: un solo recibo (imagen o un único texto). Nunca se
+          // manda un mensaje por mes para no saturar WhatsApp.
+          var sent = false;
+          if (_imageReceipts) {
+            try {
+              final pngBytes = await ReceiptRenderer.renderToPng(
+                payments: group,
+                schoolName: schoolName,
+                receivedBy: receivedBy,
+                fineAmount: fineAmount,
+              );
+              final tempDir = Directory.systemTemp;
+              final tempFile = File(
+                '${tempDir.path}\\receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
+              );
+              await tempFile.writeAsBytes(pngBytes);
+              _queue.add(_QueueItem(
+                paymentIds: ids,
+                number: phone,
+                imagePath: tempFile.path,
+                caption: 'Recibo de pago - $schoolName',
+              ));
+              sent = true;
+            } catch (e) {
+              debugPrint('[WA_IMAGE] Error generando imagen: $e');
+            }
+          }
+          if (!sent) {
             _queue.add(_QueueItem(
               paymentIds: ids,
               number: phone,
-              imagePath: tempFile.path,
-              caption: 'Recibo de pago - $schoolName',
+              text: _buildMultiText(group, schoolName),
             ));
-          } catch (e) {
-            debugPrint('[WA_IMAGE] Error generando imagen: $e');
-            // Fallback a texto individual
-            for (final p in group) {
-              _queue.add(_QueueItem(
-                paymentIds: [p.id],
-                number: phone,
-                text: _buildText(p, schoolName, _warmupCount),
-              ));
-            }
           }
         } else {
           // Un solo mes: texto
@@ -312,6 +316,40 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
         }
       }
     } catch (_) {}
+  }
+
+  /// Un solo mensaje para el pago de varios meses.
+  String _buildMultiText(List<PaymentWithStudent> group, String schoolName) {
+    final first = group.first;
+    final months = group
+        .map((p) => '${p.month ?? ''} ${p.year ?? ''}'.trim())
+        .where((m) => m.isNotEmpty)
+        .join(', ');
+    final amount = group.fold<double>(0, (s, p) => s + p.amount);
+    final discount = group.fold<double>(0, (s, p) => s + p.discount);
+    final fine = group.fold<double>(0, (s, p) => s + p.fine);
+    final total = amount - discount + fine;
+
+    final buffer = StringBuffer()
+      ..writeln('📌 *$schoolName*')
+      ..writeln()
+      ..writeln('✅ *Pago registrado*')
+      ..writeln()
+      ..writeln('Estudiante: ${first.studentName}')
+      ..writeln('Meses: $months')
+      ..writeln('Monto: C\$${amount.toStringAsFixed(2)}');
+    if (discount > 0) {
+      buffer.writeln('Descuento: C\$${discount.toStringAsFixed(2)}');
+    }
+    if (fine > 0) {
+      buffer.writeln('Recargo: C\$${fine.toStringAsFixed(2)}');
+    }
+    buffer
+      ..writeln('Total: C\$${total.toStringAsFixed(2)}')
+      ..writeln('Fecha: ${formatDate(first.paymentDate)}')
+      ..writeln()
+      ..write('Gracias.');
+    return buffer.toString();
   }
 
   String _buildText(PaymentWithStudent p, String schoolName, int seed) {

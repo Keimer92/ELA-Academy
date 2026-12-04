@@ -260,6 +260,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return d.month - 1;
   }
 
+  /// El panel individual cobra el mes en curso y permite adelantar uno.
+  /// «Registrar pago» no usa este límite (sirve para varios meses).
+  int get _lastPayableIdx =>
+      _lastBillableIdx >= 11 ? 11 : _lastBillableIdx + 1;
+
+  bool _isAdvanceMonth(int studentId, int monthIdx) =>
+      monthIdx > _lastBillableIdx &&
+      monthIdx <= _lastPayableIdx &&
+      monthIdx >= (_firstBillableIdx[studentId] ?? 0);
+
   void _rebuildMonthStatus() {
     final cache = <String, String>{};
     final payIndex = <String, PaymentWithStudent>{};
@@ -554,12 +564,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return out;
   }
 
-  /// Meses cobrables: nunca futuros. El panel marca los futuros como
-  /// `future`, así que el modal tampoco debe ofrecerlos.
+  /// Meses ofrecidos en «Registrar pago»: todos los del año sin pagar ni
+  /// exonerar. Este modal sirve para cobrar varios meses de una vez, así que
+  /// no se limita al mes en curso.
   List<String> _getUnpaidMonths(int studentId) {
     final exempt = _exemptions[studentId] ?? [];
     final out = <String>[];
-    for (var i = 0; i <= _lastBillableIdx && i < 12; i++) {
+    for (var i = 0; i < 12; i++) {
       final m = _months[i];
       if (exempt.contains(m)) continue;
       if (_getPayment(studentId, i) != null) continue;
@@ -833,8 +844,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final status = _monthStatus(student.id, monthIdx);
     final exempt = _isExempt(student.id, monthIdx);
     final payment = _getPayment(student.id, monthIdx);
+    final advance = _isAdvanceMonth(student.id, monthIdx);
+    final payable = status != 'future' || advance;
     final fine = _getMonthFine(student.id, monthIdx, _year);
-    final total = payment != null ? payment.amount - payment.discount + payment.fine : fine;
+    final total = payment != null
+        ? payment.amount - payment.discount + payment.fine
+        : (advance ? _monthlyPrice : fine);
 
     String statusLabel;
     IconData statusIcon;
@@ -845,7 +860,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     } else if (exempt) {
       statusLabel = 'Exento'; statusIcon = Icons.block;
     } else if (status == 'future') {
-      statusLabel = 'Futuro'; statusIcon = Icons.lock_outline;
+      statusLabel = advance ? 'Próximo mes' : 'Futuro';
+      statusIcon = advance ? Icons.schedule : Icons.lock_outline;
     } else {
       statusLabel = 'Impago'; statusIcon = Icons.radio_button_unchecked;
     }
@@ -872,7 +888,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             Text('Total: C\$${total.toStringAsFixed(2)}', style: strongStyle),
             if (payment.paymentDate.isNotEmpty)
               Text('Fecha: ${formatDate(payment.paymentDate)}', style: amountStyle),
-          ] else if (!exempt && status != 'future') ...[
+          ] else if (!exempt && payable) ...[
             Text('Monto base: C\$${_monthlyPrice.toStringAsFixed(2)}', style: amountStyle),
             if (fine > 0)
               Text('Multa estimada: C\$${fine.toStringAsFixed(2)}',
@@ -914,21 +930,22 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               foregroundColor: colors.warning,
             ),
           ),
-        ] else if (status != 'future') ...[
+        ] else if (payable) ...[
           FilledButton.icon(
             onPressed: () { closeAppDialog(context); _openPaymentModal(student, defaultMonthIdx: monthIdx, singleMonth: true); },
             icon: const Icon(Icons.payments, size: 16),
             label: const Text('Pagar', style: TextStyle(fontSize: 12)),
           ),
-          OutlinedButton.icon(
-            onPressed: () async {
-              closeAppDialog(context);
-              await toggleExemption(student.id, month, _year);
-              if (mounted) _load();
-            },
-            icon: const Icon(Icons.block, size: 16),
-            label: const Text('Exonerar', style: TextStyle(fontSize: 12)),
-          ),
+          if (!advance)
+            OutlinedButton.icon(
+              onPressed: () async {
+                closeAppDialog(context);
+                await toggleExemption(student.id, month, _year);
+                if (mounted) _load();
+              },
+              icon: const Icon(Icons.block, size: 16),
+              label: const Text('Exonerar', style: TextStyle(fontSize: 12)),
+            ),
         ],
         TextButton(
           onPressed: () => closeAppDialog(context),
@@ -1791,8 +1808,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   final status = _monthStatus(studentId, i);
                   final exempt = _isExempt(studentId, i);
                   final payment = _getPayment(studentId, i);
+                  final advance = _isAdvanceMonth(studentId, i);
                   final fine = _getMonthFine(studentId, i, _year);
-                  final total = payment != null ? payment.amount - payment.discount + payment.fine : fine;
+                  final total = payment != null
+                      ? payment.amount - payment.discount + payment.fine
+                      : (advance ? _monthlyPrice : fine);
 
                   Color statusColor;
                   IconData statusIcon;
@@ -1810,9 +1830,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     statusIcon = Icons.block;
                     statusLabel = 'Exento';
                   } else if (status == 'future') {
-                    statusColor = _colors.neutral;
-                    statusIcon = Icons.lock_outline;
-                    statusLabel = 'Futuro';
+                    if (advance) {
+                      statusColor = _colors.info;
+                      statusIcon = Icons.schedule;
+                      statusLabel = 'Próximo';
+                    } else {
+                      statusColor = _colors.neutral;
+                      statusIcon = Icons.lock_outline;
+                      statusLabel = 'Futuro';
+                    }
                   } else {
                     statusColor = _colors.danger;
                     statusIcon = Icons.radio_button_unchecked;
