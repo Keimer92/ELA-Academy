@@ -464,12 +464,17 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     StudentRecord student, {
     int? defaultMonthIdx,
     bool allPending = false,
+    bool singleMonth = false,
   }) async {
     _editingPaymentId = null;
     final available = _getUnpaidMonths(student.id);
     final initial = allPending
         ? _pendingMonthNames(student.id)
         : (defaultMonthIdx != null ? [_months[defaultMonthIdx]] : <String>[]);
+    // Desde una celda del panel se cobra solo ese mes; el botón «Registrar
+    // pago» mantiene la selección de varios meses.
+    final single = singleMonth && defaultMonthIdx != null;
+    final allowed = single ? [_months[defaultMonthIdx]] : available;
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -479,8 +484,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         year: _year,
         monthlyPrice: _monthlyPrice,
         months: _months,
-        availableMonths: available,
+        availableMonths: allowed,
         initialMonths: initial,
+        lockMonth: single,
         getFineForMonth: _getFineForMonth,
         onSubmit: (amount, discount, date, method, selectedMonths) async {
           for (var i = 0; i < selectedMonths.length; i++) {
@@ -556,16 +562,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return out;
   }
 
+  /// Meses cobrables: nunca futuros. El panel marca los futuros como
+  /// `future`, así que el modal tampoco debe ofrecerlos.
   List<String> _getUnpaidMonths(int studentId) {
     final exempt = _exemptions[studentId] ?? [];
-    return _months.where((m) {
-      final idx = _months.indexOf(m);
-      if (!exempt.contains(m)) {
-        final pay = _getPayment(studentId, idx);
-        if (pay == null) return true;
-      }
-      return false;
-    }).toList();
+    final out = <String>[];
+    for (var i = 0; i <= _lastBillableIdx && i < 12; i++) {
+      final m = _months[i];
+      if (exempt.contains(m)) continue;
+      if (_getPayment(studentId, i) != null) continue;
+      out.add(m);
+    }
+    return out;
   }
 
   String _dateString(DateTime d) {
@@ -916,7 +924,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           ),
         ] else if (status != 'future') ...[
           FilledButton.icon(
-            onPressed: () { closeAppDialog(context); _openPaymentModal(student, defaultMonthIdx: monthIdx); },
+            onPressed: () { closeAppDialog(context); _openPaymentModal(student, defaultMonthIdx: monthIdx, singleMonth: true); },
             icon: const Icon(Icons.payments, size: 16),
             label: const Text('Pagar', style: TextStyle(fontSize: 12)),
           ),
@@ -2465,7 +2473,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           ),
                           const SizedBox(width: 8),
                           FilledButton.tonal(
-                            onPressed: () => _openPaymentModal(student, defaultMonthIdx: m.index),
+                            onPressed: () => _openPaymentModal(student, defaultMonthIdx: m.index, singleMonth: true),
                             style: FilledButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -2522,6 +2530,8 @@ class _PaymentFormDialog extends StatefulWidget {
   final List<String> months;
   final List<String> availableMonths;
   final List<String> initialMonths;
+  /// Bloquea el mes: el panel cobra un mes concreto y no permite elegir otros.
+  final bool lockMonth;
   final double Function(int monthIdx, int year) getFineForMonth;
   final Future<void> Function(double amount, double discount, String date, String method, List<String> selectedMonths) onSubmit;
   final double? editAmount;
@@ -2540,6 +2550,7 @@ class _PaymentFormDialog extends StatefulWidget {
     required this.onSubmit,
     this.availableMonths = const [],
     this.initialMonths = const [],
+    this.lockMonth = false,
     this.editAmount,
     this.editDiscount,
     this.editDate,
@@ -2604,6 +2615,30 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!isEditing && widget.availableMonths.isNotEmpty) ...[
+                  if (widget.lockMonth)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: theme.colorScheme.primary),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.calendar_month_outlined,
+                              size: 16, color: theme.colorScheme.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Mes: ${_selectedMonths.isEmpty ? '—' : _selectedMonths.first}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
                   Text('Meses a pagar (${widget.availableMonths.length} disponible${widget.availableMonths.length != 1 ? 's' : ''})',
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(height: 6),
@@ -2663,6 +2698,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                       );
                     },
                   ),
+                  ],
                   const SizedBox(height: 12),
                 ],
                 Row(
