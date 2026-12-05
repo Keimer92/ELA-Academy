@@ -487,6 +487,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     decoration: const InputDecoration(
                       labelText: 'Usuario (login)',
                       hintText: 'Igual al nombre si se deja vacío',
+                      helperText: 'Solo para iniciar sesión; el nombre visible es el de arriba.',
                       prefixIcon: Icon(Icons.account_circle_outlined),
                     ),
                   ),
@@ -763,6 +764,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       controller: usernameCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Usuario (login)',
+                        helperText: 'Solo para iniciar sesión; el nombre visible es el de arriba.',
                         prefixIcon: Icon(Icons.account_circle_outlined),
                       ),
                     ),

@@ -570,11 +570,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                     child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh, size: 20),
-                    tooltip: 'Recargar',
-                    onPressed: _loading ? null : () => _load(),
-                  ),
                 ] else ...[
                   _reportYearSelector(theme),
                   _reportMonthSelector(theme),

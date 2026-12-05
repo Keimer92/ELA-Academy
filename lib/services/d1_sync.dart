@@ -138,6 +138,7 @@ const _localOnlySettings = {
   'cloud_skipped',
   'theme',
   'theme_mode',
+  'welcome_seen',
   'staff_permissions',
   'sync_history',
   'history_resync_v1',

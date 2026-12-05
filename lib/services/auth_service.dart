@@ -162,6 +162,18 @@ Future<void> initAuth() async {
   // Ensure username = name where null
   try { d.execute('UPDATE users SET username = name WHERE username IS NULL'); } catch (_) {}
 
+  // El admin por defecto nace como "Admin". Si el usuario ya cambió su nombre
+  // de acceso pero no el nombre visible, se usa el de acceso para que la barra
+  // y el login muestren el nombre real (p. ej. "Alder Sandoval").
+  try {
+    d.execute(
+      "UPDATE users SET name = username, updated_at = ? "
+      "WHERE sync_id = ? AND name = 'Admin' AND username IS NOT NULL "
+      "AND TRIM(username) != '' AND username != 'Admin'",
+      [now(), kDefaultAdminSyncId],
+    );
+  } catch (_) {}
+
   // Remove orphan 'teacher' user
   try { d.execute("DELETE FROM users WHERE username = 'teacher'"); } catch (_) {}
 
