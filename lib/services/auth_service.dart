@@ -151,16 +151,9 @@ Future<void> initAuth() async {
     d.execute("DELETE FROM users WHERE sync_id = 'admin-default'");
   } catch (_) {}
 
-  // Ensure default Admin user always exists (fixed UUID, contraseña ela2026).
-  // Antes se sembraba con sha256Hex(''); ese hash se sincronizaba y, al volver
-  // en un pull, sobrescribía la contraseña real en los demás equipos.
-  try {
-    d.execute(
-      'INSERT OR IGNORE INTO users (name, username, role, password_hash, permissions, sync_id, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ['Admin', 'Admin', 'Administrador', sha256Hex('ela2026'), '[]', kDefaultAdminSyncId, now()],
-    );
-  } catch (_) {}
+  // El administrador inicial ya no se siembra automáticamente: en un equipo
+  // sin usuarios (local y nube vacíos) el login pide sus datos con un modal
+  // (ver `createFirstAdmin`).
 
   // Ensure username = name where null
   try { d.execute('UPDATE users SET username = name WHERE username IS NULL'); } catch (_) {}
@@ -279,6 +272,42 @@ Future<void> initAuth() async {
       }
     }
   }
+}
+
+/// Crea el administrador inicial con los datos que el usuario elige en el
+/// primer arranque (avatar, nombre, usuario y contraseña).
+///
+/// Usa el `sync_id` fijo del administrador para que la cuenta conserve su
+/// identidad entre dispositivos al sincronizarse. Inicia sesión al terminar.
+Future<AuthUser> createFirstAdmin({
+  required String name,
+  required String username,
+  required String password,
+}) async {
+  final d = await getDb();
+  final display = name.trim();
+  final loginName = username.trim().isEmpty ? display : username.trim();
+  final hash = sha256Hex(password);
+
+  final existing = d.select(
+    'SELECT id FROM users WHERE sync_id = ? LIMIT 1',
+    [kDefaultAdminSyncId],
+  );
+  if (existing.isEmpty) {
+    d.execute(
+      'INSERT INTO users (name, username, role, password_hash, permissions, '
+      'sync_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [display, loginName, 'Administrador', hash, '[]', kDefaultAdminSyncId, now(), now()],
+    );
+  } else {
+    d.execute(
+      'UPDATE users SET name = ?, username = ?, role = ?, password_hash = ?, '
+      'permissions = ?, updated_at = ?, deleted_at = NULL WHERE id = ?',
+      [display, loginName, 'Administrador', hash, '[]', now(), existing.first['id']],
+    );
+  }
+  afterMutation();
+  return login(loginName, password);
 }
 
 Future<List<String>> _resolveStaffPermissions(String? raw) async {

@@ -176,33 +176,250 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   }
 
   Future<void> _checkAuth() async {
-    final users = await getUsers();
+    var users = await getUsers();
     if (!mounted) return;
-    if (users.isEmpty) {
-      final configured = await D1Config.isConfigured();
-      if (!mounted) return;
-      if (!configured) {
-        context.go('/cloud-setup');
-        return;
-      }
-      // Primer arranque con la nube ya configurada: se intenta traer los
-      // usuarios antes de mandar a crear un administrador local.
-      var restored = <UserRecord>[];
+    if (users.isEmpty && await D1Config.isConfigured()) {
+      // Primer arranque: antes de pedir crear el administrador se intenta
+      // traer los usuarios que ya existan en la nube.
       try {
         await ref.read(syncStateProvider.notifier).syncNow();
-        restored = await getUsers();
-      } catch (_) {
-        restored = <UserRecord>[];
-      }
+        users = await getUsers();
+      } catch (_) {}
       if (!mounted) return;
-      if (restored.isEmpty) {
-        context.go('/setup');
-        return;
-      }
-      await _showUsers(restored);
+    }
+    if (users.isEmpty) {
+      await _promptFirstAdmin();
       return;
     }
     await _showUsers(users);
+  }
+
+  /// Primer arranque sin usuarios (local y nube vacíos): pide los datos del
+  /// administrador inicial con un modal en vez de sembrarlo automáticamente.
+  Future<void> _promptFirstAdmin() async {
+    final nameCtrl = TextEditingController();
+    final usernameCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? selectedAvatar;
+    var usernameTouched = false;
+    var obscure = true;
+    String? error;
+    var saving = false;
+    AuthUser? createdUser;
+
+    final created = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+        builder: (ctx, setD) {
+          final theme = Theme.of(ctx);
+          final colors = AppColors.of(ctx);
+          return AppDialogFrame(
+            title: 'Configura tu cuenta',
+            subtitle: 'Este será el usuario administrador de $kAppName',
+            icon: Icons.admin_panel_settings_outlined,
+            maxWidth: 440,
+            content: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.74,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        if (selectedAvatar == null)
+                          CircleAvatar(
+                            radius: 26,
+                            backgroundColor: theme.colorScheme.primaryContainer,
+                            child: Icon(Icons.person_outline,
+                                size: 26, color: theme.colorScheme.primary),
+                          )
+                        else
+                          ClipOval(
+                            child: Image(
+                              image: avatarImageProvider(selectedAvatar!)!,
+                              width: 52,
+                              height: 52,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const CircleAvatar(
+                                radius: 26,
+                                child: Icon(Icons.person_outline, size: 26),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked =
+                                  await showAvatarPicker(ctx, current: selectedAvatar);
+                              if (picked == null) return;
+                              setD(() => selectedAvatar =
+                                  picked.isEmpty ? null : picked);
+                            },
+                            icon: const Icon(Icons.face_retouching_natural, size: 18),
+                            label: Text(
+                              selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: nameCtrl,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                      onChanged: (v) {
+                        if (usernameTouched) return;
+                        final text = v.trim();
+                        usernameCtrl.value = TextEditingValue(
+                          text: text,
+                          selection: TextSelection.collapsed(offset: text.length),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: usernameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Usuario',
+                        helperText: 'Con este usuario iniciarás sesión.',
+                        prefixIcon: Icon(Icons.account_circle_outlined),
+                      ),
+                      onChanged: (_) => usernameTouched = true,
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: passCtrl,
+                      obscureText: obscure,
+                      decoration: InputDecoration(
+                        labelText: 'Contraseña',
+                        helperText: 'Mínimo 6 caracteres',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(obscure
+                              ? Icons.visibility_off
+                              : Icons.visibility),
+                          onPressed: () => setD(() => obscure = !obscure),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: obscure,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirmar contraseña',
+                        prefixIcon: Icon(Icons.lock_outline),
+                      ),
+                    ),
+                    if (error != null) ...[
+                      const SizedBox(height: AppSpace.md),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.md,
+                          vertical: AppSpace.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.dangerSurface,
+                          borderRadius: AppRadius.inputBorder,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.error_outline, size: 18, color: colors.danger),
+                            const SizedBox(width: AppSpace.sm),
+                            Expanded(
+                              child: Text(
+                                error!,
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: colors.danger),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final name = nameCtrl.text.trim();
+                        final login = usernameCtrl.text.trim().isEmpty
+                            ? name
+                            : usernameCtrl.text.trim();
+                        final pass = passCtrl.text;
+                        if (name.isEmpty) {
+                          setD(() => error = 'Escribe un nombre');
+                          return;
+                        }
+                        if (login.isEmpty) {
+                          setD(() => error = 'Escribe un usuario');
+                          return;
+                        }
+                        if (pass.length < 6) {
+                          setD(() => error =
+                              'La contraseña debe tener al menos 6 caracteres');
+                          return;
+                        }
+                        if (pass != confirmCtrl.text) {
+                          setD(() => error = 'Las contraseñas no coinciden');
+                          return;
+                        }
+                        setD(() {
+                          saving = true;
+                          error = null;
+                        });
+                        try {
+                          final user = await createFirstAdmin(
+                            name: name,
+                            username: login,
+                            password: pass,
+                          );
+                          await AvatarStore.set(login, selectedAvatar);
+                          createdUser = user;
+                          if (ctx.mounted) Navigator.of(ctx).pop(true);
+                        } catch (e) {
+                          setD(() {
+                            saving = false;
+                            error = 'No se pudo crear la cuenta: $e';
+                          });
+                        }
+                      },
+                child: Text(saving ? 'Creando...' : 'Crear cuenta'),
+              ),
+            ],
+          );
+        },
+        ),
+      ),
+    );
+
+    nameCtrl.dispose();
+    usernameCtrl.dispose();
+    passCtrl.dispose();
+    confirmCtrl.dispose();
+
+    if (created == true && createdUser != null && mounted) {
+      ref.read(authStateProvider.notifier).state = createdUser;
+      context.go('/');
+    }
   }
 
   /// Publica la lista de usuarios y arranca la animación de entrada.
