@@ -55,7 +55,6 @@ class WhatsappService {
   bool _loggingOut = false;
   WhatsappStatus _lastStatus = const WhatsappStatus();
   final _statusController = StreamController<WhatsappStatus>.broadcast();
-  String? _enginePath;
   String? _hostPath;
 
   Stream<WhatsappStatus> get statusStream => _statusController.stream;
@@ -64,48 +63,13 @@ class WhatsappService {
   bool get isRunning => _process != null;
 
   Future<void> init() async {
-    if (_enginePath != null || _hostPath != null) return;
-    await _migrateLegacyAuthDir();
-    // Search order: 0) sidecar whatsapp-host.exe (mismo supervisor que los
-    // proyectos Go), 1) kit canónico de Compass (COMPASS_WHATSAPP_ENGINE),
-    // 2) cwd/whatsapp_engine (dev), 3) executable dir, 4) app docs.
-    final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
-    final canonical = _canonicalEngine();
-
-    // El sidecar lleva el motor nativo dentro: si está, no hace falta
-    // resolver Node ni el bundle.
-    _hostPath = await _resolveHost(exeDir, canonical);
     if (_hostPath != null) return;
-
-    final candidates = [
-      '${Directory.current.path}/whatsapp_engine',
-      '$exeDir/whatsapp_engine',
-      '${(await appDataDirectory()).path}/whatsapp_engine',
-      '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine',
-    ];
-    // Misma convención que los proyectos Go: en desarrollo se usa el kit
-    // canónico instalado (Compass fija COMPASS_WHATSAPP_ENGINE) y no hace
-    // falta una copia del motor dentro del proyecto. En un release la variable
-    // no existe en la máquina del usuario y se usa la copia que viaja junto al
-    // ejecutable.
-    if (canonical != null) {
-      candidates.insertAll(0, [
-        '$canonical/single',
-        if (await Directory('$canonical/node_modules').exists()) canonical,
-      ]);
-    }
-    for (final p in candidates) {
-      final normalPath = p.replaceAll('\\', '/');
-      if (await File('$normalPath/engine.js').exists() ||
-          await File('$normalPath/index.js').exists()) {
-        _enginePath = normalPath;
-        return;
-      }
-    }
-    // Create fallback dir in the app data folder (no en Documentos).
-    final dir = await appDataDirectory();
-    _enginePath = '${dir.path}/whatsapp_engine'.replaceAll('\\', '/');
-    await Directory('$_enginePath').create(recursive: true);
+    await _migrateLegacyAuthDir();
+    // Solo hay motor nativo: se lanza whatsapp-host.exe, que lleva whatsmeow
+    // dentro. Busca primero el kit canónico de Compass (dev) y luego las copias
+    // que viajan con el build.
+    final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
+    _hostPath = await _resolveHost(exeDir, _canonicalEngine());
   }
 
   /// Mueve la sesión de WhatsApp (`whatsapp_auth`) desde Documentos a la
@@ -163,17 +127,6 @@ class WhatsappService {
     }
   }
 
-  Future<String> _resolveEngineJs() async {
-    // Try the app bundle first (compiled engine)
-    final bundlePath = '$_enginePath/index.js';
-    if (await File(bundlePath).exists()) return bundlePath;
-    final sourcePath = '$_enginePath/engine.js';
-    if (await File(sourcePath).exists()) return sourcePath;
-
-    // Last resort: copy from app resources
-    throw Exception('WhatsApp engine not found at $_enginePath');
-  }
-
   void _setStatus(WhatsappStatus s) {
     _lastStatus = s;
     _statusController.add(s);
@@ -185,7 +138,7 @@ class WhatsappService {
       return;
     }
 
-    if (_enginePath == null) await init();
+    if (_hostPath == null) await init();
 
     _starting = true;
     _loggingOut = false;
@@ -204,70 +157,39 @@ class WhatsappService {
     final authDir = '${dir.path}/whatsapp_auth';
     await Directory(authDir).create(recursive: true);
 
-    // Sidecar: mismo supervisor que los proyectos Go, con el motor nativo
-    // dentro. Reenvía el protocolo sin cambios.
-    if (_hostPath != null) {
-      await _spawn(
-        _hostPath!,
-        [
-          '--app', 'ELA Group',
-          '--data-dir', dir.path,
-          '--auth-dir', authDir,
-        ],
-        dir.path,
-      );
-      return;
-    }
-
-    String engineJs;
-    try {
-      engineJs = await _resolveEngineJs();
-    } catch (e) {
+    if (_hostPath == null) await init();
+    final host = _hostPath;
+    if (host == null) {
       _setStatus(
-        WhatsappStatus(status: 'error', message: 'Motor no encontrado: $e'),
+        const WhatsappStatus(
+          status: 'error',
+          message: 'No se encontró whatsapp-host.exe (motor de WhatsApp).',
+        ),
       );
       _starting = false;
-      await Future.delayed(const Duration(seconds: 3), () {});
+      await Future.delayed(const Duration(seconds: 3));
       if (!_loggingOut) _runEngine();
       return;
     }
 
-    String nodeBin;
-    try {
-      nodeBin = await _findNode();
-    } catch (e) {
-      _setStatus(
-        WhatsappStatus(status: 'error', message: 'Node.js no encontrado: $e'),
-      );
-      _starting = false;
-      await Future.delayed(const Duration(seconds: 3), () {});
-      if (!_loggingOut) _runEngine();
-      return;
-    }
-
+    // El sidecar lleva el motor nativo dentro y reenvía el protocolo.
     await _spawn(
-      nodeBin,
-      [engineJs],
+      host,
+      [
+        '--app', 'ELA Group',
+        '--data-dir', dir.path,
+        '--auth-dir', authDir,
+      ],
       dir.path,
-      environment: {
-        'WHATSAPP_AUTH_DIR': authDir,
-        if (Platform.isWindows) 'NODE_OPTIONS': '--no-deprecation',
-      },
     );
   }
 
-  /// Lanza el motor (host o node) y conecta sus streams.
-  Future<void> _spawn(
-    String exe,
-    List<String> args,
-    String workDir, {
-    Map<String, String>? environment,
-  }) async {
+  /// Lanza el sidecar del motor y conecta sus streams.
+  Future<void> _spawn(String exe, List<String> args, String workDir) async {
     try {
       _process = await Process.start(
         exe,
         args,
-        environment: environment,
         workingDirectory: workDir,
       );
     } catch (e) {
@@ -521,83 +443,5 @@ class WhatsappService {
     _process?.kill();
     _process = null;
     _statusController.close();
-  }
-
-  /// Devuelve la versión mayor de Node que reporta [nodeBin], o null si no se
-  /// pudo ejecutar o el formato no se reconoce.
-  Future<int?> _nodeMajor(String nodeBin) async {
-    try {
-      final result = await Process.run(nodeBin, ['--version']);
-      if (result.exitCode != 0) return null;
-      final match = RegExp(
-        r'v(\d+)\.',
-      ).firstMatch((result.stdout as String).trim());
-      return match == null ? null : int.tryParse(match.group(1)!);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<String> _findNode() async {
-    // Candidatos en orden de preferencia: sidecar empaquetado, `where`/`which`,
-    // rutas típicas de instalación y, por último, el Node del PATH.
-    final candidates = <String>[];
-
-    if (Platform.isWindows) {
-      // El motor puede viajar con su propio node.exe (sidecar) junto a index.js.
-      final engine = _enginePath;
-      if (engine != null) {
-        final bundled = '$engine/node.exe';
-        if (await File(bundled).exists()) candidates.add(bundled);
-      }
-      try {
-        final result = await Process.run('where', ['node']);
-        if (result.exitCode == 0) {
-          for (final line in (result.stdout as String).split('\n')) {
-            final path = line.trim();
-            if (path.isNotEmpty) candidates.add(path);
-          }
-        }
-      } catch (_) {}
-      for (final path in const [
-        r'C:\Program Files\nodejs\node.exe',
-        r'C:\Program Files (x86)\nodejs\node.exe',
-        r'C:\nvm\node.exe',
-      ]) {
-        if (await File(path).exists()) candidates.add(path);
-      }
-    } else {
-      try {
-        final result = await Process.run('which', ['node']);
-        if (result.exitCode == 0) {
-          final path = (result.stdout as String).trim();
-          if (path.isNotEmpty) candidates.add(path);
-        }
-      } catch (_) {}
-    }
-    candidates.add('node'); // último recurso: resolver por PATH al ejecutar
-
-    // Baileys 6.7.x exige Node >= 20. Se prueba cada candidato y se usa el
-    // primero que cumpla, para no quedarse con un sidecar viejo si el sistema
-    // tiene una versión más nueva.
-    String? found;
-    int? foundMajor;
-    for (final candidate in candidates) {
-      final major = await _nodeMajor(candidate);
-      if (major == null) continue;
-      found ??= candidate;
-      foundMajor ??= major;
-      if (major >= 20) return candidate;
-    }
-    if (found != null) {
-      throw Exception(
-        'Node.js 20+ requerido (encontrado v$foundMajor en $found). '
-        'Actualiza Node desde https://nodejs.org',
-      );
-    }
-    throw Exception(
-      'Node.js no está instalado. Instálalo desde https://nodejs.org '
-      '(versión 20 o superior).',
-    );
   }
 }

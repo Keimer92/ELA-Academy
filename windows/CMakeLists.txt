@@ -112,7 +112,7 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
 
-# Compass Go: bundle del motor de WhatsApp junto al ejecutable.
+# Compass Go: motor de WhatsApp nativo (sidecar) junto al ejecutable.
 # La carpeta la genera Compass en cada build; no editar a mano.
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/../whatsapp_engine"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
