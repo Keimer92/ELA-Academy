@@ -332,8 +332,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
       drawer: Drawer(
         width: AppNavStyle.standard.drawerWidth,
+        backgroundColor: cs.surfaceContainerLow,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.horizontal(right: Radius.circular(AppRadius.dialog)),
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(16)),
         ),
         child: SafeArea(
           child: Column(

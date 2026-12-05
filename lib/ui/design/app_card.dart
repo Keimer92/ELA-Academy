@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'app_tokens.dart';
 
-/// Contenedor base con el estilo de tarjeta de la app: superficie del tema,
-/// borde suave, radio 16 y sombra discreta.
+/// Contenedor base con el estilo de tarjeta de la app: superficie tonal de
+/// Material 3 (`surfaceContainerLow`), radio 12 y un filo muy tenue, sin sombra.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -30,12 +30,18 @@ class AppCard extends StatelessWidget {
     final radius = AppRadius.cardBorder;
 
     final decoration = BoxDecoration(
-      color: color ?? theme.colorScheme.surface,
+      color: color ??
+          (elevated
+              ? theme.colorScheme.surfaceContainerLow
+              : theme.colorScheme.surface),
       borderRadius: radius,
+      // Filo muy tenue: el fondo de la app y la superficie tonal son casi
+      // iguales en claro, y sin él las tarjetas se perderían.
       border: Border.all(
-        color: borderColor ?? theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+        color: borderColor ??
+            theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
       ),
-      boxShadow: elevated ? AppShadows.card(context) : null,
+      boxShadow: null,
     );
 
     Widget content = Padding(padding: padding, child: child);
@@ -120,13 +126,13 @@ class SectionCard extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                        color: theme.colorScheme.secondaryContainer,
                         borderRadius: AppRadius.inputBorder,
                       ),
                       child: Icon(
                         icon,
                         size: 19,
-                        color: theme.colorScheme.primary,
+                        color: theme.colorScheme.onSecondaryContainer,
                       ),
                     ),
                     const SizedBox(width: AppSpace.md),

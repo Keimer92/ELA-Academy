@@ -288,12 +288,13 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     });
   }
 
-  void _markAllPresent() {
+  /// Aplica un estado a todos los estudiantes visibles (filtrados).
+  void _markAll(String status) {
+    if (_filteredStudents.isEmpty) return;
     setState(() {
       for (final s in _filteredStudents) {
-        _attendanceMap[s.id] = 'present';
-        final orig = _originalMap[s.id] ?? '';
-        if (orig == 'present') {
+        _attendanceMap[s.id] = status;
+        if ((_originalMap[s.id] ?? '') == status) {
           _dirtyIds.remove(s.id);
         } else {
           _dirtyIds.add(s.id);
@@ -301,6 +302,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       }
     });
   }
+
+  void _markAllPresent() => _markAll('present');
 
   Future<void> _saveAll() async {
     for (final s in _filteredStudents) {
@@ -465,36 +468,49 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                     ),
                   ),
                 ] else ...[
-                  // Chips de conteo (solo chips, en su propia fila)
+                  // Chips de conteo: tocar P/A/J marca a todos los filtrados.
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _studentCountChip(theme, filtered),
-                      _statChip(const Color(0xFF22c55e), 'P', present),
-                      _statChip(const Color(0xFFef4444), 'A', absent),
-                      _statChip(const Color(0xFF3b82f6), 'J', excused),
+                      _statChip(
+                        const Color(0xFF22c55e),
+                        'P',
+                        present,
+                        onTap: filtered.isEmpty ? null : () => _markAll('present'),
+                        selected: filtered.isNotEmpty && present == filtered.length,
+                        tooltip: 'Marcar a todos como presentes',
+                      ),
+                      _statChip(
+                        const Color(0xFFef4444),
+                        'A',
+                        absent,
+                        onTap: filtered.isEmpty ? null : () => _markAll('absent'),
+                        selected: filtered.isNotEmpty && absent == filtered.length,
+                        tooltip: 'Marcar a todos como ausentes',
+                      ),
+                      _statChip(
+                        const Color(0xFF3b82f6),
+                        'J',
+                        excused,
+                        onTap: filtered.isEmpty ? null : () => _markAll('excused'),
+                        selected: filtered.isNotEmpty && excused == filtered.length,
+                        tooltip: 'Marcar a todos como justificados',
+                      ),
                       if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  // Acciones en fila de igual ancho
-                  AppControlRow(
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: filtered.isEmpty ? null : _markAllPresent,
-                        icon: const Icon(Icons.done_all, size: 16),
-                        label: const Text('Todos P', style: TextStyle(fontSize: 12)),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      ),
-                      FilledButton(
-                        onPressed: dirtyCount > 0 ? _saveAll : null,
-                        child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
-                      ),
-                    ],
+                  // Guardar ocupa toda la fila (Todos P ahora es el chip P).
+                  SizedBox(
+                    width: double.infinity,
+                    height: AppControlMetrics.controlHeight,
+                    child: FilledButton(
+                      onPressed: dirtyCount > 0 ? _saveAll : null,
+                      child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 8),
@@ -782,16 +798,35 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     return SizedBox(width: 140, child: field);
   }
 
-  Widget _statChip(Color color, String label, int count) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        border: Border.all(color: color.withValues(alpha: 0.31)),
-        borderRadius: BorderRadius.circular(8),
+  Widget _statChip(
+    Color color,
+    String label,
+    int count, {
+    VoidCallback? onTap,
+    bool selected = false,
+    String? tooltip,
+  }) {
+    final chip = InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? color.withValues(alpha: 0.18)
+              : (onTap == null ? null : color.withValues(alpha: 0.06)),
+          border: Border.all(
+            color: color.withValues(alpha: selected ? 0.55 : 0.31),
+            width: selected ? 1.4 : 1,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text('$label $count',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
       ),
-      child: Text('$label $count',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
     );
+    if (tooltip == null) return chip;
+    return Tooltip(message: tooltip, child: chip);
   }
 
   Widget _legendDot(Color color, String label) {

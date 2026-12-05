@@ -84,7 +84,9 @@ class AppRailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final fg = selected ? cs.primary : cs.onSurfaceVariant;
+    // Indicador de Material 3: pill `secondaryContainer` en el ítem activo.
+    final fg = selected ? cs.onSecondaryContainer : cs.onSurfaceVariant;
+    final labelFg = selected ? cs.onSurface : cs.onSurfaceVariant;
 
     final tile = Padding(
       padding: EdgeInsets.symmetric(
@@ -103,21 +105,7 @@ class AppRailItem extends StatelessWidget {
             height: showLabel ? style.expandedItemHeight : style.collapsedItemHeight,
             decoration: BoxDecoration(
               borderRadius: AppRadius.inputBorder,
-              gradient: selected
-                  ? LinearGradient(
-                      colors: [
-                        cs.primary.withValues(alpha: style.activeGradientStart),
-                        cs.primary.withValues(alpha: style.activeGradientEnd),
-                      ],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    )
-                  : null,
-              border: Border.all(
-                color: selected
-                    ? cs.primary.withValues(alpha: style.activeBorderAlpha)
-                    : Colors.transparent,
-              ),
+              color: selected ? cs.secondaryContainer : Colors.transparent,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -140,7 +128,7 @@ class AppRailItem extends StatelessWidget {
                         fontSize: style.labelFontSize,
                         height: 1.15,
                         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        color: fg,
+                        color: labelFg,
                       ),
                     ),
                   ),
@@ -183,16 +171,17 @@ class AppDrawerItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final fg = selected ? cs.primary : cs.onSurface;
+    final fg = selected ? cs.onSecondaryContainer : cs.onSurface;
+    final pill = BorderRadius.circular(AppRadius.pill);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
-        color: selected ? cs.primary.withValues(alpha: 0.10) : Colors.transparent,
-        borderRadius: AppRadius.inputBorder,
+        color: selected ? cs.secondaryContainer : Colors.transparent,
+        borderRadius: pill,
         child: InkWell(
           onTap: onTap,
-          borderRadius: AppRadius.inputBorder,
+          borderRadius: pill,
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpace.md,
@@ -214,8 +203,6 @@ class AppDrawerItem extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (selected)
-                  Icon(Icons.chevron_right_rounded, size: 18, color: cs.primary),
               ],
             ),
           ),

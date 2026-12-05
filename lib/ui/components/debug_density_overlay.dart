@@ -54,10 +54,13 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
     final media = MediaQuery.of(context);
     final real = media.size;
     final simWidth = _simulatedWidth;
+    // La barra de navegación del sistema queda fuera del área tocable: el chip
+    // y su popover se suben por encima de ella.
+    final bottomInset = media.padding.bottom;
 
     final chip = Positioned(
       left: 6,
-      bottom: 6,
+      bottom: 6 + bottomInset,
       child: _chip(theme),
     );
     final overlay = <Widget>[
@@ -68,7 +71,7 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
             onTap: () => setState(() => _open = false),
           ),
         ),
-      if (_open) _popover(theme, real.width),
+      if (_open) _popover(theme, real.width, bottomInset),
       chip,
     ];
 
@@ -144,11 +147,11 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
     );
   }
 
-  Widget _popover(ThemeData theme, double realWidth) {
+  Widget _popover(ThemeData theme, double realWidth, double bottomInset) {
     final cs = theme.colorScheme;
     return Positioned(
       left: 6,
-      bottom: 52,
+      bottom: 52 + bottomInset,
       child: Material(
         elevation: 12,
         color: cs.surface,

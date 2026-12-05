@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// Escala única de radios de la app (estilo macOS).
+/// Escala única de radios de la app (alineada con Material 3).
 ///
 /// Regla: no usar `BorderRadius.circular(<número>)` suelto en pantallas ni
 /// componentes; siempre uno de estos valores.
 abstract final class AppRadius {
   static const double input = 12;
   static const double button = 12;
-  static const double card = 16;
-  static const double dialog = 20;
+  static const double card = 12;
+  static const double dialog = 28;
   static const double popup = 14;
   static const double pill = 999;
 
