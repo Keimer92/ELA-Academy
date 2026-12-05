@@ -54,6 +54,27 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   static const int _loopStart = 2000;
   late final PageController _pageCtrl = PageController(initialPage: _loopStart);
 
+  /// Al cambiar el ancho (rotar o simular otra densidad) el `PageView`
+  /// recalcula la página desde los píxeles y puede saltar de panel.
+  double? _lastWidth;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.sizeOf(context).width;
+    if (_lastWidth != null && _lastWidth != width) {
+      final page = (_pageCtrl.hasClients
+              ? (_pageCtrl.page ?? _loopStart.toDouble())
+              : _loopStart.toDouble())
+          .round();
+      final target = page - (page % 2) + _section;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageCtrl.hasClients) _pageCtrl.jumpToPage(target);
+      });
+    }
+    _lastWidth = width;
+  }
+
   @override
   void initState() {
     super.initState();

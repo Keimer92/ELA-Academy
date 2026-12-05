@@ -42,6 +42,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   static const int _loopStart = 2000;
   late final PageController _pageCtrl = PageController(initialPage: _loopStart);
 
+  /// Último ancho visto: al cambiar (rotar o simular otra densidad) el
+  /// `PageView` recalcula la página desde los píxeles y puede saltar de panel.
+  double? _lastWidth;
+
   List<StudentRecord> _students = [];
   List<TeacherWithCount> _teachers = [];
   List<CursoRecord> _cursos = [];
@@ -163,6 +167,18 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       _router = router;
       _router!.routeInformationProvider.addListener(_onRouteChanged);
     }
+    final width = MediaQuery.sizeOf(context).width;
+    if (_lastWidth != null && _lastWidth != width) {
+      final page = (_pageCtrl.hasClients
+              ? (_pageCtrl.page ?? _loopStart.toDouble())
+              : _loopStart.toDouble())
+          .round();
+      final target = page - (page % 2) + (_reportMode ? 1 : 0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageCtrl.hasClients) _pageCtrl.jumpToPage(target);
+      });
+    }
+    _lastWidth = width;
   }
 
   void _onRouteChanged() {
@@ -1213,10 +1229,21 @@ Future<void> _printReport() async {
                   padding: EdgeInsets.zero,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final rawNameWidth = constraints.maxWidth - saturdays.length * 40 - 48;
-                      final nameWidth =
-                          rawNameWidth < 180 ? 180.0 : (rawNameWidth > 560 ? 560.0 : rawNameWidth);
-                      final tableWidth = nameWidth + saturdays.length * 40 + 48;
+                      // En móvil la tabla debe caber sin scroll horizontal:
+                      // ese scroll se queda con el gesto y el carrusel
+                      // Marcar↔Reporte deja de deslizarse.
+                      final narrow = constraints.maxWidth < 600;
+                      final dayW = narrow ? 32.0 : 40.0;
+                      final spacing = saturdays.length * 4.0;
+                      final rawNameWidth = constraints.maxWidth -
+                          saturdays.length * dayW -
+                          48 -
+                          spacing;
+                      final nameWidth = narrow
+                          ? rawNameWidth.clamp(64.0, 560.0)
+                          : rawNameWidth.clamp(180.0, 560.0);
+                      final tableWidth =
+                          nameWidth + saturdays.length * dayW + 48 + spacing;
                       final columns = <DataColumn>[
                         DataColumn(
                           label: SizedBox(
@@ -1226,9 +1253,34 @@ Future<void> _printReport() async {
                         ),
                         ...saturdays.map((d) {
                           final parts = d.split('-');
-                          final label = '${int.parse(parts[2])}/${kShortMonths[int.parse(parts[1]) - 1]}';
+                          final month = kShortMonths[int.parse(parts[1]) - 1];
+                          final label = '${int.parse(parts[2])}/$month';
                           return DataColumn(
-                            label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10)),
+                            label: narrow
+                                ? SizedBox(
+                                    width: dayW,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          parts[2],
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                        Text(
+                                          month,
+                                          style: TextStyle(
+                                            fontSize: 8,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10)),
                           );
                         }),
                       ];
@@ -1236,7 +1288,8 @@ Future<void> _printReport() async {
                         cells: [
                           DataCell(SizedBox(
                             width: nameWidth,
-                            child: Text('Total del día',
+                            child: Text(narrow ? 'Total' : 'Total del día',
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                           )),
                           ...dayTotals.map((t) => DataCell(Text(
@@ -1272,7 +1325,8 @@ Future<void> _printReport() async {
                                           : '';
                               return DataCell(
                                 Container(
-                                  width: 32, height: 28,
+                                  width: narrow ? 24 : 32,
+                                  height: narrow ? 26 : 28,
                                   decoration: BoxDecoration(
                                     color: bg,
                                     borderRadius: BorderRadius.circular(4),
@@ -1292,20 +1346,29 @@ Future<void> _printReport() async {
                         );
                       }).toList();
 
+                      final table = DataTable(
+                        showCheckboxColumn: false,
+                        columnSpacing: 4,
+                        headingRowHeight: narrow ? 40 : 44,
+                        dataRowMinHeight: 40,
+                        dataRowMaxHeight: 40,
+                        columns: columns,
+                        rows: [summaryRow, ...studentRows],
+                      );
+
+                      // Móvil: la tabla ya cabe a lo ancho, así el gesto
+                      // horizontal queda libre para el carrusel.
+                      if (narrow) {
+                        return SingleChildScrollView(child: table);
+                      }
                       return SingleChildScrollView(
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: SizedBox(
-                            width: tableWidth < constraints.maxWidth ? constraints.maxWidth : tableWidth,
-                            child: DataTable(
-                              showCheckboxColumn: false,
-                              columnSpacing: 4,
-                              headingRowHeight: 44,
-                              dataRowMinHeight: 40,
-                              dataRowMaxHeight: 40,
-                              columns: columns,
-                              rows: [summaryRow, ...studentRows],
-                            ),
+                            width: tableWidth < constraints.maxWidth
+                                ? constraints.maxWidth
+                                : tableWidth,
+                            child: table,
                           ),
                         ),
                       );

@@ -63,34 +63,25 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
       bottom: 6 + bottomInset,
       child: _chip(theme),
     );
-    final overlay = <Widget>[
-      if (_open)
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = false),
-          ),
-        ),
-      if (_open) _popover(theme, real.width, bottomInset),
-      chip,
-    ];
 
-    if (simWidth == null) {
-      return Stack(
-        children: [
-          Positioned.fill(child: widget.child),
-          ...overlay,
-        ],
-      );
-    }
-
-    final scale = real.width / simWidth;
-    final simSize = Size(simWidth, real.height / scale);
+    // El árbol es siempre el mismo (con o sin simulación): cambiar de preset
+    // no debe desmontar la app ni perder su estado (página, scroll, filtros).
+    final scale = simWidth == null ? 1.0 : real.width / simWidth;
+    final simSize = simWidth == null ? real : Size(simWidth, real.height / scale);
     final content = Transform.scale(
       scale: scale,
       alignment: Alignment.topLeft,
       child: MediaQuery(
-        data: media.copyWith(size: simSize),
+        // Los insets del sistema se dividen por la escala: así el `SafeArea`
+        // del contenido deja el mismo hueco físico que en el dispositivo real.
+        data: simWidth == null
+            ? media
+            : media.copyWith(
+                size: simSize,
+                padding: media.padding / scale,
+                viewPadding: media.viewPadding / scale,
+                viewInsets: media.viewInsets / scale,
+              ),
         child: SizedBox.fromSize(size: simSize, child: widget.child),
       ),
     );
@@ -106,7 +97,15 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
             ),
           ),
         ),
-        ...overlay,
+        if (_open)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = false),
+            ),
+          ),
+        if (_open) _popover(theme, real.width, bottomInset),
+        chip,
       ],
     );
   }

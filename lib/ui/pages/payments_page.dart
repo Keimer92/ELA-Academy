@@ -1120,21 +1120,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final finesTotal = _viewMode == 'grid' ? _sumStudentFines(students) : 0.0;
     final moraTotal = _viewMode == 'grid' ? _sumStudentDebt(students) : 0.0;
     final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
-    final selected = _selectedStudentId == null
-        ? null
-        : _activeStudents.firstWhereOrNull((s) => s.id == _selectedStudentId);
 
     return Scaffold(
-      floatingActionButton: isPhone && _viewMode == 'grid' && selected != null
-          ? FloatingActionButton.extended(
-              onPressed: () => _openPaymentModal(
-                selected,
-                defaultMonthIdx: _firstPendingMonthIdx(selected.id),
-              ),
-              icon: const Icon(Icons.payments_outlined),
-              label: const Text('Cobrar'),
-            )
-          : null,
       body: Column(
         children: [
           Padding(
