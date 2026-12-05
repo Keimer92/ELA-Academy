@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app_tokens.dart';
@@ -10,6 +11,22 @@ abstract final class AppBreakpoints {
 
   /// Escritorio compacto (tablets y ventanas angostas).
   static const double compact = 1180;
+}
+
+/// Medidas de controles según la plataforma.
+///
+/// En Android todo va un poco más bajo para ahorrar alto de pantalla, pero el
+/// valor es único para que botones, desplegables y pills midan lo mismo en
+/// todas las páginas.
+abstract final class AppControlMetrics {
+  static bool get compact =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Alto de controles en rejilla (desplegables y botones).
+  static double get controlHeight => compact ? 42 : 44;
+
+  /// Alto de pills y pestañas del panel.
+  static double get pillHeight => compact ? 36 : 40;
 }
 
 /// Rejilla de controles de igual ancho: [columns] por fila.
@@ -42,6 +59,12 @@ class AppControlGrid extends StatelessWidget {
     if (children.isEmpty) return const SizedBox.shrink();
     final cols = columns < 1 ? 1 : columns;
     final rows = <Widget>[];
+    // En Android se acota la altura para que todos los controles midan igual.
+    final height = itemHeight == null
+        ? null
+        : (AppControlMetrics.compact && itemHeight! > AppControlMetrics.controlHeight
+            ? AppControlMetrics.controlHeight
+            : itemHeight);
 
     for (var start = 0; start < children.length; start += cols) {
       final end = (start + cols) > children.length ? children.length : start + cols;
@@ -58,8 +81,8 @@ class AppControlGrid extends StatelessWidget {
         // faltan para que no quede un hueco a la derecha.
         final flex = isLoneLast ? cols - rowChildren.length + 1 : 1;
         var child = rowChildren[j];
-        if (itemHeight != null) {
-          child = SizedBox(height: itemHeight, child: child);
+        if (height != null) {
+          child = SizedBox(height: height, child: child);
         }
         cells.add(Expanded(flex: flex, child: child));
         if (j != rowChildren.length - 1) {

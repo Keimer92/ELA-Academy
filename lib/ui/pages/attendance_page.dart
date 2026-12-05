@@ -38,6 +38,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   bool _loading = true;
   GoRouter? _router;
 
+  /// Carrusel de modos en móvil: 0 = Marcar, 1 = Reporte.
+  static const int _loopStart = 2000;
+  late final PageController _pageCtrl = PageController(initialPage: _loopStart);
+
   List<StudentRecord> _students = [];
   List<TeacherWithCount> _teachers = [];
   List<CursoRecord> _cursos = [];
@@ -183,6 +187,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     _router?.routeInformationProvider.removeListener(_onRouteChanged);
     WidgetsBinding.instance.removeObserver(this);
     dataChangeCallbacks.remove(_onDataChange);
+    _pageCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -325,8 +330,28 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   }
 
   void _toggleReport(bool v) {
-    setState(() => _reportMode = v);
-    if (v) _loadReport();
+    if (_reportMode != v) {
+      setState(() => _reportMode = v);
+      if (v) _loadReport();
+    }
+    if (!_pageCtrl.hasClients) return;
+    final current = (_pageCtrl.page ?? _loopStart.toDouble()).round();
+    final delta = (v ? 1 : 0) - (current % 2);
+    if (delta != 0) {
+      _pageCtrl.animateToPage(
+        current + delta,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  /// El carrusel cambió de panel: se sincroniza el modo activo.
+  void _onPaneChanged(int index) {
+    final report = index.isOdd;
+    if (report == _reportMode) return;
+    setState(() => _reportMode = report);
+    if (report) _loadReport();
   }
 
   // ── Build ──
@@ -347,7 +372,17 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                 Expanded(
                   child: _loading
                       ? const AppLoader(label: 'Cargando asistencia...')
-                      : _reportMode ? _buildReport(theme, filtered, hp) : _buildMark(theme, filtered, isMobile, hp),
+                      : isMobile
+                          ? PageView.builder(
+                              controller: _pageCtrl,
+                              onPageChanged: _onPaneChanged,
+                              itemBuilder: (_, i) => i.isEven
+                                  ? _buildMark(theme, filtered, true, hp)
+                                  : _buildReport(theme, filtered, hp),
+                            )
+                          : _reportMode
+                              ? _buildReport(theme, filtered, hp)
+                              : _buildMark(theme, filtered, false, hp),
                 ),
               ],
             ),
@@ -381,32 +416,55 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!_reportMode) ...[
-                  // Fila: modo + lupa + recargar
-                  Row(
+                // Fila única: modo + fecha (o nada en reporte) + buscar.
+                Row(
+                  children: [
+                    _modeToggle(theme),
+                    const SizedBox(width: 6),
+                    if (_reportMode)
+                      const Spacer()
+                    else
+                      Expanded(child: _datePicker(theme)),
+                    const SizedBox(width: 6),
+                    SearchOverlayButton(
+                      hintText: 'Buscar estudiante...',
+                      initialQuery: _query,
+                      size: AppControlMetrics.pillHeight,
+                      onChanged: (v) {
+                        _searchCtrl.text = v;
+                        _searchCtrl.selection =
+                            TextSelection.collapsed(offset: v.length);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_reportMode) ...[
+                  AppControlRow(
                     children: [
-                      Expanded(child: _modeToggle(theme)),
-                      const SizedBox(width: 6),
-                      SearchOverlayButton(
-                        hintText: 'Buscar estudiante...',
-                        initialQuery: _query,
-                        onChanged: (v) {
-                          _searchCtrl.text = v;
-                          _searchCtrl.selection =
-                              TextSelection.collapsed(offset: v.length);
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.refresh, size: 20),
-                        tooltip: 'Recargar',
-                        onPressed: _loading ? null : () => _load(),
-                      ),
+                      _reportYearSelector(theme),
+                      _reportMonthSelector(theme),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  // Fecha a ancho completo
-                  SizedBox(width: double.infinity, child: _datePicker(theme)),
-                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: AppControlMetrics.controlHeight,
+                    child: OutlinedButton.icon(
+                      onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
+                          ? () => _printReport()
+                          : null,
+                      icon: Icon(
+                        Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
+                        size: 16,
+                      ),
+                      label: Text(
+                        Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ),
+                ] else ...[
                   // Chips de conteo (solo chips, en su propia fila)
                   Wrap(
                     spacing: 6,
@@ -423,7 +481,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                   const SizedBox(height: 8),
                   // Acciones en fila de igual ancho
                   AppControlRow(
-                    itemHeight: 44,
                     children: [
                       OutlinedButton.icon(
                         onPressed: filtered.isEmpty ? null : _markAllPresent,
@@ -438,34 +495,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                         child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                       ),
                     ],
-                  ),
-                ] else ...[
-                  Row(children: [Expanded(child: _modeToggle(theme))]),
-                  const SizedBox(height: 8),
-                  AppControlRow(
-                    itemHeight: 44,
-                    children: [
-                      _reportYearSelector(theme),
-                      _reportMonthSelector(theme),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: OutlinedButton.icon(
-                      onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
-                          ? () => _printReport()
-                          : null,
-                      icon: Icon(
-                        Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
-                        size: 16,
-                      ),
-                      label: Text(
-                        Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
                   ),
                 ],
                 const SizedBox(height: 8),
@@ -563,15 +592,15 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     return InkWell(
       onTap: () => _toggleReport(label == 'Reporte'),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        constraints: BoxConstraints(minHeight: AppControlMetrics.pillHeight),
         decoration: BoxDecoration(
           color: active ? theme.colorScheme.primary : null,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: active ? theme.colorScheme.onPrimary : null,
             )),
@@ -598,7 +627,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         }
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        constraints: BoxConstraints(minHeight: AppControlMetrics.pillHeight),
         decoration: BoxDecoration(
           border: Border.all(color: theme.dividerColor),
           borderRadius: BorderRadius.circular(8),
@@ -606,10 +636,16 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.calendar_today, size: 16),
-            const SizedBox(width: 8),
-            Text('${formatDate(_selectedDate)} · Sábado',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            const Icon(Icons.calendar_today, size: 15),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                formatDate(_selectedDate),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+              ),
+            ),
           ],
         ),
       ),

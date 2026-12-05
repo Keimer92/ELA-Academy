@@ -1264,11 +1264,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             ),
             if (_viewMode == 'grid') ...[
               const SizedBox(height: 8),
-              AppControlRow(itemHeight: 48, children: [countLabel, exonerarBtn]),
+              AppControlRow(children: [countLabel, exonerarBtn]),
               const SizedBox(height: 8),
               AppControlGrid(
                 columns: 2,
-                itemHeight: 48,
                 children: badges,
               ),
             ],
@@ -1359,7 +1358,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 40,
+        height: AppControlMetrics.pillHeight,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: active ? theme.colorScheme.primaryContainer : null,
@@ -1395,8 +1394,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     return InkWell(
       onTap: () => setState(() => _viewMode = mode),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: 12),
-        constraints: const BoxConstraints(minHeight: 40),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: 9),
+        constraints: BoxConstraints(minHeight: AppControlMetrics.pillHeight),
         decoration: BoxDecoration(
           color: active ? t.colorScheme.primaryContainer : null,
           borderRadius: BorderRadius.circular(8),

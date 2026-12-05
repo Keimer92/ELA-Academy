@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design/app_tokens.dart';
@@ -24,6 +25,15 @@ class AppTheme {
   ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final primary = isDark ? dark : light;
+    // Android tiene menos alto de pantalla útil: botones, campos y chips van
+    // un poco más compactos. El escritorio conserva sus medidas.
+    final compact = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final buttonPadding = compact
+        ? const EdgeInsets.symmetric(horizontal: 14, vertical: 9)
+        : const EdgeInsets.symmetric(horizontal: 18, vertical: 12);
+    final fieldPadding = compact
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 11)
+        : const EdgeInsets.symmetric(horizontal: 14, vertical: 16);
 
     final surface = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
     final background = isDark ? const Color(0xFF111113) : const Color(0xFFF5F5F7);
@@ -57,7 +67,7 @@ class AppTheme {
     final inputDecoration = InputDecorationTheme(
       filled: true,
       fillColor: inputFill,
-      isDense: false,
+      isDense: compact,
       labelStyle: TextStyle(color: onBackground, fontSize: 13.5),
       floatingLabelStyle: TextStyle(color: primary, fontSize: 12.5),
       hintStyle: TextStyle(color: onBackground.withValues(alpha: 0.7), fontSize: 13),
@@ -83,7 +93,7 @@ class AppTheme {
         borderRadius: BorderRadius.circular(AppRadius.input),
         borderSide: BorderSide(color: colorScheme.error, width: 1.6),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      contentPadding: fieldPadding,
     );
 
     final textTheme = TextTheme(
@@ -106,6 +116,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
       scaffoldBackgroundColor: background,
       dividerColor: outline,
       textTheme: textTheme,
@@ -166,8 +177,8 @@ class AppTheme {
           shadowColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           shape: shape,
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          minimumSize: Size(0, compact ? 36 : 40),
+          padding: buttonPadding,
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
@@ -179,8 +190,8 @@ class AppTheme {
           disabledForegroundColor: onBackground,
           elevation: 0,
           shape: shape,
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          minimumSize: Size(0, compact ? 36 : 40),
+          padding: buttonPadding,
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
@@ -189,8 +200,8 @@ class AppTheme {
           foregroundColor: primary,
           side: borderSide,
           shape: shape,
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          minimumSize: Size(0, compact ? 36 : 40),
+          padding: buttonPadding,
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
@@ -221,7 +232,11 @@ class AppTheme {
           }),
           side: WidgetStateProperty.all(borderSide),
           shape: WidgetStateProperty.all(shape),
-          padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+          padding: WidgetStateProperty.all(
+            compact
+                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
           textStyle: WidgetStateProperty.all(const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
         ),
       ),
@@ -292,7 +307,9 @@ class AppTheme {
         secondaryLabelStyle: textTheme.labelMedium,
         side: BorderSide(color: outline.withValues(alpha: 0.7)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 8, vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       ),
       tabBarTheme: TabBarThemeData(
         dividerColor: outline.withAlpha(120),

@@ -395,7 +395,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ),
       ),
-      body: widget.navigationShell,
+      body: SafeArea(
+        top: false,
+        child: widget.navigationShell,
+      ),
     );
   }
 

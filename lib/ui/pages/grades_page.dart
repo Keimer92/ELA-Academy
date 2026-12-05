@@ -990,7 +990,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          height: 44,
+          height: AppControlMetrics.controlHeight,
           child: FilledButton(
             onPressed: dirtyCount > 0 && errorCount == 0 ? _saveAll : null,
             child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
@@ -1000,7 +1000,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
-            height: 44,
+            height: AppControlMetrics.controlHeight,
             child: FilledButton.tonalIcon(
               onPressed: _handleCertClick,
               icon: const Icon(Icons.workspace_premium_outlined, size: 16),

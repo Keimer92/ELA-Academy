@@ -2492,7 +2492,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         ],
         SizedBox(
           width: double.infinity,
-          height: 44,
+          height: AppControlMetrics.controlHeight,
           child: FilledButton.icon(
             onPressed: _create,
             icon: const Icon(Icons.add, size: 18),

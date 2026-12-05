@@ -1174,7 +1174,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   Widget _sectionSwitcher(ThemeData theme) {
     return Container(
-      height: 40,
+      height: AppControlMetrics.pillHeight,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
@@ -1534,7 +1534,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             const SizedBox(height: AppSpace.md),
             SizedBox(
               width: double.infinity,
-              height: 44,
+              height: AppControlMetrics.controlHeight,
               child: FilledButton(
                 onPressed: _saveCurso,
                 child: Text(isEditing ? 'Actualizar' : 'Crear Curso'),
