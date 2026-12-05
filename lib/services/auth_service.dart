@@ -15,13 +15,23 @@ class AuthUser {
   final int? teacherId;
   final List<String> permissions;
 
+  /// Usuario real de acceso (`users.username`). Puede diferir del nombre
+  /// visible (`username`, que sale de `users.name`): los avatares y la cuenta
+  /// se guardan con esta clave.
+  final String? loginName;
+
   AuthUser({
     required this.id,
     required this.username,
     required this.role,
     this.teacherId,
     this.permissions = const [],
+    this.loginName,
   });
+
+  /// Clave con la que se guarda el avatar (el usuario de acceso).
+  String get avatarKey =>
+      (loginName == null || loginName!.trim().isEmpty) ? username : loginName!;
 
   bool get isAdmin => role == 'Administrador';
 
@@ -164,14 +174,39 @@ Future<void> initAuth() async {
 
   // El admin por defecto nace como "Admin". Si el usuario ya cambió su nombre
   // de acceso pero no el nombre visible, se usa el de acceso para que la barra
-  // y el login muestren el nombre real (p. ej. "Alder Sandoval").
+  // y el login muestren el nombre real (p. ej. "Alder Sandoval"). También se
+  // mueve el avatar que estuviera guardado con la clave vieja.
   try {
-    d.execute(
-      "UPDATE users SET name = username, updated_at = ? "
-      "WHERE sync_id = ? AND name = 'Admin' AND username IS NOT NULL "
-      "AND TRIM(username) != '' AND username != 'Admin'",
-      [now(), kDefaultAdminSyncId],
+    final admin = d.select(
+      'SELECT name, username FROM users WHERE sync_id = ? LIMIT 1',
+      [kDefaultAdminSyncId],
     );
+    if (admin.isNotEmpty) {
+      final oldName = (admin.first['name'] as String?)?.trim() ?? '';
+      final login = (admin.first['username'] as String?)?.trim() ?? '';
+      if (oldName == 'Admin' && login.isNotEmpty && login != 'Admin') {
+        final oldAvatar = d.select(
+          'SELECT value FROM settings WHERE key = ?',
+          ['avatar_${oldName.toLowerCase()}'],
+        );
+        if (oldAvatar.isNotEmpty) {
+          final newKey = 'avatar_${login.toLowerCase()}';
+          final exists = d.select('SELECT value FROM settings WHERE key = ?', [newKey]);
+          final hasValue = exists.isNotEmpty &&
+              ((exists.first['value'] as String?) ?? '').trim().isNotEmpty;
+          if (!hasValue) {
+            d.execute(
+              'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+              [newKey, oldAvatar.first['value'], now()],
+            );
+          }
+        }
+        d.execute(
+          'UPDATE users SET name = ?, updated_at = ? WHERE sync_id = ?',
+          [login, now(), kDefaultAdminSyncId],
+        );
+      }
+    }
   } catch (_) {}
 
   // Remove orphan 'teacher' user
@@ -302,6 +337,7 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
     // que las pantallas sigan filtrando alumnos por profesor.
     teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
     permissions: permissions,
+    loginName: u['username'] as String?,
   );
 }
 
@@ -311,7 +347,7 @@ Future<AuthUser?> checkAuth() async {
   try {
     final d = await getDb();
     final rows = d.select(
-      'SELECT id, name, role, permissions, is_teacher FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, name, username, role, permissions, is_teacher FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
       [stored.userId],
     );
     if (rows.isEmpty) {
@@ -332,6 +368,7 @@ Future<AuthUser?> checkAuth() async {
       role: u['role'] as String,
       teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
       permissions: permissions,
+      loginName: u['username'] as String?,
     );
   } catch (_) {
     await clearStoredAuth();

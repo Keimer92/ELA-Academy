@@ -395,6 +395,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     String? passwordError = 'Requerido';
     var obscurePassword = true;
     var isTeacher = false;
+    var usernameTouched = false;
     Country selectedCountry = kDefaultCountry;
     String? selectedAvatar;
     String? avatarError;
@@ -480,16 +481,28 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   TextField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline)),
+                    onChanged: (v) {
+                      if (usernameTouched) return;
+                      final text = v.trim();
+                      usernameCtrl.value = TextEditingValue(
+                        text: text,
+                        selection: TextSelection.collapsed(offset: text.length),
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                   TextField(
                     controller: usernameCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Usuario (login)',
-                      hintText: 'Igual al nombre si se deja vacío',
-                      helperText: 'Solo para iniciar sesión; el nombre visible es el de arriba.',
+                      hintText: 'Se llena con el nombre',
+                      helperText: 'Puedes cambiarlo si quieres personalizarlo.',
                       prefixIcon: Icon(Icons.account_circle_outlined),
                     ),
+                    onChanged: (v) {
+                      usernameTouched = v.trim().isNotEmpty &&
+                          v.trim() != nameCtrl.text.trim();
+                    },
                   ),
                   const SizedBox(height: 12),
                   SwitchListTile.adaptive(
@@ -671,6 +684,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         ? List<String>.from(jsonDecode(user.permissions!) as List)
         : <String>[];
     var isTeacher = user.isTeacher;
+    var usernameTouched = (user.username ?? '').trim().isNotEmpty &&
+        (user.username ?? '').trim() != user.name.trim();
     String? selectedAvatar = AvatarStore.of(user.username ?? user.name);
 
     final result = await showDialog<Map<String, String?>>(
@@ -740,8 +755,14 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       prefixIcon: const Icon(Icons.person_outline),
                       errorText: nameError,
                     ),
-                    onChanged: (_) {
+                    onChanged: (v) {
                       if (nameError != null) setDialogState(() => nameError = null);
+                      if (usernameTouched) return;
+                      final text = v.trim();
+                      usernameCtrl.value = TextEditingValue(
+                        text: text,
+                        selection: TextSelection.collapsed(offset: text.length),
+                      );
                     },
                   ),
                   const SizedBox(height: 16),
@@ -764,9 +785,13 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       controller: usernameCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Usuario (login)',
-                        helperText: 'Solo para iniciar sesión; el nombre visible es el de arriba.',
+                        helperText: 'Puedes cambiarlo si quieres personalizarlo.',
                         prefixIcon: Icon(Icons.account_circle_outlined),
                       ),
+                      onChanged: (v) {
+                        usernameTouched = v.trim().isNotEmpty &&
+                            v.trim() != nameCtrl.text.trim();
+                      },
                     ),
                     const SizedBox(height: 16),
                   ] else ...[
@@ -948,7 +973,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   'name': newName,
                   'username': isTeacher
                       ? (user.username ?? newName)
-                      : usernameCtrl.text.trim(),
+                      : (usernameCtrl.text.trim().isEmpty
+                          ? newName
+                          : usernameCtrl.text.trim()),
                   'role': selectedRole != user.role ? selectedRole : user.role,
                   'permissions': finalPerms,
                   'avatar': selectedAvatar ?? '',
