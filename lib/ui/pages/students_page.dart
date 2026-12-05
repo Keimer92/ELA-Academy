@@ -122,6 +122,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Map<int, String> get _cursoMap =>
       {for (final c in _cursos) c.id: c.name};
 
+  /// Modalidad del curso: el alumno la hereda, no se elige aparte.
+  String? modalityOf(int? cursoId) => _cursos
+      .cast<CursoRecord?>()
+      .firstWhere((c) => c?.id == cursoId, orElse: () => null)
+      ?.modality;
+
   List<StudentRecord> get _filtered {
     if (_filterTeacherLocked && !_hasTeacherMatch) return [];
     var items = _allStudents;
@@ -311,14 +317,36 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     if (!mounted) return null;
 
     // La modalidad se hereda del curso elegido.
-    String? modality = initial?.modality;
-    if (cursoId != null) {
-      final curso = _cursos.cast<CursoRecord?>().firstWhere(
-            (c) => c?.id == cursoId,
-            orElse: () => null,
-          );
-      if (curso?.modality != null) modality = curso!.modality;
+    String? modality = modalityOf(cursoId) ?? initial?.modality;
+
+    /// Profesores que ya dan clase en el curso (según sus alumnos). Si el curso
+    /// todavía no tiene alumnos se ofrece el catálogo completo.
+    List<TeacherWithCount> teachersIn(int? cId) {
+      if (cId == null) return _teachers;
+      final ids = _allStudents
+          .where((s) =>
+              s.cursoId == cId && s.status != 'inactive' && s.teacherId != null)
+          .map((s) => s.teacherId!)
+          .toSet();
+      if (ids.isEmpty) return _teachers;
+      return _teachers.where((t) => ids.contains(t.id)).toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     }
+
+    /// Nivel que el profesor tiene actualmente con sus alumnos del curso.
+    String? levelOf(int? cId, int? tId) {
+      if (cId == null || tId == null) return null;
+      final counts = <String, int>{};
+      for (final s in _allStudents) {
+        if (s.cursoId != cId || s.teacherId != tId) continue;
+        final l = s.level;
+        if (l != null && l.isNotEmpty) counts[l] = (counts[l] ?? 0) + 1;
+      }
+      if (counts.isEmpty) return null;
+      return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    }
+
+    final staffLocked = isStaff && !isEdit;
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -408,31 +436,17 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<int>(
-                    initialValue: _teachers.any((t) => t.id == teacherId) ? teacherId : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Profesor',
-                      prefixIcon: Icon(Icons.school_outlined, size: 20),
-                    ),
-                    items: (isStaff && !isEdit && teacherId != null
-                            ? _teachers.where((t) => t.id == teacherId)
-                            : _teachers)
-                        .map((t) => DropdownMenuItem(
-                      value: t.id,
-                      child: Text(t.name, overflow: TextOverflow.ellipsis),
-                    )).toList(),
-                    onChanged: (isStaff && !isEdit)
-                        ? null
-                        : (v) => setDState(() => teacherId = v),
-                  ),
-                  const SizedBox(height: 16),
+                  // Cascada: Curso → Profesor → Nivel. La modalidad la pone
+                  // el curso, así que no se elige aparte.
                   DropdownButtonFormField<int>(
                     key: ValueKey('curso_$cursoId'),
                     initialValue: _cursos.any((c) => c.id == cursoId) ? cursoId : null,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Curso',
-                      prefixIcon: Icon(Icons.class_outlined, size: 20),
-                      helperText: 'Un curso es una generación por modalidad',
+                      prefixIcon: const Icon(Icons.class_outlined, size: 20),
+                      helperText: modality == null
+                          ? 'Sin curso: la modalidad la define el curso'
+                          : 'Modalidad del curso: $modality',
                     ),
                     items: _cursos
                         .where((c) => c.status == 'active' || c.id == cursoId)
@@ -446,12 +460,47 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         .toList(),
                     onChanged: (v) => setDState(() {
                       cursoId = v;
-                      final c = _cursos.cast<CursoRecord?>().firstWhere(
-                            (c) => c?.id == v,
-                            orElse: () => null,
-                          );
-                      modality = c?.modality;
+                      modality = modalityOf(v);
+                      if (!staffLocked) {
+                        final allowed =
+                            teachersIn(v).map((t) => t.id).toSet();
+                        if (teacherId == null || !allowed.contains(teacherId)) {
+                          teacherId =
+                              allowed.length == 1 ? allowed.first : null;
+                        }
+                      }
+                      final auto = levelOf(cursoId, teacherId);
+                      if (auto != null) level = auto;
                     }),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<int>(
+                    key: ValueKey('teacher_$cursoId$teacherId'),
+                    initialValue: teachersIn(cursoId)
+                            .any((t) => t.id == teacherId)
+                        ? teacherId
+                        : null,
+                    decoration: InputDecoration(
+                      labelText: 'Profesor',
+                      prefixIcon: const Icon(Icons.school_outlined, size: 20),
+                      helperText: cursoId == null
+                          ? 'Elige el curso para ver sus profesores'
+                          : 'Solo profesores con alumnos en este curso',
+                    ),
+                    items: (staffLocked && teacherId != null
+                            ? _teachers.where((t) => t.id == teacherId)
+                            : teachersIn(cursoId))
+                        .map((t) => DropdownMenuItem(
+                      value: t.id,
+                      child: Text(t.name, overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: staffLocked
+                        ? null
+                        : (v) => setDState(() {
+                              teacherId = v;
+                              final auto = levelOf(cursoId, v);
+                              if (auto != null) level = auto;
+                            }),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
@@ -460,7 +509,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     decoration: const InputDecoration(
                       labelText: 'Nivel *',
                       prefixIcon: Icon(Icons.bar_chart_outlined, size: 20),
-                      helperText: 'Nivel que cursa el estudiante dentro del curso',
+                      helperText: 'Por defecto, el nivel que lleva el profesor',
                     ),
                     items: _levels.map((l) => DropdownMenuItem(
                       value: l.name,
@@ -469,22 +518,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Requerido' : null,
                     onChanged: (v) => setDState(() => level = v),
-                  ),
-                  const SizedBox(height: 16),
-                  InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Modalidad',
-                      prefixIcon: Icon(Icons.schedule_outlined, size: 20),
-                      helperText: 'Se hereda del curso',
-                    ),
-                    child: Text(
-                      modality ?? 'Selecciona un curso',
-                      style: TextStyle(
-                        color: modality == null
-                            ? Theme.of(ctx).colorScheme.onSurfaceVariant
-                            : null,
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(

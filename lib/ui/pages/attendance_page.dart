@@ -306,11 +306,20 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
 
   /// Aplica un estado a todos los estudiantes visibles (filtrados).
   void _markAll(String status) {
-    if (_filteredStudents.isEmpty) return;
+    final list = _filteredStudents;
+    if (list.isEmpty) return;
+    // Si todos los filtrados ya tienen ese estado, el segundo toque lo quita:
+    // vuelven a quedar sin marcar (y sin guardar si no tenían asistencia).
+    final clear = list.every((s) => (_attendanceMap[s.id] ?? '') == status);
     setState(() {
-      for (final s in _filteredStudents) {
-        _attendanceMap[s.id] = status;
-        if ((_originalMap[s.id] ?? '') == status) {
+      for (final s in list) {
+        final target = clear ? '' : status;
+        if (target.isEmpty) {
+          _attendanceMap.remove(s.id);
+        } else {
+          _attendanceMap[s.id] = target;
+        }
+        if ((_originalMap[s.id] ?? '') == target) {
           _dirtyIds.remove(s.id);
         } else {
           _dirtyIds.add(s.id);
@@ -497,7 +506,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                         present,
                         onTap: filtered.isEmpty ? null : () => _markAll('present'),
                         selected: filtered.isNotEmpty && present == filtered.length,
-                        tooltip: 'Marcar a todos como presentes',
+                        tooltip: 'Marcar todos como presentes · tocar de nuevo para quitar',
                       ),
                       _statChip(
                         const Color(0xFFef4444),
@@ -505,7 +514,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                         absent,
                         onTap: filtered.isEmpty ? null : () => _markAll('absent'),
                         selected: filtered.isNotEmpty && absent == filtered.length,
-                        tooltip: 'Marcar a todos como ausentes',
+                        tooltip: 'Marcar todos como ausentes · tocar de nuevo para quitar',
                       ),
                       _statChip(
                         const Color(0xFF3b82f6),
@@ -513,7 +522,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                         excused,
                         onTap: filtered.isEmpty ? null : () => _markAll('excused'),
                         selected: filtered.isNotEmpty && excused == filtered.length,
-                        tooltip: 'Marcar a todos como justificados',
+                        tooltip: 'Marcar todos como justificados · tocar de nuevo para quitar',
                       ),
                       if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
                     ],
