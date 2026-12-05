@@ -40,13 +40,19 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   CursoRecord? _editingCurso;
   final _formKey = GlobalKey<FormState>();
-  final _formAnchorKey = GlobalKey();
+  final _cursosScrollCtrl = ScrollController();
   final _startCtrl = TextEditingController();
   final _endCtrl = TextEditingController();
   final Set<int> _newEnroll = {};
   String? _formModality;
   int? _formStartYear;
   int? _formEndYear;
+
+  /// Panel visible en móvil: 0 = Cursos, 1 = Niveles. El PageView es infinito,
+  /// así que se desliza de uno a otro sin tope en ninguna dirección.
+  int _section = 0;
+  static const int _loopStart = 2000;
+  late final PageController _pageCtrl = PageController(initialPage: _loopStart);
 
   @override
   void initState() {
@@ -58,6 +64,8 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   @override
   void dispose() {
     dataChangeCallbacks.remove(_onDataChange);
+    _pageCtrl.dispose();
+    _cursosScrollCtrl.dispose();
     _startCtrl.dispose();
     _endCtrl.dispose();
     super.dispose();
@@ -222,16 +230,16 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _newEnroll.clear();
     });
     // El formulario está arriba de la lista de cursos: sin esto, al pulsar
-    // «Editar» desde una fila inferior no se ve ningún cambio.
+    // «Editar» desde una fila inferior no se ve ningún cambio. En móvil,
+    // además, hay que volver al panel de Cursos si el usuario está en Niveles.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final ctx = _formAnchorKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
+      if (_section != 0) _goToSection(0);
+      if (_cursosScrollCtrl.hasClients) {
+        _cursosScrollCtrl.animateTo(
+          0,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
-          alignment: 0.0,
         );
       }
     });
@@ -1021,70 +1029,38 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
         if (isMobile) {
           return Scaffold(
-            body: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.lg,
-                AppSpace.md,
-                AppSpace.lg,
-                AppSpace.xxl,
-              ),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppPageHeader(
-                  title: 'Niveles y cursos',
-                  subtitle: subtitle,
-                  icon: Icons.layers_outlined,
-                  padding: const EdgeInsets.only(bottom: AppSpace.lg),
-                ),
-                SectionCard(
-                  title: 'Niveles',
-                  subtitle: 'Solo lectura',
-                  icon: Icons.layers_outlined,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final l in _levels)
-                        _levelRow(theme, l, compact: true),
-                    ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg,
+                    AppSpace.md,
+                    AppSpace.lg,
+                    AppSpace.sm,
                   ),
-                ),
-                const SizedBox(height: AppSpace.lg),
-                SectionCard(
-                  title: 'Cursos',
-                  subtitle: _editingCurso == null
-                      ? 'Crea el próximo curso'
-                      : 'Editando ${_editingCurso!.name}',
-                  icon: Icons.class_outlined,
-                  padding: const EdgeInsets.all(AppSpace.md),
-                  child: Container(
-                    key: _formAnchorKey,
-                    child: _buildForm(theme, isMobile: true),
-                  ),
-                ),
-                if (_editingCurso == null && _unassigned.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.md),
-                  _enrollHint(theme),
-                ],
-                const SizedBox(height: AppSpace.lg),
-                if (_cursos.isEmpty)
-                  AppCard(
+                  child: AppPageHeader(
+                    title: 'Niveles y cursos',
+                    subtitle: subtitle,
+                    icon: Icons.layers_outlined,
                     padding: EdgeInsets.zero,
-                    child: AppEmptyState(
-                      icon: Icons.class_outlined,
-                      title: 'Sin cursos registrados',
-                      message: 'Crea el primer curso con el formulario de arriba.',
-                      compact: true,
-                    ),
-                  )
-                else
-                  AppCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (final c in _cursos)
-                          _cursoRow(theme, c, compact: true),
-                      ],
-                    ),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                  child: _sectionSwitcher(theme),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Expanded(
+                  child: PageView.builder(
+                    controller: _pageCtrl,
+                    onPageChanged: (i) =>
+                        setState(() => _section = i.isEven ? 0 : 1),
+                    itemBuilder: (_, i) => i.isEven
+                        ? _buildCursosPane(theme)
+                        : _buildLevelsPane(theme),
+                  ),
+                ),
               ],
             ),
           );
@@ -1120,6 +1096,151 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           ),
         );
       },
+    );
+  }
+
+  // ── Paneles móviles (carrusel infinito Cursos ↔ Niveles) ──
+
+  Widget _buildCursosPane(ThemeData theme) {
+    return ListView(
+      controller: _cursosScrollCtrl,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        0,
+        AppSpace.lg,
+        AppSpace.xxl,
+      ),
+      children: [
+        SectionCard(
+          title: 'Cursos',
+          subtitle: _editingCurso == null
+              ? 'Crea el próximo curso'
+              : 'Editando ${_editingCurso!.name}',
+          icon: Icons.class_outlined,
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: _buildForm(theme, isMobile: true),
+        ),
+        if (_editingCurso == null && _unassigned.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.md),
+          _enrollHint(theme),
+        ],
+        const SizedBox(height: AppSpace.lg),
+        if (_cursos.isEmpty)
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: AppEmptyState(
+              icon: Icons.class_outlined,
+              title: 'Sin cursos registrados',
+              message: 'Crea el primer curso con el formulario de arriba.',
+              compact: true,
+            ),
+          )
+        else
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final c in _cursos) _cursoRow(theme, c, compact: true),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLevelsPane(ThemeData theme) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        0,
+        AppSpace.lg,
+        AppSpace.xxl,
+      ),
+      children: [
+        SectionCard(
+          title: 'Niveles',
+          subtitle: 'Solo lectura · ${_levels.length} niveles',
+          icon: Icons.layers_outlined,
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final l in _levels) _levelRow(theme, l, compact: true),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionSwitcher(ThemeData theme) {
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          _sectionTab(theme, 0, 'Cursos', Icons.class_outlined, _cursos.length),
+          _sectionTab(theme, 1, 'Niveles', Icons.layers_outlined, _levels.length),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTab(
+    ThemeData theme,
+    int section,
+    String label,
+    IconData icon,
+    int count,
+  ) {
+    final cs = theme.colorScheme;
+    final active = _section == section;
+    final color = active ? cs.primary : cs.onSurfaceVariant;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _goToSection(section),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? cs.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: color,
+                ),
+              ),
+              const SizedBox(width: 6),
+              AppBadge.neutral('$count', dense: true),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Lleva el carrusel al panel indicado, conservando el desliz horizontal.
+  void _goToSection(int section) {
+    if (_section == section || !_pageCtrl.hasClients) return;
+    final current = (_pageCtrl.page ?? _loopStart.toDouble()).round();
+    _pageCtrl.animateToPage(
+      current + (section - (current % 2)),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -1305,6 +1426,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           Divider(height: 1, color: theme.dividerColor),
           Expanded(
             child: ListView(
+              controller: _cursosScrollCtrl,
               padding: EdgeInsets.zero,
               children: [
                 Padding(
@@ -1314,7 +1436,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     AppSpace.lg,
                     AppSpace.sm,
                   ),
-                  child: Container(key: _formAnchorKey, child: _buildForm(theme)),
+                  child: _buildForm(theme),
                 ),
                 if (_editingCurso == null && _students.isNotEmpty)
                   Padding(

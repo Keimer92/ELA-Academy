@@ -1104,13 +1104,15 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!_staffMode) ...[
+        // En móvil se omite: es informativo y ocupa la parte alta de la
+        // pantalla, donde la lista de personas necesita el espacio.
+        if (!_staffMode && !isMobile) ...[
         // Staff permissions section
         Padding(
-          padding: EdgeInsets.fromLTRB(
-            isMobile ? AppSpace.md : AppSpace.lg,
+          padding: const EdgeInsets.fromLTRB(
             AppSpace.lg,
-            isMobile ? AppSpace.md : AppSpace.lg,
+            AppSpace.lg,
+            AppSpace.lg,
             AppSpace.md,
           ),
           child: Builder(builder: (_) {
@@ -1148,16 +1150,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               onPressed: _openStaffPerms,
               child: const Text('Ver'),
             );
-            if (isMobile) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  info,
-                  const SizedBox(height: AppSpace.sm),
-                  verButton,
-                ],
-              );
-            }
             return Row(
               children: [
                 Expanded(child: info),
@@ -1167,8 +1159,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             );
           }),
         ),
-        ],
         Divider(height: 1, color: theme.dividerColor),
+        ],
         Expanded(
           child: _visibleUsers.isEmpty
               ? _buildEmpty(theme)
