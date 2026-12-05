@@ -13,11 +13,19 @@ class SyncHistoryEntry {
   final int pulled;
   final String? error;
 
+  /// Desglose por tabla de lo que viajó en este sync (`payment`, `student`…).
+  final Map<String, int> pushedByTable;
+  final Map<String, int> pulledByTable;
+  final Map<String, int> deletedByTable;
+
   const SyncHistoryEntry({
     required this.time,
     this.pushed = 0,
     this.pulled = 0,
     this.error,
+    this.pushedByTable = const {},
+    this.pulledByTable = const {},
+    this.deletedByTable = const {},
   });
 
   Map<String, dynamic> toJson() => {
@@ -25,7 +33,19 @@ class SyncHistoryEntry {
         'p': pushed,
         'u': pulled,
         if (error != null) 'e': error,
+        if (pushedByTable.isNotEmpty) 'pt': pushedByTable,
+        if (pulledByTable.isNotEmpty) 'ut': pulledByTable,
+        if (deletedByTable.isNotEmpty) 'dt': deletedByTable,
       };
+
+  static Map<String, int> _counts(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, int>{};
+    raw.forEach((key, value) {
+      if (key is String && value is num) out[key] = value.toInt();
+    });
+    return out;
+  }
 
   factory SyncHistoryEntry.fromJson(Map<String, dynamic> json) {
     return SyncHistoryEntry(
@@ -33,6 +53,9 @@ class SyncHistoryEntry {
       pushed: (json['p'] as num?)?.toInt() ?? 0,
       pulled: (json['u'] as num?)?.toInt() ?? 0,
       error: json['e'] as String?,
+      pushedByTable: _counts(json['pt']),
+      pulledByTable: _counts(json['ut']),
+      deletedByTable: _counts(json['dt']),
     );
   }
 }
@@ -207,6 +230,9 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
         time: DateTime.now(),
         pushed: result.pushed,
         pulled: result.pulled,
+        pushedByTable: result.pushedByTable,
+        pulledByTable: result.pulledByTable,
+        deletedByTable: result.deletedByTable,
       ));
     } catch (e) {
       debugPrint('[SYNC] ERROR: $e');

@@ -126,31 +126,17 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
           height: 36,
           child: Stack(
             clipBehavior: Clip.none,
+            alignment: Alignment.center,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: waState.status == 'error'
-                        ? AppColors.of(context).danger.withValues(alpha: 0.35)
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.08),
-                  ),
-                  color: waState.status == 'error'
-                      ? AppColors.of(context).dangerSurface
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.04),
-                ),
-                child: WhatsAppIcon(
-                  size: 18,
-                  color: waState.status == 'error'
-                      ? AppColors.of(context).danger
-                      : waState.status == 'connected'
-                          ? kWhatsAppGreen
-                          : waState.status == 'connecting' || waState.status == 'qr'
-                              ? kWhatsAppGreen.withValues(alpha: 0.5)
-                              : theme.colorScheme.onSurface.withValues(alpha: 0.43),
-                ),
+              WhatsAppIcon(
+                size: 20,
+                color: waState.status == 'error'
+                    ? AppColors.of(context).danger
+                    : waState.status == 'connected'
+                        ? kWhatsAppGreen
+                        : waState.status == 'connecting' || waState.status == 'qr'
+                            ? kWhatsAppGreen.withValues(alpha: 0.5)
+                            : theme.colorScheme.onSurface.withValues(alpha: 0.43),
               ),
               Positioned(
                 top: -2,

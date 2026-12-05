@@ -264,11 +264,19 @@ class D1SyncResult {
   /// local). Se descartan una a una para que el resto del pull sí se aplique.
   final int failed;
 
+  /// Desglose por tabla de lo que realmente viajó en este sync.
+  final Map<String, int> pushedByTable;
+  final Map<String, int> pulledByTable;
+  final Map<String, int> deletedByTable;
+
   const D1SyncResult({
     this.pushed = 0,
     this.pulled = 0,
     this.deleted = 0,
     this.failed = 0,
+    this.pushedByTable = const {},
+    this.pulledByTable = const {},
+    this.deletedByTable = const {},
   });
 }
 
@@ -448,6 +456,7 @@ class D1SyncEngine {
 
     final data = <String, List<Map<String, dynamic>>>{};
     var pushed = 0;
+    final pushedByTable = <String, int>{};
     String? newestPushed;
 
     for (final spec in d1Tables) {
@@ -470,6 +479,7 @@ class D1SyncEngine {
       }
       data[spec.name] = payload;
       pushed += payload.length;
+      pushedByTable[spec.name] = payload.length;
     }
 
     final deletionRows = d.select('SELECT table_name, sync_id FROM sync_deletions');
@@ -501,6 +511,8 @@ class D1SyncEngine {
     var pulled = 0;
     var deleted = 0;
     var failed = 0;
+    final pulledByTable = <String, int>{};
+    final deletedByTable = <String, int>{};
 
     final rowsByTable = (pull['rows'] as Map<String, dynamic>?) ?? const {};
     for (final spec in d1Tables) {
@@ -512,7 +524,10 @@ class D1SyncEngine {
         // usuarios para el mismo profesor…) no puede tumbar el pull entero:
         // los settings, que van al final, nunca llegarían.
         try {
-          if (_applyPulledRow(d, spec, Map<String, dynamic>.from(raw))) pulled++;
+          if (_applyPulledRow(d, spec, Map<String, dynamic>.from(raw))) {
+            pulled++;
+            pulledByTable[spec.name] = (pulledByTable[spec.name] ?? 0) + 1;
+          }
         } catch (e) {
           failed++;
           debugPrint('[SYNC] fila descartada en ${spec.name}: $e');
@@ -527,7 +542,10 @@ class D1SyncEngine {
         final table = raw['tabla'] as String?;
         final pk = raw['pk'];
         if (table == null || pk is! List || pk.isEmpty) continue;
-        if (_applyTombstone(d, table, pk)) deleted++;
+        if (_applyTombstone(d, table, pk)) {
+          deleted++;
+          deletedByTable[table] = (deletedByTable[table] ?? 0) + 1;
+        }
       }
     }
 
@@ -556,6 +574,9 @@ class D1SyncEngine {
       pulled: pulled,
       deleted: deleted,
       failed: failed,
+      pushedByTable: pushedByTable,
+      pulledByTable: pulledByTable,
+      deletedByTable: deletedByTable,
     );
   }
 
