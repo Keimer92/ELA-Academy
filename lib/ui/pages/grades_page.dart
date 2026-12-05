@@ -57,6 +57,56 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   bool _levelInitialized = false;
   int? _focusedStudentId;
 
+  /// Carrusel infinito de niveles en móvil.
+  static const int _levelLoopStart = 2000;
+  PageController? _levelCtrl;
+  double? _lastWidth;
+
+  /// Página inicial del carrusel alineada con el nivel seleccionado.
+  PageController _levelController(int levelCount) {
+    final existing = _levelCtrl;
+    if (existing != null) return existing;
+    final n = levelCount < 1 ? 1 : levelCount;
+    final base = _levelLoopStart - (_levelLoopStart % n);
+    return _levelCtrl = PageController(initialPage: base + _selectedLevelIndex);
+  }
+
+  void _goToLevel(int index) {
+    if (index == _selectedLevelIndex) return;
+    setState(() => _selectedLevelIndex = index);
+    final ctrl = _levelCtrl;
+    final n = _levelNames.length;
+    if (ctrl == null || !ctrl.hasClients || n == 0) return;
+    final current = (ctrl.page ?? _levelLoopStart.toDouble()).round();
+    final base = current - (current % n);
+    final page = base + index;
+    if (page != current) {
+      ctrl.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.sizeOf(context).width;
+    if (_lastWidth != null && _lastWidth != width) {
+      final ctrl = _levelCtrl;
+      final n = _levelNames.length;
+      if (ctrl != null && ctrl.hasClients && n > 0) {
+        final current = (ctrl.page ?? _levelLoopStart.toDouble()).round();
+        final target = current - (current % n) + _selectedLevelIndex;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && ctrl.hasClients) ctrl.jumpToPage(target);
+        });
+      }
+    }
+    _lastWidth = width;
+  }
+
   static const double _rowExtent = 48;
 
   TextEditingController _cellCtrl(String key, double? val) {
@@ -276,6 +326,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
     _tableScroll.dispose();
+    _levelCtrl?.dispose();
     _disposeCellCtrls();
     dataChangeCallbacks.remove(_onDataChange);
     super.dispose();
@@ -903,7 +954,25 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     children: [
                       _buildLevelTabs(theme, levels),
                       const SizedBox(height: 4),
-                      Expanded(child: _buildMobileGradeList(theme, filtered, levels)),
+                      Expanded(
+                        child: levels.isEmpty
+                            ? const Center(child: Text('No hay niveles'))
+                            : PageView.builder(
+                                controller: _levelController(levels.length),
+                                onPageChanged: (i) {
+                                  final idx = i % levels.length;
+                                  if (idx != _selectedLevelIndex) {
+                                    setState(() => _selectedLevelIndex = idx);
+                                  }
+                                },
+                                itemBuilder: (_, i) => _buildMobileGradeList(
+                                  theme,
+                                  filtered,
+                                  levels,
+                                  levelIndex: i % levels.length,
+                                ),
+                              ),
+                      ),
                     ],
                   )
                 : Padding(
@@ -1145,7 +1214,9 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   }
 
   Widget _buildLevelTabs(ThemeData theme, List<String> levels) {
-    if (_selectedLevelIndex >= levels.length) _selectedLevelIndex = 0;
+    if (levels.isNotEmpty && _selectedLevelIndex >= levels.length) {
+      _selectedLevelIndex = 0;
+    }
     return SizedBox(
       height: 40,
       child: ListView(
@@ -1158,7 +1229,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               child: ChoiceChip(
                 label: Text(levels[i], style: const TextStyle(fontSize: 12)),
                 selected: i == _selectedLevelIndex,
-                onSelected: (_) => setState(() => _selectedLevelIndex = i),
+                onSelected: (_) => _goToLevel(i),
                 visualDensity: VisualDensity.compact,
               ),
             ),
@@ -1167,11 +1238,17 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     );
   }
 
-  Widget _buildMobileGradeList(ThemeData theme, List<StudentRecord> filtered, List<String> levels) {
-    if (levels.isEmpty || _selectedLevelIndex >= levels.length) {
+  Widget _buildMobileGradeList(
+    ThemeData theme,
+    List<StudentRecord> filtered,
+    List<String> levels, {
+    int? levelIndex,
+  }) {
+    final index = levelIndex ?? _selectedLevelIndex;
+    if (levels.isEmpty || index >= levels.length) {
       return const Center(child: Text('No hay niveles'));
     }
-    final selectedLevel = levels[_selectedLevelIndex];
+    final selectedLevel = levels[index];
     return filtered.isEmpty
         ? const Center(child: Text('No hay estudiantes activos'))
         : ListView.builder(

@@ -46,12 +46,21 @@ class InfoPage extends StatelessWidget {
 
 // ─────────────────────────── HERO ───────────────────────────
 
-class _Hero extends StatelessWidget {
+class _Hero extends StatefulWidget {
   const _Hero({required this.isMobile});
   final bool isMobile;
 
   @override
+  State<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends State<_Hero> {
+  /// La versión sale de `pubspec.yaml` (ver `AppVersion`), no se escribe a mano.
+  late final Future<String> _version = AppVersion.loadLabel();
+
+  @override
   Widget build(BuildContext context) {
+    final isMobile = widget.isMobile;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
@@ -86,7 +95,7 @@ class _Hero extends StatelessWidget {
           alignment: isMobile ? WrapAlignment.center : WrapAlignment.start,
           children: [
             FutureBuilder<String>(
-              future: AppVersion.loadLabel(),
+              future: _version,
               builder: (context, snap) {
                 final v = snap.data;
                 return _GlassChip(

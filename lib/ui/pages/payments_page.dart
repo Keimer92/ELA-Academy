@@ -74,6 +74,53 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   static const double _phoneBreak = 600;
   static const double _compactBreak = 1000;
 
+  /// Carrusel infinito de modos en móvil: 0 = Pagos, 1 = Pendientes,
+  /// 2 = Ganancias.
+  static const int _modeLoopStart = 3000;
+  static const List<String> _modeOrder = ['grid', 'pending', 'earnings'];
+  late final PageController _modeCtrl =
+      PageController(initialPage: _modeLoopStart + _modeIndex);
+
+  /// Al cambiar el ancho (rotar o simular otra densidad) el `PageView`
+  /// recalcula la página desde los píxeles y puede saltar de modo.
+  double? _lastWidth;
+
+  int get _modeIndex => _modeOrder.indexOf(_viewMode).clamp(0, 2);
+
+  void _selectMode(String mode) {
+    if (_viewMode != mode) setState(() => _viewMode = mode);
+    if (!_modeCtrl.hasClients) return;
+    final target = _modeOrder.indexOf(mode);
+    if (target < 0) return;
+    final current = (_modeCtrl.page ?? _modeLoopStart.toDouble()).round();
+    final base = current - (current % 3);
+    final page = base + target;
+    if (page != current) {
+      _modeCtrl.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.sizeOf(context).width;
+    if (_lastWidth != null && _lastWidth != width) {
+      final current = (_modeCtrl.hasClients
+              ? (_modeCtrl.page ?? _modeLoopStart.toDouble())
+              : _modeLoopStart.toDouble())
+          .round();
+      final target = current - (current % 3) + _modeIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _modeCtrl.hasClients) _modeCtrl.jumpToPage(target);
+      });
+    }
+    _lastWidth = width;
+  }
+
   String _money(double value, {bool decimals = false}) =>
       'C\$${value.toStringAsFixed(decimals ? 2 : 0)}';
 
@@ -100,6 +147,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
+    _modeCtrl.dispose();
     dataChangeCallbacks.remove(_onDataChange);
     super.dispose();
   }
@@ -1146,7 +1194,19 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           Expanded(
             child: _loading
                 ? const AppLoader(label: 'Cargando pagos...')
-                : _buildContent(theme, students),
+                : isPhone
+                    ? PageView.builder(
+                        controller: _modeCtrl,
+                        onPageChanged: (i) {
+                          final mode = _modeOrder[i % 3];
+                          if (mode != _viewMode) {
+                            setState(() => _viewMode = mode);
+                          }
+                        },
+                        itemBuilder: (_, i) =>
+                            _buildContent(theme, students, i % 3),
+                      )
+                    : _buildContent(theme, students),
           ),
         ],
       ),
@@ -1385,7 +1445,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final active = _viewMode == mode;
     final t = Theme.of(context);
     return InkWell(
-      onTap: () => setState(() => _viewMode = mode),
+      onTap: () => _selectMode(mode),
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 18, vertical: 9),
         constraints: BoxConstraints(minHeight: AppControlMetrics.pillHeight),
@@ -1504,8 +1564,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  CONTENT
   // ═══════════════════════════════════════════════════════
 
-  Widget _buildContent(ThemeData theme, List<StudentRecord> students) {
-    switch (_viewMode) {
+  Widget _buildContent(ThemeData theme, List<StudentRecord> students, [int? modeIndex]) {
+    final mode = modeIndex == null ? _viewMode : _modeOrder[modeIndex % 3];
+    switch (mode) {
       case 'earnings':
         return _buildEarnings(theme);
       case 'pending':
