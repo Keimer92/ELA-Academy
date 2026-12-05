@@ -11,6 +11,7 @@ import '../services/auth_service.dart';
 import '../services/avatar_store.dart';
 import '../services/sync_provider.dart';
 import '../services/update_service.dart';
+import '../services/welcome_store.dart';
 import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
@@ -95,6 +96,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         // Con sesión iniciada no se muestra la bienvenida: se va directo al
         // inicio, que es donde el usuario ya estaba antes de cerrar la app.
         if (authUser != null && uri == '/welcome') return '/';
+        // La bienvenida es solo de la primera vez: ya vista, cualquier visita
+        // a esa ruta cae en el login.
+        if (authUser == null && uri == '/welcome' && WelcomeStore.seen) {
+          return '/login';
+        }
         if (authUser == null && notifier.closedByUser && uri == '/welcome') {
           return '/login';
         }
@@ -102,7 +108,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
 
       if (authUser == null) {
-        return notifier.closedByUser ? '/login' : '/welcome';
+        if (notifier.closedByUser || WelcomeStore.seen) return '/login';
+        return '/welcome';
       }
 
       final basePath = '/${uri.split('/').where((s) => s.isNotEmpty).firstOrNull ?? ''}';

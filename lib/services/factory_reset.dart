@@ -1,4 +1,5 @@
 import '../database/database.dart';
+import 'welcome_store.dart';
 
 const _allTables = [
   'sync_deletions',
@@ -26,4 +27,7 @@ Future<void> factoryReset() async {
   }
   d.execute('PRAGMA foreign_keys = ON');
   await recreateSchema(d);
+  // Tras restaurar a cero la app queda como recién instalada: la bienvenida
+  // debe volver a mostrarse en el siguiente arranque.
+  await WelcomeStore.reset();
 }

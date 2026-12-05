@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart' show kAppName;
 import '../../services/d1_sync.dart';
 import '../../services/sync_provider.dart';
+import '../../services/welcome_store.dart';
 import '../design/app_tokens.dart';
 
 /// Pantalla de bienvenida que se muestra al arrancar la app.
@@ -95,6 +96,9 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
   void _finish(String phase) {
     _stepTimer?.cancel();
     if (!mounted) return;
+    // Ya se cumplió el arranque inicial: en los próximos inicios, sin sesión,
+    // se irá directo al login en vez de repetir la bienvenida y su sync.
+    unawaited(WelcomeStore.markSeen());
     setState(() {
       _phase = phase;
       _message = phase == 'ready'
