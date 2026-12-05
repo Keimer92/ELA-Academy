@@ -312,7 +312,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: _buildAvatar(
-                  username: currentUser.avatarKey,
+                  username: currentUser.username,
                   size: 38,
                 ),
               ),
@@ -740,7 +740,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildAvatar(username: currentUser.avatarKey, size: 30),
+              _buildAvatar(username: currentUser.username, size: 30),
               const SizedBox(width: AppSpace.sm),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 140),
@@ -797,7 +797,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               Row(
                 children: [
                   _buildAvatar(
-                    username: currentUser.avatarKey,
+                    username: currentUser.username,
                     size: 44,
                     large: true,
                   ),
@@ -837,7 +837,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(u['name'] as String,
+                      Text((u['username'] as String?) ?? (u['name'] as String),
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                       Text(u['role'] as String,
                           style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),

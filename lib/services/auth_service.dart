@@ -10,15 +10,13 @@ const _storageKey = 'school_tracker_auth';
 
 class AuthUser {
   final int id;
+
+  /// Identidad visible de la cuenta: `users.username` (el campo «Usuario»).
+  /// Si una cuenta vieja no tiene usuario, cae al nombre.
   final String username;
   final String role;
   final int? teacherId;
   final List<String> permissions;
-
-  /// Usuario real de acceso (`users.username`). Puede diferir del nombre
-  /// visible (`username`, que sale de `users.name`): los avatares y la cuenta
-  /// se guardan con esta clave.
-  final String? loginName;
 
   AuthUser({
     required this.id,
@@ -26,12 +24,7 @@ class AuthUser {
     required this.role,
     this.teacherId,
     this.permissions = const [],
-    this.loginName,
   });
-
-  /// Clave con la que se guarda el avatar (el usuario de acceso).
-  String get avatarKey =>
-      (loginName == null || loginName!.trim().isEmpty) ? username : loginName!;
 
   bool get isAdmin => role == 'Administrador';
 
@@ -327,17 +320,24 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
     permissions = await _resolveStaffPermissions(u['permissions'] as String?);
   }
   if (remember) {
-    await storeAuth(u['id'] as int, u['name'] as String, u['role'] as String);
+    final loginName = (u['username'] as String?)?.trim();
+    await storeAuth(
+      u['id'] as int,
+      (loginName != null && loginName.isNotEmpty) ? loginName : u['name'] as String,
+      u['role'] as String,
+    );
   }
+  final loginName = (u['username'] as String?)?.trim();
   return AuthUser(
     id: u['id'] as int,
-    username: u['name'] as String,
+    username: (loginName != null && loginName.isNotEmpty)
+        ? loginName
+        : u['name'] as String,
     role: u['role'] as String,
     // El profesor es la propia fila de `users`: su id hace de teacher_id para
     // que las pantallas sigan filtrando alumnos por profesor.
     teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
     permissions: permissions,
-    loginName: u['username'] as String?,
   );
 }
 
@@ -362,13 +362,15 @@ Future<AuthUser?> checkAuth() async {
     if (u['role'] as String == 'Staff') {
       permissions = await _resolveStaffPermissions(u['permissions'] as String?);
     }
+    final loginName = (u['username'] as String?)?.trim();
     return AuthUser(
       id: u['id'] as int,
-      username: u['name'] as String,
+      username: (loginName != null && loginName.isNotEmpty)
+          ? loginName
+          : u['name'] as String,
       role: u['role'] as String,
       teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
       permissions: permissions,
-      loginName: u['username'] as String?,
     );
   } catch (_) {
     await clearStoredAuth();

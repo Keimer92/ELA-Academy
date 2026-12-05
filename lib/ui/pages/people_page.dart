@@ -325,7 +325,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       final user = _users.firstWhere((u) => u.id == userId);
       await updateAppUserPassword(userId, sha256Hex(result['newPassword']!));
       if (mounted) {
-        AppSnack.success(context, 'Contraseña de "${user.name}" actualizada');
+        AppSnack.success(context, 'Contraseña de "${user.username ?? user.name}" actualizada');
       }
     }
   }
@@ -334,6 +334,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
 
   Future<void> _delete(PersonRow u) async {
     final teacherId = u.isTeacher ? u.id : null;
+    final displayName = u.username ?? u.name;
     if (teacherId != null) {
       final studentCount = await countStudentsForTeacher(teacherId);
       if (studentCount > 0) {
@@ -345,7 +346,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           icon: Icons.block_outlined,
           maxWidth: 420,
           content: Text(
-            'La persona "${u.name}" tiene $studentCount estudiante'
+            'La persona "$displayName" tiene $studentCount estudiante'
             '${studentCount != 1 ? 's' : ''} asignado${studentCount != 1 ? 's' : ''}.\n\n'
             'Reasigna los estudiantes antes de continuar.',
           ),
@@ -364,9 +365,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       context,
       title: 'Eliminar persona',
       message: teacherId != null
-          ? '¿Eliminar a "${u.name}" y su perfil de profesor?\n\n'
+          ? '¿Eliminar a "$displayName" y su perfil de profesor?\n\n'
               'Se eliminarán ambos registros. No tiene estudiantes asignados.'
-          : '¿Eliminar a "${u.name}"?',
+          : '¿Eliminar a "$displayName"?',
     );
     if (ok == true) {
       await deleteAppUser(u.id);
@@ -374,8 +375,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         AppSnack.success(
           context,
           teacherId != null
-              ? 'Profesor "${u.name}" eliminado'
-              : 'Persona "${u.name}" eliminada',
+              ? 'Profesor "$displayName" eliminado'
+              : 'Persona "$displayName" eliminada',
         );
       }
       await _load();
@@ -698,7 +699,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AppDialogFrame(
           title: 'Editar usuario',
-          subtitle: '${user.name} · rol, permisos y seguridad',
+          subtitle: '${user.username ?? user.name} · rol, permisos y seguridad',
           icon: Icons.manage_accounts_outlined,
           maxWidth: 440,
           content: ConstrainedBox(
@@ -1273,16 +1274,16 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            u.name,
+                            u.username ?? u.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (u.username != null && u.username!.isNotEmpty)
+                          if (u.name.trim() != (u.username ?? u.name).trim())
                             Text(
-                              '@${u.username}',
+                              u.name,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: cs.onSurfaceVariant,
                               ),
@@ -1388,7 +1389,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           dataRowMinHeight: 52,
           dataRowMaxHeight: 52,
           columns: const [
-            DataColumn(label: Text('Nombre', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
+            DataColumn(label: Text('Usuario', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
             DataColumn(label: Text('Rol', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
             DataColumn(label: Text('Permisos', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
             DataColumn(label: Text('Vinculado a', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
@@ -1403,7 +1404,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 children: [
                   UserAvatar(username: u.username ?? u.name, size: 30),
                   const SizedBox(width: 10),
-                  Text(u.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+                  Text(u.username ?? u.name, style: const TextStyle(fontWeight: FontWeight.w500)),
                 ],
               )),
               DataCell(_roleBadge(u.role)),

@@ -346,7 +346,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
           final colors = AppColors.of(ctx);
           return AppDialogFrame(
             title: 'Recuperar acceso',
-            subtitle: 'Cuenta: ${user.name}',
+            subtitle: 'Cuenta: ${user.username ?? user.name}',
             icon: Icons.lock_reset,
             maxWidth: 420,
             content: Column(
@@ -562,7 +562,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       .map((u) => Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              '${u.name} — ${u.role}',
+                              '${u.username ?? u.name} — ${u.role}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -591,7 +591,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              '${u.name} — ${u.role}',
+                              '${u.username ?? u.name} — ${u.role}',
                               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                               overflow: TextOverflow.ellipsis,
                             ),

@@ -957,13 +957,17 @@ Future<List<TeacherWithCount>> getTeachers() async {
         "  WHERE deleted_at IS NULL AND status = 'active' GROUP BY teacher_id) s "
         'ON s.teacher_id = u.id '
         'WHERE u.is_teacher = 1 AND u.deleted_at IS NULL '
-        'ORDER BY u.name ASC',
+        'ORDER BY COALESCE(NULLIF(u.username, \'\'), u.name) ASC',
       )
       .map((r) {
+        final username = (r['username'] as String?)?.trim();
+        final displayName = (username != null && username.isNotEmpty)
+            ? username
+            : r['name'] as String;
         return TeacherWithCount(
           id: r['id'] as int,
           syncId: r['sync_id'] as String?,
-          name: r['name'] as String,
+          name: displayName,
           email: r['email'] as String?,
           phone: r['phone'] as String?,
           address: r['address'] as String?,
