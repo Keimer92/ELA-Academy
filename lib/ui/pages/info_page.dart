@@ -524,6 +524,7 @@ class _UpdatesCard extends StatefulWidget {
 
 class _UpdatesCardState extends State<_UpdatesCard> {
   String _version = '';
+  UpdateInfo? _remote;
   DateTime? _lastCheck;
   bool _busy = false;
 
@@ -536,12 +537,15 @@ class _UpdatesCardState extends State<_UpdatesCard> {
   Future<void> _load() async {
     final label = await AppVersion.loadLabel();
     final last = await UpdateService.lastCheck();
-    if (mounted) {
-      setState(() {
-        _version = label;
-        _lastCheck = last;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _version = label;
+      _lastCheck = last;
+    });
+    // El manifiesto remoto puede tardar (o fallar sin conexión): se pinta
+    // aparte para no dejar la tarjeta en blanco mientras tanto.
+    final remote = await UpdateService.fetchLatest();
+    if (mounted && remote != null) setState(() => _remote = remote);
   }
 
   String _since(DateTime? d) {
@@ -558,9 +562,11 @@ class _UpdatesCardState extends State<_UpdatesCard> {
     setState(() => _busy = true);
     final result = await UpdateService.check(force: true);
     if (!mounted) return;
-    setState(() => _busy = false);
-    await _load();
-    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (result.latest != null) _remote = result.latest;
+      if (result.status != UpdateStatus.error) _lastCheck = DateTime.now();
+    });
     if (result.status == UpdateStatus.error) {
       AppSnack.error(
         context,
@@ -605,7 +611,7 @@ class _UpdatesCardState extends State<_UpdatesCard> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _version.isEmpty ? 'Versión instalada' : 'Versión $_version',
+                _version.isEmpty ? 'Instalada' : 'Instalada $_version',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -613,11 +619,21 @@ class _UpdatesCardState extends State<_UpdatesCard> {
                 ),
               ),
               Text(
-                _since(_lastCheck),
+                _remote == null
+                    ? 'Publicada: sin datos del servidor'
+                    : 'Publicada: ${_remote!.label}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: cs.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                _since(_lastCheck),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.75),
                 ),
               ),
             ],

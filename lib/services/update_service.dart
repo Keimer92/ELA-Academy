@@ -282,6 +282,24 @@ class UpdateService {
   static Future<DateTime?> lastCheck() async =>
       DateTime.tryParse(await getSetting(_keyLastCheck) ?? '');
 
+  /// Lee el manifiesto publicado sin evaluarlo ni guardarlo. Sirve para mostrar
+  /// la versión remota junto a la instalada en la página de información.
+  static Future<UpdateInfo?> fetchLatest() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client.getUrl(Uri.parse(kUpdateManifestUrl));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      if (response.statusCode != HttpStatus.ok) return null;
+      final body = await response.transform(utf8.decoder).join();
+      return UpdateInfo.tryParse(jsonDecode(body));
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   /// Descarga el paquete de la plataforma actual y verifica su SHA-256.
   static Future<File> download(
     UpdateInfo info, {

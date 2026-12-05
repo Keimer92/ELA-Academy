@@ -252,8 +252,28 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     final result = await _showEditForm(p);
     if (result == null) return;
     final updatedName = result['name'] ?? p.name;
+    final wasTeacher = p.isTeacher;
+    final nowTeacher = result['isTeacher'] == '1';
+
+    // Quitar el rol de profesor dejaría a sus alumnos sin profesor válido.
+    if (wasTeacher && !nowTeacher) {
+      final count = await countStudentsForTeacher(p.id);
+      if (count > 0) {
+        if (mounted) {
+          AppSnack.error(
+            context,
+            'No puedes quitarle el rol de profesor: tiene $count estudiante'
+            '${count == 1 ? '' : 's'} asignado${count == 1 ? '' : 's'}. '
+            'Reasígnalos primero.',
+          );
+        }
+        return;
+      }
+      await deleteTeacher(p.id);
+    }
+
     String? updatedUsername;
-    if (p.isTeacher) {
+    if (nowTeacher) {
       updatedUsername = await updateTeacher(
         p.id,
         name: updatedName,
@@ -264,11 +284,11 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     }
     // El id de la persona es también el de su cuenta: actualizar el rol aquí
     // cubre tanto a profesores como a usuarios independientes.
-    if (!_staffMode || !p.isTeacher) {
+    if (!_staffMode || !nowTeacher) {
       await updateAppUser(
         p.id,
-        name: p.isTeacher ? null : result['name'],
-        username: p.isTeacher ? null : result['username'],
+        name: nowTeacher ? null : result['name'],
+        username: nowTeacher ? null : result['username'],
         role: _staffMode ? null : result['role'],
         permissions: _staffMode ? null : result['permissions'],
       );
@@ -649,7 +669,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     final parsedPerms = user.permissions != null
         ? List<String>.from(jsonDecode(user.permissions!) as List)
         : <String>[];
-    final isTeacher = user.isTeacher;
+    var isTeacher = user.isTeacher;
     String? selectedAvatar = AvatarStore.of(user.username ?? user.name);
 
     final result = await showDialog<Map<String, String?>>(
@@ -724,6 +744,20 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     },
                   ),
                   const SizedBox(height: 16),
+                  SwitchListTile.adaptive(
+                    value: isTeacher,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('¿Es profesor?'),
+                    subtitle: Text(
+                      isTeacher
+                          ? 'Al desactivarlo conserva su cuenta, pero deja de dar clase.'
+                          : 'Actívalo para que también aparezca como profesor.',
+                    ),
+                    onChanged: _staffMode
+                        ? null
+                        : (v) => setDialogState(() => isTeacher = v),
+                  ),
+                  const SizedBox(height: 8),
                   if (!isTeacher) ...[
                     TextField(
                       controller: usernameCtrl,
@@ -922,6 +956,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   'email': emailCtrl.text.trim(),
                   'phone': phoneLocal.isEmpty ? '' : '${selectedCountry.dial} $phoneLocal',
                   'address': addressCtrl.text.trim(),
+                  'isTeacher': isTeacher ? '1' : '0',
                 });
               },
               child: const Text('Guardar'),
@@ -1405,6 +1440,15 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   }
 
   Widget _linkedLabel(PersonRow u, ThemeData theme) {
+    // Un administrador que también da clase se muestra como profesor: su rol
+    // ya aparece en la columna «Rol».
+    if (u.isTeacher) {
+      return AppBadge.success(
+        'Profesor',
+        icon: Icons.school_outlined,
+        dense: true,
+      );
+    }
     if (u.role == 'Administrador') {
       return Text(
         'Sistema',
@@ -1412,13 +1456,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           fontStyle: FontStyle.italic,
           color: theme.colorScheme.onSurfaceVariant,
         ),
-      );
-    }
-    if (u.isTeacher) {
-      return AppBadge.success(
-        'Profesor',
-        icon: Icons.school_outlined,
-        dense: true,
       );
     }
     return Text(
