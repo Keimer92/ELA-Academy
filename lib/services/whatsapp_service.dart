@@ -72,8 +72,8 @@ class WhatsappService {
     final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
     final canonical = _canonicalEngine();
 
-    // El sidecar resuelve Node y el bundle por su cuenta: si está, no hace
-    // falta ninguna ruta más.
+    // El sidecar lleva el motor nativo dentro: si está, no hace falta
+    // resolver Node ni el bundle.
     _hostPath = await _resolveHost(exeDir, canonical);
     if (_hostPath != null) return;
 
@@ -204,8 +204,8 @@ class WhatsappService {
     final authDir = '${dir.path}/whatsapp_auth';
     await Directory(authDir).create(recursive: true);
 
-    // Sidecar: mismo supervisor que los proyectos Go. Resuelve Node y el
-    // bundle, y reenvía el protocolo sin cambios.
+    // Sidecar: mismo supervisor que los proyectos Go, con el motor nativo
+    // dentro. Reenvía el protocolo sin cambios.
     if (_hostPath != null) {
       await _spawn(
         _hostPath!,

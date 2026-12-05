@@ -7,7 +7,7 @@
 - **Local DB:** raw sqlite3 (`sqlite3` + `sqlite3_flutter_libs`, no codegen)
 - **Remote DB:** Cloudflare D1 via shared kit (now inside Compass at `D:\Mis Proyectos\Go + Wails v3\Compass Go UX\kit-d1`), instance `ela-academy-flutter`
 - **Auth:** Local SHA-256 (offline only)
-- **WhatsApp:** Node.js sidecar (`@whiskeysockets/baileys`) via `dart:io` Process
+- **WhatsApp:** sidecar nativo de Compass Go (`whatsapp-host.exe`, Go + `whatsmeow`, sin Node) via `dart:io` Process
 - **Platforms:** Android + Windows (WhatsApp: Windows only)
 
 ## Architecture
@@ -19,7 +19,7 @@
 - `lib/ui/components/` — Shared widgets (ConfirmDialog)
 - `lib/ui/themes/` — 9 acentos macOS + theme provider (modo sistema/claro/oscuro)
 - `lib/router/` — GoRouter config with auth redirect guard
-- `whatsapp_engine/` — carpeta **generada** por Compass Go (no versionada): `index.js` (bundle single-file) + `node.exe`. No editar a mano.
+- `whatsapp_engine/` — carpeta **generada** por Compass Go (no versionada): `whatsapp-host.exe` (sidecar con el motor nativo dentro). No editar a mano.
 
 ## Conventions
 - No comments in code unless necessary
@@ -58,7 +58,7 @@
 | `lib/ui/components/user_avatar.dart` | `UserAvatar` (imagen o inicial) + `showAvatarPicker` (grid de `assets/avatars/`) |
 | `lib/ui/components/country_phone_field.dart` | `CountryPhoneField` (bandera + código de país, Nicaragua por defecto), `kCountries`, `composePhone` / `countryFromPhone` / `phoneLocalPart` — teléfonos normalizados a `+<código><número>` para WhatsApp |
 | `lib/ui/components/brand_icons.dart` | `CloudflareIcon` / `WhatsAppIcon` (SVG de `assets/brand/`, tintados con `colorFilter`) + `kCloudflareOrange` / `kWhatsAppGreen` |
-| `lib/services/whatsapp_service.dart` | Node.js process manager for WhatsApp |
+| `lib/services/whatsapp_service.dart` | WhatsApp process manager (prefiere `whatsapp-host.exe`; cae a Node si no existe) |
 | `lib/services/whatsapp_provider.dart` | whatsAppStateProvider (StateNotifier) + pending auto-send |
 | `lib/services/sync_provider.dart` | SyncStateNotifier (StateNotifier), debounced auto-sync, full sync logic |
 | `lib/services/d1_sync.dart` | D1 client + `D1SyncEngine` (push/pull, cursores, tombstones, FKs por `sync_id`) + `D1Config` sobre la tabla local `d1_config` |
@@ -72,8 +72,7 @@
 | `lib/ui/themes/app_theme.dart` | 9 acentos macOS (`blue`…`slate`), fondos neutros, textTheme + todos los component themes |
 | `lib/ui/themes/theme_provider.dart` | `themeModeProvider` (default `system`), `activeThemeProvider` (default `blue`), `parseThemeMode`, aliases legacy |
 | `lib/ui/pages/payments_page.dart` | Full Tauri parity — pestañas Pagos · Pendientes · Ganancias; Pagos y Pendientes usan SplitLayout (lista de estudiantes a la izquierda, detalle a la derecha) |
-| `whatsapp_engine/index.js` | **Generado por Compass** — bundle single-file del motor canónico (gitignored) |
-| `whatsapp_engine/node.exe` | **Generado por Compass** — sidecar Node del motor (gitignored) |
+| `whatsapp_engine/whatsapp-host.exe` | **Generado por Compass** — sidecar con el motor nativo (gitignored) |
 | `use-whatsapp-engine` | Marcador (vacío) que le dice a Compass que el proyecto usa el motor |
 | `windows/CMakeLists.txt` | Instala `whatsapp_engine/` junto al exe; `project(ela_academy)` / `BINARY_NAME "ela_academy"` (nombre técnico del exe) |
 

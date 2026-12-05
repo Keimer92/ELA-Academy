@@ -47,8 +47,9 @@ Estudiantes · Docentes · Niveles · Pagos · Asistencia · Calificaciones · R
   desde un solo `app_theme.dart`.
 - **Sincronización bilateral** con cursores y *tombstones*: dos equipos pueden
   registrar datos sin conexión y reconciliar al volver.
-- **WhatsApp desde el escritorio** con un sidecar Node.js (Baileys) que se
-  gestiona desde la barra superior: QR, código de vinculación y últimos envíos.
+- **WhatsApp desde el escritorio** con el motor nativo de Compass Go (Go +
+  `whatsmeow`, empaquetado como sidecar autocontenido) que se gestiona desde la
+  barra superior: QR, código de vinculación y últimos envíos.
 - **Asistente de primera configuración**: conexión al worker, prueba de
   credenciales y primera sincronización guiadas.
 
@@ -61,7 +62,7 @@ Estudiantes · Docentes · Niveles · Pagos · Asistencia · Calificaciones · R
 | Rutas | `go_router` 14 (ShellRoute + NavigationRail) |
 | BD local | `sqlite3` nativo, sin ORM ni codegen |
 | Nube | Cloudflare D1 mediante el kit de sincronización de Compass Go (instancia `ela-academy-flutter`) |
-| WhatsApp | Sidecar Node.js con `@whiskeysockets/baileys` |
+| WhatsApp | Sidecar nativo de Compass Go (`whatsapp-host.exe`, Go + `whatsmeow`) |
 | Documentos | Plantilla PPTX → PDF/PNG vía PowerPoint COM (PowerShell) |
 | Plataformas | Android · Windows |
 
@@ -70,7 +71,8 @@ Estudiantes · Docentes · Niveles · Pagos · Asistencia · Calificaciones · R
 - [Flutter 3.38+](https://docs.flutter.dev/get-started/install) con Dart 3.10+
 - Android SDK (para compilar el APK) y JDK 17–21
 - Windows 10+ para la variante de escritorio y el envío por WhatsApp
-- Node.js 20+ (lo aporta el motor de WhatsApp de Compass Go)
+- Node.js 20+ solo para el tooling de Flutter/Compass (el motor de WhatsApp ya
+  no lo necesita: es un binario Go autocontenido)
 
 ## Compilar
 
@@ -84,8 +86,8 @@ flutter build windows
 flutter build apk --release
 ```
 
-> La carpeta `whatsapp_engine/` la genera Compass Go (bundle + `node.exe`); no
-> se edita a mano ni se versiona.
+> La carpeta `whatsapp_engine/` la genera Compass Go (`whatsapp-host.exe` con el
+> motor nativo dentro); no se edita a mano ni se versiona.
 
 ## Estructura
 
