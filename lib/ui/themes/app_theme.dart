@@ -56,6 +56,14 @@ class AppTheme {
       surface: surface,
       onSurface: onSurface,
       outline: outline,
+      // Superficies tonales M3 en clave neutra: `fromSeed` las tiñe del color
+      // primario y las tarjetas/diálogos se verían violetas.
+      surfaceContainerLow:
+          isDark ? const Color(0xFF1F1F22) : const Color(0xFFFAFAFC),
+      surfaceContainer:
+          isDark ? const Color(0xFF242428) : const Color(0xFFF2F2F5),
+      surfaceContainerHigh:
+          isDark ? const Color(0xFF2A2A2E) : const Color(0xFFFFFFFF),
       surfaceContainerHighest: subtle,
     );
 
@@ -329,12 +337,23 @@ class AppTheme {
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surface,
-        selectedIconTheme: IconThemeData(color: primary, size: 22),
-        unselectedIconTheme: IconThemeData(color: onBackground, size: 22),
-        selectedLabelTextStyle: textTheme.labelSmall?.copyWith(color: primary, fontWeight: FontWeight.w600),
-        unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(color: onBackground),
-        indicatorColor: primary.withValues(alpha: 0.14),
-        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.input)),
+        selectedIconTheme: IconThemeData(
+          color: colorScheme.onSecondaryContainer,
+          size: 22,
+        ),
+        unselectedIconTheme: IconThemeData(
+          color: colorScheme.onSurfaceVariant,
+          size: 22,
+        ),
+        selectedLabelTextStyle: textTheme.labelSmall?.copyWith(
+          color: onSurface,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelTextStyle: textTheme.labelSmall?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
+        indicatorColor: colorScheme.secondaryContainer,
+        indicatorShape: const StadiumBorder(),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: primary,

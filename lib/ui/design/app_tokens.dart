@@ -36,17 +36,6 @@ abstract final class AppDurations {
 
 /// Sombras suaves reutilizables.
 abstract final class AppShadows {
-  static List<BoxShadow> card(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? 0.30 : 0.05),
-        blurRadius: 18,
-        offset: const Offset(0, 6),
-      ),
-    ];
-  }
-
   static List<BoxShadow> dialog(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return [
