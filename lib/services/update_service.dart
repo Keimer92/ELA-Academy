@@ -278,6 +278,10 @@ class UpdateService {
   /// Marca una versión como omitida para no volver a ofrecerla.
   static Future<void> skip(UpdateInfo info) => setSetting(_keySkipped, info.id);
 
+  /// Última comprobación guardada (para diagnóstico en la UI).
+  static Future<DateTime?> lastCheck() async =>
+      DateTime.tryParse(await getSetting(_keyLastCheck) ?? '');
+
   /// Descarga el paquete de la plataforma actual y verifica su SHA-256.
   static Future<File> download(
     UpdateInfo info, {

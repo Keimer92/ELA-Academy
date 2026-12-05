@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../database/database.dart' show kAppName;
 import '../../services/app_version.dart';
 import '../../services/logo_store.dart';
+import '../../services/update_service.dart';
+import '../components/update_dialog.dart';
 import '../design/app_card.dart';
+import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 
 class InfoPage extends StatelessWidget {
@@ -29,6 +32,8 @@ class InfoPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _Hero(isMobile: isMobile),
+                const SizedBox(height: AppSpace.lg),
+                const _UpdatesCard(),
                 const SizedBox(height: AppSpace.xl),
                 const _Stats(),
                 const SizedBox(height: AppSpace.xl),
@@ -501,6 +506,163 @@ class _Credits extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ────────────────────── ACTUALIZACIONES ──────────────────────
+
+/// Versión instalada + comprobación manual. La versión sale de `pubspec.yaml`
+/// (`AppVersion`), la misma fuente que usa el actualizador.
+class _UpdatesCard extends StatefulWidget {
+  const _UpdatesCard();
+
+  @override
+  State<_UpdatesCard> createState() => _UpdatesCardState();
+}
+
+class _UpdatesCardState extends State<_UpdatesCard> {
+  String _version = '';
+  DateTime? _lastCheck;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final label = await AppVersion.loadLabel();
+    final last = await UpdateService.lastCheck();
+    if (mounted) {
+      setState(() {
+        _version = label;
+        _lastCheck = last;
+      });
+    }
+  }
+
+  String _since(DateTime? d) {
+    if (d == null) return 'Aún no se ha comprobado';
+    final diff = DateTime.now().difference(d);
+    if (diff.inMinutes < 1) return 'Comprobada hace un momento';
+    if (diff.inMinutes < 60) return 'Comprobada hace ${diff.inMinutes} min';
+    if (diff.inHours < 24) return 'Comprobada hace ${diff.inHours} h';
+    return 'Comprobada hace ${diff.inDays} d';
+  }
+
+  Future<void> _check() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final result = await UpdateService.check(force: true);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await _load();
+    if (!mounted) return;
+    if (result.status == UpdateStatus.error) {
+      AppSnack.error(
+        context,
+        result.error ?? 'No se pudo comprobar la actualización.',
+      );
+      return;
+    }
+    if (result.status == UpdateStatus.upToDate) {
+      AppSnack.success(
+        context,
+        'Ya tienes la última versión${_version.isEmpty ? '' : ' ($_version)'}.',
+      );
+      return;
+    }
+    await showUpdateDialog(context, result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    final info = Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: cs.primary.withValues(alpha: 0.10),
+            borderRadius: AppRadius.inputBorder,
+          ),
+          child: Icon(
+            Icons.system_update_alt_rounded,
+            size: 20,
+            color: cs.primary,
+          ),
+        ),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _version.isEmpty ? 'Versión instalada' : 'Versión $_version',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                _since(_lastCheck),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final button = FilledButton.tonal(
+      onPressed: _busy ? null : _check,
+      child: _busy
+          ? const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Text(
+              'Buscar actualizaciones',
+              style: TextStyle(fontSize: 12),
+            ),
+    );
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 460) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                info,
+                const SizedBox(height: AppSpace.sm),
+                SizedBox(width: double.infinity, child: button),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: info),
+              const SizedBox(width: AppSpace.md),
+              button,
+            ],
+          );
+        },
       ),
     );
   }
