@@ -7,6 +7,7 @@ import 'database/database_provider.dart';
 import 'router/app_router.dart' show appRouterProvider;
 import 'services/auth_provider.dart';
 import 'services/sync_provider.dart';
+import 'ui/components/debug_density_overlay.dart';
 import 'ui/themes/app_theme.dart';
 import 'ui/themes/theme_provider.dart';
 
@@ -63,6 +64,8 @@ class ElaAcademyApp extends ConsumerWidget {
               locale: _kLocale,
               supportedLocales: _kSupportedLocales,
               localizationsDelegates: _kLocalizationsDelegates,
+              builder: (context, child) =>
+                  DebugDensityOverlay(child: child ?? const SizedBox.shrink()),
             ),
           );
         },
