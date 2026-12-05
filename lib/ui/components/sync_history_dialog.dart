@@ -64,7 +64,6 @@ class _SyncHistoryDialog extends ConsumerWidget {
         child: _body(context, theme, state),
       ),
       actions: [
-        _resyncButton(context, ref, state),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cerrar'),
@@ -83,43 +82,6 @@ class _SyncHistoryDialog extends ConsumerWidget {
   }
 }
 
-Widget _resyncButton(BuildContext context, WidgetRef ref, SyncState state,
-    {bool compact = false}) {
-  return TextButton.icon(
-    onPressed: state.syncing
-        ? null
-        : () async {
-            final ok = await showAppDialog<bool>(
-              context,
-              title: 'Reenviar todo',
-              subtitle: 'Fuerza una subida completa al servidor',
-              icon: Icons.cloud_upload_outlined,
-              maxWidth: 420,
-              content: const Text(
-                'Se enviarán de nuevo todos los registros locales al servidor, '
-                'sin importar cuándo se modificaron.\n\n'
-                'Úsalo si otro dispositivo no ve datos que aquí sí existen. '
-                'Puede tardar más que una sincronización normal.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('Cancelar'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('Reenviar'),
-                ),
-              ],
-            );
-            if (ok != true) return;
-            await ref.read(syncStateProvider.notifier).resyncAll();
-          },
-    icon: const Icon(Icons.cloud_upload_outlined, size: 16),
-    label: Text('Reenviar todo', style: TextStyle(fontSize: compact ? 12 : 14)),
-  );
-}
-
 Widget _actionsBar(BuildContext context, WidgetRef ref, SyncState state) {
   final theme = Theme.of(context);
   return Container(
@@ -136,7 +98,6 @@ Widget _actionsBar(BuildContext context, WidgetRef ref, SyncState state) {
         runSpacing: 8,
         alignment: WrapAlignment.end,
         children: [
-          _resyncButton(context, ref, state, compact: true),
           TextButton(
             onPressed: () => Navigator.of(context).maybePop(),
             child: const Text('Cerrar', style: TextStyle(fontSize: 12)),

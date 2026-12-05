@@ -22,27 +22,19 @@ class WhatsAppTopbarButton extends ConsumerStatefulWidget {
 }
 
 class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   OverlayEntry? _overlay;
   final _buttonKey = GlobalKey();
-
-  late final AnimationController _pulseCtrl;
-  late final Animation<double> _pulse;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _pulseCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
-    _pulse = Tween<double>(begin: 1, end: 0.4).animate(
-      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
-    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _pulseCtrl.dispose();
     _removeOverlay();
     super.dispose();
   }
@@ -103,18 +95,26 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
     }
   }
 
+  /// Color del icono según el estado de la conexión.
+  Color _iconColor(String status) {
+    switch (status) {
+      case 'connected':
+        return kWhatsAppGreen;
+      case 'connecting':
+      case 'qr':
+        return const Color(0xFFF59E0B);
+      case 'error':
+        return AppColors.of(context).danger;
+      default:
+        return Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.43);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final waState = ref.watch(whatsAppStateProvider);
     final theme = Theme.of(context);
     final color = _statusColor(waState.status);
-    final isAnimating = waState.status == 'connecting' || waState.status == 'qr';
-    if (isAnimating) {
-      _pulseCtrl.repeat(reverse: true);
-    } else {
-      _pulseCtrl.stop();
-      _pulseCtrl.value = 1;
-    }
 
     return GestureDetector(
       key: _buttonKey,
@@ -130,34 +130,18 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
             children: [
               WhatsAppIcon(
                 size: 20,
-                color: waState.status == 'error'
-                    ? AppColors.of(context).danger
-                    : waState.status == 'connected'
-                        ? kWhatsAppGreen
-                        : waState.status == 'connecting' || waState.status == 'qr'
-                            ? kWhatsAppGreen.withValues(alpha: 0.5)
-                            : theme.colorScheme.onSurface.withValues(alpha: 0.43),
+                color: _iconColor(waState.status),
               ),
               Positioned(
-                top: -2,
-                right: -2,
-                child: AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (_, _) => Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: theme.colorScheme.surface,
-                        width: 2,
-                      ),
-                    ),
-                    foregroundDecoration: BoxDecoration(
-                      color: color.withValues(alpha: _pulse.value * 0.31),
-                      shape: BoxShape.circle,
-                    ),
+                top: -1,
+                right: -1,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: theme.colorScheme.surface, width: 1.5),
                   ),
                 ),
               ),
