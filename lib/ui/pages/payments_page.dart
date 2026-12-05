@@ -1309,19 +1309,25 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               child: Icon(icon, size: 15, color: color),
             ),
             const SizedBox(width: 8),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurfaceVariant)),
-                Text(value,
-                    style: TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w800, color: color)),
-              ],
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurfaceVariant)),
+                  Text(value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w800, color: color)),
+                ],
+              ),
             ),
           ],
         ),
@@ -1864,49 +1870,53 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          // Summary cards
+          // Resumen compacto: los mismos chips que en modo Pagos, para dejarle
+          // más espacio al detalle mensual.
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isPhone ? 12 : 0),
             child: LayoutBuilder(
-            builder: (_, constraints) {
-              final w = constraints.maxWidth;
-              final colors = AppColors.of(context);
-              final cards = <Widget>[
-                _earningsCard(theme, 'Total Pagos', _money(totals.collected, decimals: true), Icons.payments_outlined, colors.success),
-                _earningsCard(theme, 'Multas cobradas', _money(totals.fines, decimals: true), Icons.warning_amber_rounded, colors.warning),
-                _earningsCard(theme, 'Total General', _money(totals.total, decimals: true), Icons.calculate_outlined, colors.info),
-                _earningsCard(theme, 'Deuda pendiente', _money(mora, decimals: true), Icons.schedule, colors.danger),
-                _earningsCard(theme, 'Gastos', _money(totals.expenses, decimals: true), Icons.shopping_cart_outlined, colors.danger),
-                _earningsCard(theme, 'Ganancia Neta', _money(totals.net, decimals: true), Icons.trending_up_rounded, totals.net >= 0 ? colors.success : colors.danger),
-              ];
-              if (w < _phoneBreak) {
-                final cardW = (w - 12) / 2;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [for (final c in cards) SizedBox(width: cardW, child: c)],
-                );
-              }
-              if (w < _compactBreak) {
-                final cardW = (w - 24) / 3;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [for (final c in cards) SizedBox(width: cardW, child: c)],
-                );
-              }
-              return Row(
-                children: [
-                  for (var i = 0; i < cards.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 12),
-                    Expanded(child: cards[i]),
-                  ],
-                ],
-              );
-            },
+              builder: (_, constraints) {
+                final colors = AppColors.of(context);
+                final badges = <Widget>[
+                  _statBadge(theme,
+                      icon: Icons.payments_outlined,
+                      label: 'Total pagos',
+                      value: _money(totals.collected),
+                      color: colors.success),
+                  _statBadge(theme,
+                      icon: Icons.warning_amber_rounded,
+                      label: 'Multas cobradas',
+                      value: _money(totals.fines),
+                      color: colors.warning),
+                  _statBadge(theme,
+                      icon: Icons.calculate_outlined,
+                      label: 'Total general',
+                      value: _money(totals.total),
+                      color: colors.info),
+                  _statBadge(theme,
+                      icon: Icons.schedule,
+                      label: 'Deuda pendiente',
+                      value: _money(mora),
+                      color: colors.danger),
+                  _statBadge(theme,
+                      icon: Icons.shopping_cart_outlined,
+                      label: 'Gastos',
+                      value: _money(totals.expenses),
+                      color: colors.danger),
+                  _statBadge(theme,
+                      icon: Icons.trending_up_rounded,
+                      label: 'Ganancia neta',
+                      value: _money(totals.net),
+                      color: totals.net >= 0 ? colors.success : colors.danger),
+                ];
+                if (constraints.maxWidth < _phoneBreak) {
+                  return AppControlGrid(columns: 2, children: badges);
+                }
+                return Wrap(spacing: 8, runSpacing: 8, children: badges);
+              },
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           // Monthly table
           Card(
             margin: isPhone ? EdgeInsets.zero : null,
@@ -2035,38 +2045,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 child: Text('C\$${value.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white)),
               ),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _earningsCard(ThemeData theme, String label, String value, IconData icon, Color color) {
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            width: 40, height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: AppRadius.inputBorder,
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color)),
-                ),
-                Text(label, style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
         ],
       ),
     );

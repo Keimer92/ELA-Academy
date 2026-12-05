@@ -90,9 +90,15 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
       children: [
         Positioned.fill(
           child: ClipRect(
-            child: UnconstrainedBox(
+            // `OverflowBox` deja que el lienzo simulado (más alto que la
+            // pantalla en dp) se dibuje escalado sin lanzar el aviso de
+            // overflow de `UnconstrainedBox`.
+            child: OverflowBox(
               alignment: Alignment.topLeft,
-              clipBehavior: Clip.none,
+              minWidth: 0,
+              maxWidth: double.infinity,
+              minHeight: 0,
+              maxHeight: double.infinity,
               child: content,
             ),
           ),

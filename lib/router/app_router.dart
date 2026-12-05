@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../database/database.dart';
+import '../services/app_version.dart';
 import '../services/auth_provider.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_store.dart';
@@ -169,6 +170,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   List<Map<String, dynamic>> _allUsers = [];
   Timer? _updateTimer;
 
+  /// Etiqueta de versión (nombre + build) leída de `pubspec.yaml`.
+  late final Future<String> _versionLabel = AppVersion.loadLabel();
+
   @override
   void initState() {
     super.initState();
@@ -199,7 +203,6 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currentUser = ref.watch(authStateProvider);
-    final activeTheme = ref.watch(activeThemeProvider);
 
     final navDests = _allDests.where((d) =>
       d.pageKey == null || (currentUser != null && currentUser.hasPageAccess(d.pageKey!))
@@ -208,7 +211,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 600) {
-          return _buildMobileLayout(theme, currentUser, activeTheme, navDests);
+          return _buildMobileLayout(theme, currentUser, navDests);
         }
         return _buildDesktopLayout(theme, currentUser, navDests, constraints.maxHeight);
       },
@@ -285,7 +288,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _buildMobileLayout(ThemeData theme, AuthUser? currentUser, AppTheme activeTheme, List<_NavDest> navDests) {
+  Widget _buildMobileLayout(ThemeData theme, AuthUser? currentUser, List<_NavDest> navDests) {
     final cs = theme.colorScheme;
     final current = _allDests
         .where((d) => d.branchIndex == widget.navigationShell.currentIndex)
@@ -299,20 +302,23 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
         actions: [
           _buildThemeButton(theme),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
           _buildSyncIndicator(compact: true),
+          const SizedBox(width: 8),
           if (currentUser != null)
             GestureDetector(
               key: _userBtnKey,
               onTap: () => _openUserMenu(context, currentUser),
               child: Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(right: 12),
                 child: _buildAvatar(
                   username: currentUser.username,
-                  size: 34,
+                  size: 38,
                 ),
               ),
-            ),
+            )
+          else
+            const SizedBox(width: 4),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -380,18 +386,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
               ),
               Divider(height: 1, color: theme.dividerColor),
-              Padding(
-                padding: const EdgeInsets.all(AppSpace.sm),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: AppRadius.inputBorder),
-                  leading: Icon(Icons.palette_outlined, color: activeTheme.light, size: 20),
-                  title: Text(
-                    'Apariencia',
-                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                  ),
-                  onTap: _showThemePicker,
-                ),
-              ),
+              _buildDrawerFooter(theme),
             ],
           ),
         ),
@@ -399,6 +394,76 @@ class _AppShellState extends ConsumerState<AppShell> {
       body: SafeArea(
         top: false,
         child: widget.navigationShell,
+      ),
+    );
+  }
+
+  Widget _buildDrawerFooter(ThemeData theme) {
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.md,
+        AppSpace.md,
+        AppSpace.lg,
+      ),
+      child: FutureBuilder<String>(
+        future: _versionLabel,
+        builder: (context, snap) {
+          final version = snap.data ?? '';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.md,
+                  vertical: AppSpace.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+                  borderRadius: AppRadius.inputBorder,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.verified_outlined,
+                      size: 14,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        version.isEmpty ? 'Versión' : 'Versión $version',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 2),
+                child: Text(
+                  'Keimer',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.4,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -411,7 +476,8 @@ class _AppShellState extends ConsumerState<AppShell> {
         onTap: _showThemePicker,
         borderRadius: BorderRadius.circular(AppRadius.pill),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.pill),
             color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
