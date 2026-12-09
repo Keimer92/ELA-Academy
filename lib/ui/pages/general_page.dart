@@ -115,8 +115,9 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   }
 
   Future<void> _loadAutoStart() async {
-    if (!kIsWeb && Platform.isWindows) {
-      try {
+    if (!_autoStartSupported) return;
+    try {
+      if (Platform.isWindows) {
         final result = await Process.run(
           'powershell',
           ['-Command', 'Get-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "SchoolTrackerPro" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty SchoolTrackerPro'],
@@ -126,8 +127,11 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
             _autoStart = result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty;
           });
         }
-      } catch (_) {}
-    }
+      } else {
+        final exists = await _linuxAutoStartFile.exists();
+        if (mounted) setState(() => _autoStart = exists);
+      }
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -344,22 +348,39 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   }
 
   Future<void> _handleToggleAutoStart() async {
-    if (!Platform.isWindows) return;
+    if (!_autoStartSupported) return;
     final next = !_autoStart;
     try {
-      if (next) {
+      if (Platform.isWindows) {
         final exePath = Platform.resolvedExecutable;
-        await Process.run('powershell', [
-          '-Command',
-          'New-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" '
-          '-Name "SchoolTrackerPro" -Value "$exePath" -PropertyType String -Force',
-        ]);
+        if (next) {
+          await Process.run('powershell', [
+            '-Command',
+            'New-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" '
+            '-Name "SchoolTrackerPro" -Value "$exePath" -PropertyType String -Force',
+          ]);
+        } else {
+          await Process.run('powershell', [
+            '-Command',
+            'Remove-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" '
+            '-Name "SchoolTrackerPro" -ErrorAction SilentlyContinue',
+          ]);
+        }
+      } else if (next) {
+        final file = _linuxAutoStartFile;
+        await file.parent.create(recursive: true);
+        final exePath = Platform.resolvedExecutable.replaceAll('"', '');
+        await file.writeAsString(
+          '[Desktop Entry]\n'
+          'Type=Application\n'
+          'Name=ELA Academy\n'
+          'Exec="$exePath"\n'
+          'Terminal=false\n'
+          'X-GNOME-Autostart-enabled=true\n',
+        );
       } else {
-        await Process.run('powershell', [
-          '-Command',
-          'Remove-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" '
-          '-Name "SchoolTrackerPro" -ErrorAction SilentlyContinue',
-        ]);
+        final file = _linuxAutoStartFile;
+        if (await file.exists()) await file.delete();
       }
       if (mounted) setState(() => _autoStart = next);
     } catch (e) { _showError(e); }
@@ -811,10 +832,10 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               ],
             ),
           ),
-          if (!kIsWeb && Platform.isWindows)
+          if (_autoStartSupported)
             _buildRow(
               icon: Icons.computer_outlined,
-              title: 'Inicio con Windows',
+              title: Platform.isWindows ? 'Inicio con Windows' : 'Inicio con el sistema',
               desc: 'Abrir automáticamente al iniciar sesión',
               child: Switch(
                 value: _autoStart,
@@ -1293,6 +1314,10 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     try {
       if (Platform.isWindows) {
         await Process.run('explorer', [_backupPath.replaceAll('/', '\\')]);
+      } else if (Platform.isMacOS) {
+        await Process.run('open', [_backupPath]);
+      } else {
+        await Process.run('xdg-open', [_backupPath]);
       }
     } catch (e) {
       _backupSnack('No se pudo abrir la carpeta: $e', error: true);
@@ -1575,6 +1600,12 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   bool get _isNarrow => MediaQuery.of(context).size.width < 600;
 
   bool get _isWindows => !kIsWeb && Platform.isWindows;
+
+  bool get _autoStartSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
+  File get _linuxAutoStartFile => File(
+      '${Platform.environment['HOME'] ?? ''}/.config/autostart/ela_academy.desktop');
 
   Widget _buildRow({
     required IconData icon,

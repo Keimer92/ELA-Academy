@@ -212,7 +212,7 @@ class ReceiptTemplate extends StatelessWidget {
     debugPrint('[POS_PRINT] printerName from settings: "$printerName"');
 
     final tempFile = File(
-      '${Directory.systemTemp.path}\\receipt_${DateTime.now().millisecondsSinceEpoch}.txt',
+      '${Directory.systemTemp.path}${Platform.pathSeparator}receipt_${DateTime.now().millisecondsSinceEpoch}.txt',
     );
     debugPrint('[POS_PRINT] tempFile: ${tempFile.path}');
     debugPrint('[POS_PRINT] text length: ${text.length} chars');
@@ -222,7 +222,23 @@ class ReceiptTemplate extends StatelessWidget {
     bool printed = false;
 
     try {
-      if (printerName != null && printerName.trim().isNotEmpty) {
+      if (!Platform.isWindows) {
+        // Linux/macOS: cola de impresión de CUPS.
+        try {
+          final args = <String>[
+            if (printerName != null && printerName.trim().isNotEmpty) ...[
+              '-d', printerName.trim(),
+            ],
+            tempFile.path,
+          ];
+          final result = await Process.run('lp', args);
+          debugPrint('[POS_PRINT] lp exitCode: ${result.exitCode}');
+          debugPrint('[POS_PRINT] lp stderr: ${result.stderr}');
+          printed = result.exitCode == 0;
+        } catch (e) {
+          debugPrint('[POS_PRINT] lp failed: $e');
+        }
+      } else if (printerName != null && printerName.trim().isNotEmpty) {
         try {
           final printerPath = '\\\\localhost\\${printerName.trim()}';
           debugPrint('[POS_PRINT] trying direct write to: $printerPath');

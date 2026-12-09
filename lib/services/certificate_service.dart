@@ -491,6 +491,54 @@ try {
   return match?.group(1)?.trim();
 }
 
+/// Convierte un PPTX a PDF con LibreOffice (Linux/macOS) y deja el resultado
+/// en [outputPath].
+Future<void> _convertWithLibreOffice(String inputPath, String outputPath) async {
+  final outDir = await Directory.systemTemp.createTemp('ela_cert_lo_');
+  final profile = await Directory.systemTemp.createTemp('ela_cert_profile_');
+  try {
+    final result = await Process.run('soffice', [
+      '--headless',
+      '--invisible',
+      '--norestore',
+      '-env:UserInstallation=${Uri.directory(profile.path)}',
+      '--convert-to', 'pdf',
+      '--outdir', outDir.path,
+      inputPath,
+    ]);
+    if (result.exitCode != 0) {
+      throw Exception('LibreOffice falló: ${result.stderr}');
+    }
+    final produced = File('${outDir.path}/${p.basenameWithoutExtension(inputPath)}.pdf');
+    if (!await produced.exists()) {
+      throw Exception('LibreOffice no generó el PDF. ¿Está instalado soffice?');
+    }
+    final target = File(outputPath);
+    if (await target.exists()) await target.delete();
+    try {
+      await produced.rename(outputPath);
+    } on FileSystemException {
+      await produced.copy(outputPath);
+    }
+  } finally {
+    try { await profile.delete(recursive: true); } catch (_) {}
+    try { await outDir.delete(recursive: true); } catch (_) {}
+  }
+}
+
+/// Abre un archivo o carpeta con la aplicación predeterminada del sistema.
+Future<void> _openPath(String path) async {
+  try {
+    if (Platform.isWindows) {
+      await Process.run('cmd', ['/c', 'start', '', path], runInShell: true);
+    } else if (Platform.isMacOS) {
+      await Process.run('open', [path]);
+    } else if (Platform.isLinux) {
+      await Process.run('xdg-open', [path]);
+    }
+  } catch (_) {}
+}
+
 Future<Map<String, dynamic>> generateCertificates({
   required String templatePath,
   required List<CertificateStudent> students,
@@ -527,42 +575,57 @@ Future<Map<String, dynamic>> generateCertificates({
 
   try {
     if (format == 'pdf') {
-      if (!Platform.isWindows) {
-        throw Exception('La conversión a PDF solo está disponible en Windows (requiere PowerPoint).');
-      }
       onProgress?.call(1, 1, 'Convirtiendo a PDF...');
 
       final pdfPath = '$baseDir/$outputName.pdf';
 
       String finalPdfPath = pdfPath;
       try {
-        final converted = await _convertWithPowerShell(pptxPath, pdfPath, 'pdf');
-        if (converted != null && converted.isNotEmpty) finalPdfPath = converted;
+        if (Platform.isWindows) {
+          final converted = await _convertWithPowerShell(pptxPath, pdfPath, 'pdf');
+          if (converted != null && converted.isNotEmpty) finalPdfPath = converted;
+        } else {
+          await _convertWithLibreOffice(pptxPath, pdfPath);
+        }
       } catch (e) {
         errors = students.length;
         throw Exception(
-          'No se pudo convertir a PDF. Asegúrate de tener PowerPoint instalado '
-          'y de que el PDF no esté abierto en otro programa.\n'
-          'Error: $e',
+          Platform.isWindows
+              ? 'No se pudo convertir a PDF. Asegúrate de tener PowerPoint instalado '
+                  'y de que el PDF no esté abierto en otro programa.\n'
+                  'Error: $e'
+              : 'No se pudo convertir a PDF. Asegúrate de tener LibreOffice instalado.\n'
+                  'Error: $e',
         );
       }
 
-      if (Platform.isWindows) {
-        try {
-          await Process.run('cmd', ['/c', 'start', '', finalPdfPath], runInShell: true);
-        } catch (_) {}
-      }
+      await _openPath(finalPdfPath);
     } else if (format == 'png') {
-      if (!Platform.isWindows) {
-        throw Exception('La exportación a imágenes solo está disponible en Windows (requiere PowerPoint).');
-      }
       onProgress?.call(1, 1, 'Exportando imágenes PNG...');
 
       final pngDir = '$baseDir/$outputName';
       await Directory(pngDir).create(recursive: true);
 
       try {
-        await _convertWithPowerShell(pptxPath, pngDir, 'png');
+        if (Platform.isWindows) {
+          await _convertWithPowerShell(pptxPath, pngDir, 'png');
+        } else {
+          final tmpPdf = '${Directory.systemTemp.path}/ela_cert_${DateTime.now().microsecondsSinceEpoch}.pdf';
+          await _convertWithLibreOffice(pptxPath, tmpPdf);
+          try {
+            for (int i = 1; i <= students.length; i++) {
+              final result = await Process.run('pdftoppm', [
+                '-png', '-r', '216', '-f', '$i', '-l', '$i', '-singlefile',
+                tmpPdf, '$pngDir/temp_slide_$i',
+              ]);
+              if (result.exitCode != 0) {
+                throw Exception('pdftoppm falló: ${result.stderr}');
+              }
+            }
+          } finally {
+            try { await File(tmpPdf).delete(); } catch (_) {}
+          }
+        }
         for (int i = 0; i < students.length; i++) {
           final safeName = students[i].name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
           final src = '$pngDir/temp_slide_${i + 1}.png';
@@ -577,20 +640,18 @@ Future<Map<String, dynamic>> generateCertificates({
       } catch (e) {
         errors = students.length;
         throw Exception(
-          'No se pudieron exportar las imágenes. Asegúrate de tener PowerPoint instalado.\n'
-          'Error: $e',
+          Platform.isWindows
+              ? 'No se pudieron exportar las imágenes. Asegúrate de tener PowerPoint instalado.\n'
+                  'Error: $e'
+              : 'No se pudieron exportar las imágenes. Asegúrate de tener LibreOffice '
+                  'y poppler-utils (pdftoppm) instalados.\n'
+                  'Error: $e',
         );
       }
 
-      if (Platform.isWindows) {
-        try {
-          await Process.run('explorer', [pngDir], runInShell: true);
-        } catch (_) {}
-      }
-    } else if (Platform.isWindows) {
-      try {
-        await Process.run('cmd', ['/c', 'start', '', pptxPath], runInShell: true);
-      } catch (_) {}
+      await _openPath(pngDir);
+    } else {
+      await _openPath(pptxPath);
     }
   } finally {
     if (!keepPptx) {

@@ -56,6 +56,7 @@ class UpdateInfo {
     this.notes = const [],
     this.windows,
     this.android,
+    this.linux,
   });
 
   final String version;
@@ -65,6 +66,7 @@ class UpdateInfo {
   final List<String> notes;
   final UpdatePackage? windows;
   final UpdatePackage? android;
+  final UpdatePackage? linux;
 
   /// Identificador único de la versión (`1.2.0+7`).
   String get id => '$version+$build';
@@ -73,6 +75,7 @@ class UpdateInfo {
   UpdatePackage? get packageForPlatform {
     if (Platform.isWindows) return windows;
     if (Platform.isAndroid) return android;
+    if (Platform.isLinux) return linux;
     return null;
   }
 
@@ -95,6 +98,7 @@ class UpdateInfo {
       notes: notes,
       windows: UpdatePackage.tryParse(raw['windows']),
       android: UpdatePackage.tryParse(raw['android']),
+      linux: UpdatePackage.tryParse(raw['linux']),
     );
   }
 }
@@ -137,6 +141,7 @@ class UpdateException implements Exception {
 /// - Manifiesto: `latest.json` en el Worker (ver `kUpdateManifestUrl`).
 /// - Windows: descarga el instalador de Inno Setup y lo ejecuta en silencio.
 /// - Android: descarga el APK y abre el instalador del sistema.
+/// - Linux: descarga el bundle `.tar.gz`, lo extrae y lo intercambia al cerrar.
 class UpdateService {
   static const _keyLastCheck = 'update_last_check';
   static const _keyEtag = 'update_etag';
@@ -236,6 +241,17 @@ class UpdateService {
       return UpdateCheckResult(
         status: UpdateStatus.error,
         error: 'El manifiesto de actualizaciones no es válido.',
+        currentVersion: currentVersion,
+        currentBuild: currentBuild,
+      );
+    }
+
+    // Plataforma sin paquete publicado (p. ej. Linux): no hay nada que
+    // descargar, así que no se ofrece la actualización.
+    if (latest.packageForPlatform == null) {
+      return UpdateCheckResult(
+        status: UpdateStatus.upToDate,
+        latest: latest,
         currentVersion: currentVersion,
         currentBuild: currentBuild,
       );
@@ -356,7 +372,8 @@ class UpdateService {
   }
 
   /// Aplica la actualización. En Windows cierra la app y ejecuta el instalador;
-  /// en Android abre el instalador del sistema.
+  /// en Android abre el instalador del sistema; en Linux reemplaza el bundle
+  /// del ejecutable y reinicia.
   static Future<void> apply(File file) async {
     if (Platform.isWindows) {
       await _backupBeforeUpdate();
@@ -381,7 +398,73 @@ class UpdateService {
           .invokeMethod<void>('installApk', {'path': file.path});
       return;
     }
+    if (Platform.isLinux) {
+      await _applyLinux(file);
+      return;
+    }
     throw UpdateException('Las actualizaciones no están disponibles en esta plataforma.');
+  }
+
+  /// En Linux el release es un bundle de Flutter empaquetado en `.tar.gz`. Se
+  /// extrae junto al bundle actual (mismo sistema de archivos, para que el
+  /// cambio sea atómico) y un script espera a que la app cierre, reemplaza la
+  /// carpeta y la relanza.
+  static Future<void> _applyLinux(File archive) async {
+    await _backupBeforeUpdate();
+
+    final exe = File(Platform.resolvedExecutable);
+    final bundleDir = exe.parent;
+    final exeName = exe.uri.pathSegments.last;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final staging = Directory('${bundleDir.parent.path}/.ela_update_$stamp');
+    await staging.create(recursive: true);
+
+    try {
+      final result =
+          await Process.run('tar', ['-xzf', archive.path, '-C', staging.path]);
+      if (result.exitCode != 0) {
+        throw UpdateException('No se pudo extraer la actualización: ${result.stderr}');
+      }
+      if (!File('${staging.path}/$exeName').existsSync()) {
+        throw UpdateException('El paquete de actualización no contiene $exeName.');
+      }
+    } catch (_) {
+      try { await staging.delete(recursive: true); } catch (_) {}
+      rethrow;
+    }
+
+    final script = File('${bundleDir.parent.path}/.ela_update_$stamp.sh');
+    await script.writeAsString('''
+#!/bin/sh
+pid="\$1"; target="\$2"; staging="\$3"; exe="\$4"
+while kill -0 "\$pid" 2>/dev/null; do
+  if [ -r "/proc/\$pid/stat" ]; then
+    state=\$(awk '{print \$3}' "/proc/\$pid/stat" 2>/dev/null)
+    [ "\$state" = "Z" ] && break
+  fi
+  sleep 0.5
+done
+backup="\$target.old"
+rm -rf "\$backup"
+if mv "\$target" "\$backup"; then
+  if mv "\$staging" "\$target"; then
+    rm -rf "\$backup"
+    rm -f "\$0"
+    exec "\$target/\$exe"
+  fi
+  mv "\$backup" "\$target"
+fi
+rm -f "\$0"
+exit 1
+''');
+
+    await Process.start(
+      '/bin/sh',
+      [script.path, r'$pid', bundleDir.path, staging.path, exeName],
+      mode: ProcessStartMode.detached,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    exit(0);
   }
 
   /// Copia de seguridad de la base antes de reemplazar los binarios: si la
@@ -400,7 +483,9 @@ class UpdateService {
     if (last.isNotEmpty) return last;
     return Platform.isWindows
         ? 'ELA-Academy-$version-setup.exe'
-        : 'ELA-Academy-$version.apk';
+        : Platform.isLinux
+            ? 'ELA-Academy-$version-linux-x64.tar.gz'
+            : 'ELA-Academy-$version.apk';
   }
 
   static bool _isNewer(UpdateInfo info, String currentVersion, int currentBuild) {

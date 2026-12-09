@@ -157,6 +157,21 @@ if ($apkPath) {
 }
 
 $manifestPath = Join-Path $outDir 'latest.json'
+# Si ya hay un manifiesto de esta misma versión con la entrada de Linux
+# (generada por tool/release_linux.sh), se conserva: este script solo produce
+# paquetes de Windows y Android.
+if (Test-Path $manifestPath) {
+    try {
+        $prev = Get-Content $manifestPath -Raw | ConvertFrom-Json
+        if ($prev.version -eq $version -and $prev.linux) {
+            $manifest.linux = [ordered]@{
+                url    = $prev.linux.url
+                sha256 = $prev.linux.sha256
+                size   = $prev.linux.size
+            }
+        }
+    } catch { }
+}
 $manifest | ConvertTo-Json -Depth 6 | Set-Content -Path $manifestPath -Encoding utf8
 Write-Host "Manifiesto: $manifestPath" -ForegroundColor Green
 Get-Content $manifestPath

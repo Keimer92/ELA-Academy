@@ -65,9 +65,9 @@ class WhatsappService {
   Future<void> init() async {
     if (_hostPath != null) return;
     await _migrateLegacyAuthDir();
-    // Solo hay motor nativo: se lanza whatsapp-host.exe, que lleva whatsmeow
-    // dentro. Busca primero el kit canónico de Compass (dev) y luego las copias
-    // que viajan con el build.
+    // Solo hay motor nativo: se lanza whatsapp-host (whatsapp-host.exe en
+    // Windows), que lleva whatsmeow dentro. Busca primero el kit canónico de
+    // Compass (dev) y luego las copias que viajan con el build.
     final exeDir = File(Platform.resolvedExecutable).parent.path.replaceAll('\\', '/');
     _hostPath = await _resolveHost(exeDir, _canonicalEngine());
   }
@@ -85,15 +85,16 @@ class WhatsappService {
     } catch (_) {}
   }
 
-  /// Localiza `whatsapp-host.exe`. Primero el kit canónico (dev, sin copia en
+  /// Localiza el sidecar del motor. Primero el kit canónico (dev, sin copia en
   /// el proyecto) y después las copias que viajan con el build.
   Future<String?> _resolveHost(String exeDir, String? canonical) async {
+    final hostName = _hostName;
     final candidates = <String>[
-      if (canonical != null) '$canonical/host/whatsapp-host.exe',
-      '${Directory.current.path}/whatsapp_engine/whatsapp-host.exe',
-      '$exeDir/whatsapp_engine/whatsapp-host.exe',
-      '${(await appDataDirectory()).path}/whatsapp_engine/whatsapp-host.exe',
-      '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine/whatsapp-host.exe',
+      if (canonical != null) '$canonical/host/$hostName',
+      '${Directory.current.path}/whatsapp_engine/$hostName',
+      '$exeDir/whatsapp_engine/$hostName',
+      '${(await appDataDirectory()).path}/whatsapp_engine/$hostName',
+      '${(await getApplicationDocumentsDirectory()).path}/whatsapp_engine/$hostName',
     ];
     for (final p in candidates) {
       final normal = p.replaceAll('\\', '/');
@@ -101,6 +102,9 @@ class WhatsappService {
     }
     return null;
   }
+
+  /// Nombre del sidecar nativo según la plataforma.
+  String get _hostName => Platform.isWindows ? 'whatsapp-host.exe' : 'whatsapp-host';
 
   /// Kit canónico de Compass (`Kit Whatsapp` de la instalación). Devuelve null
   /// si la variable no está definida, que es el caso de un release instalado
@@ -111,9 +115,13 @@ class WhatsappService {
     return raw.replaceAll('\\', '/');
   }
 
-  bool get supported =>
-      defaultTargetPlatform != TargetPlatform.android &&
-      defaultTargetPlatform != TargetPlatform.iOS;
+  /// Hay motor para esta plataforma: en Windows el release siempre lo trae;
+  /// en Linux/macOS solo si el sidecar está presente.
+  bool get supported {
+    if (kIsWeb) return false;
+    if (Platform.isWindows) return true;
+    return _hostPath != null;
+  }
 
   Future<bool> hasAuth() async {
     final dir = await appDataDirectory();
@@ -161,9 +169,9 @@ class WhatsappService {
     final host = _hostPath;
     if (host == null) {
       _setStatus(
-        const WhatsappStatus(
+        WhatsappStatus(
           status: 'error',
-          message: 'No se encontró whatsapp-host.exe (motor de WhatsApp).',
+          message: 'No se encontró $_hostName (motor de WhatsApp).',
         ),
       );
       _starting = false;
@@ -176,7 +184,7 @@ class WhatsappService {
     await _spawn(
       host,
       [
-        '--app', 'ELA Group',
+        '--app', 'ELA Academy',
         '--data-dir', dir.path,
         '--auth-dir', authDir,
       ],
@@ -219,14 +227,16 @@ class WhatsappService {
         .transform(const LineSplitter())
         .listen(_handleStderr);
 
-    _process!.exitCode.then((_) {
+    _process!.exitCode.then((_) async {
       _process = null;
-      if (!_loggingOut) {
-        _setStatus(
-          WhatsappStatus(status: 'connecting', message: 'Reiniciando motor...'),
-        );
-        _runEngine();
-      }
+      if (_loggingOut) return;
+      _setStatus(
+        const WhatsappStatus(status: 'connecting', message: 'Reiniciando motor...'),
+      );
+      // Espera antes de reintentar: si el sidecar sale al instante (p. ej.
+      // otra instancia tiene la sesión bloqueada) no se cae en un bucle.
+      await Future.delayed(const Duration(seconds: 3));
+      if (!_loggingOut) _runEngine();
     });
   }
 

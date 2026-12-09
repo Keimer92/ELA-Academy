@@ -693,7 +693,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   _buildSyncIndicator(),
                   const SizedBox(width: AppSpace.sm),
                   // El botón consulta pagos recientes: Staff no debe verlos.
-                  if (Platform.isWindows &&
+                  // WhatsApp solo está disponible en escritorio (sidecar nativo).
+                  if (!Platform.isAndroid &&
                       currentUser?.hasPageAccess('payments') == true) ...[
                     _buildWhatsappButton(),
                     const SizedBox(width: AppSpace.sm),

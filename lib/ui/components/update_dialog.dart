@@ -121,7 +121,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (package != null) ...[
           const SizedBox(height: AppSpace.md),
           Text(
-            '${_formatSize(package.size)} · ${Platform.isWindows ? 'instalador de Windows' : 'APK de Android'}',
+            '${_formatSize(package.size)} · ${Platform.isWindows ? 'instalador de Windows' : Platform.isAndroid ? 'APK de Android' : Platform.isLinux ? 'paquete de Linux (.tar.gz)' : 'paquete'}',
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

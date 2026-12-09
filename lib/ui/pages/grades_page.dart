@@ -220,6 +220,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     return u != null && !u.isAdmin;
   }
 
+  /// Los certificados se convierten con PowerPoint (Windows) o LibreOffice
+  /// (Linux/macOS); en móvil no hay conversión disponible.
+  bool get _certificatesSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
   List<String> get _levelNames => _levels.map((l) => l.name).toList();
 
   /// Nivel donde está la mayoría de los estudiantes, restringido a los
@@ -892,7 +897,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                               style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                               child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                             ),
-                            if (defaultTargetPlatform == TargetPlatform.windows)
+                            if (_certificatesSupported)
                               FilledButton.tonalIcon(
                                 onPressed: _handleCertClick,
                                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
@@ -935,7 +940,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                           style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                           child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
                         ),
-                        if (defaultTargetPlatform == TargetPlatform.windows)
+                        if (_certificatesSupported)
                           FilledButton.tonalIcon(
                             onPressed: _handleCertClick,
                             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
@@ -1065,7 +1070,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
             child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
           ),
         ),
-        if (defaultTargetPlatform == TargetPlatform.windows) ...[
+        if (_certificatesSupported) ...[
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
