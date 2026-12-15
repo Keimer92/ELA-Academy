@@ -94,9 +94,31 @@ class AvatarStore {
       allowMultiple: false,
       withData: false,
     );
-    final path = result?.files.single.path;
-    if (path == null || path.isEmpty) return null;
+    return _encodeFromPath(result?.files.single.path);
+  }
 
+  static const _channel = MethodChannel('ela_academy/files');
+
+  /// Abre la cámara del dispositivo (Android) para tomar un selfie que se usa
+  /// como avatar. Devuelve la imagen comprimida como data URI base64.
+  static Future<String?> captureSelfie() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final path = await _channel.invokeMethod<String>('captureSelfie');
+      if (path == null || path.isEmpty) return null;
+      final encoded = await _encodeFromPath(path);
+      try {
+        final f = File(path);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+      return encoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> _encodeFromPath(String? path) async {
+    if (path == null || path.isEmpty) return null;
     try {
       final raw = await File(path).readAsBytes();
       final compressed = await compute(_compressAvatar, raw);

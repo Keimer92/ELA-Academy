@@ -1159,13 +1159,22 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
 
       final picked = await FilePicker.saveFile(
         dialogTitle: 'Guardar plantilla de estudiantes',
-        fileName: 'Plantilla de Estudiantes',
+        fileName: 'Plantilla de Estudiantes.xlsx',
         type: FileType.custom,
         allowedExtensions: ['xlsx'],
+        bytes: Uint8List.fromList(fileBytes),
       );
       if (picked == null || picked.isEmpty) return;
+      if (Platform.isAndroid || Platform.isIOS) {
+        // En móvil el plugin ya escribió los bytes vía SAF y devuelve la ruta
+        // del documento; no se puede reescribir con File().
+        if (mounted) _showSnack('Plantilla guardada correctamente');
+        return;
+      }
       final path = picked.toLowerCase().endsWith('.xlsx') ? picked : '$picked.xlsx';
-      await File(path).writeAsBytes(fileBytes, flush: true);
+      if (path != picked) {
+        await File(path).writeAsBytes(fileBytes, flush: true);
+      }
       if (mounted) _showSnack('Plantilla guardada en $path');
     } catch (e) {
       _showImportError('No se pudo generar la plantilla.\n\n$e');

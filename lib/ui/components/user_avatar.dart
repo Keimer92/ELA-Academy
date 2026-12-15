@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/avatar_store.dart';
@@ -219,43 +220,43 @@ Future<String?> showAvatarPicker(
                           ),
                         ),
                         const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: FilledButton.icon(
-                                onPressed: () async {
-                                  final path =
-                                      await AvatarStore.pickFromDevice();
-                                  if (path != null && ctx.mounted) {
-                                    Navigator.of(ctx).pop(path);
-                                  }
-                                },
-                                icon: const Icon(Icons.upload_file_outlined,
-                                    size: 17),
-                                label: const Text('Subir imagen'),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
+                        if (!kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android) ...[
+                          FilledButton.icon(
+                            onPressed: () async {
+                              final shot = await AvatarStore.captureSelfie();
+                              if (shot != null && ctx.mounted) {
+                                Navigator.of(ctx).pop(shot);
+                              }
+                            },
+                            icon: const Icon(Icons.photo_camera_outlined,
+                                size: 17),
+                            label: const Text('Tomar selfie'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(44),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.of(ctx).pop(),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text('Cancelar'),
-                              ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final path = await AvatarStore.pickFromDevice();
+                            if (path != null && ctx.mounted) {
+                              Navigator.of(ctx).pop(path);
+                            }
+                          },
+                          icon: const Icon(Icons.upload_file_outlined,
+                              size: 17),
+                          label: const Text('Subir imagen'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ],
+                          ),
                         ),
                         if (allowClear && current != null && current.isNotEmpty)
                           TextButton.icon(
@@ -268,6 +269,17 @@ Future<String?> showAvatarPicker(
                                   color: cs.error, fontSize: 12.5),
                             ),
                           ),
+                        const SizedBox(height: 6),
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text('Cancelar'),
+                        ),
                       ],
                     ),
                   ),

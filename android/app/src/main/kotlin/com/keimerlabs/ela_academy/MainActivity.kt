@@ -14,12 +14,28 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val channelName = "ela_academy/files"
     private val updaterChannelName = "ela_academy/updater"
+    private val selfieRequestCode = 7412
+    private var pendingSelfieResult: MethodChannel.Result? = null
+    private var selfieFile: File? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "captureSelfie" -> {
+                        if (pendingSelfieResult != null) {
+                            result.error("busy", "Ya hay una captura en curso", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            launchSelfieCapture(result)
+                        } catch (e: Exception) {
+                            pendingSelfieResult = null
+                            selfieFile = null
+                            result.error("camera_failed", e.message, null)
+                        }
+                    }
                     "saveToDownloads" -> {
                         val fileName = call.argument<String>("fileName")
                         val bytes = call.argument<ByteArray>("bytes")
@@ -55,6 +71,44 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun launchSelfieCapture(result: MethodChannel.Result) {
+        val dir = File(cacheDir, "avatars").apply { mkdirs() }
+        val file = File(dir, "selfie_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (intent.resolveActivity(packageManager) == null) {
+            result.error("no_camera", "No hay una app de cámara disponible", null)
+            return
+        }
+        pendingSelfieResult = result
+        selfieFile = file
+        startActivityForResult(intent, selfieRequestCode)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == selfieRequestCode) {
+            val result = pendingSelfieResult
+            pendingSelfieResult = null
+            val file = selfieFile
+            selfieFile = null
+            if (result == null) return
+            if (resultCode == RESULT_OK && file != null && file.exists() && file.length() > 0) {
+                result.success(file.absolutePath)
+            } else {
+                try {
+                    file?.delete()
+                } catch (_: Exception) {
+                }
+                result.success(null)
+            }
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     /// Abre el instalador del sistema con el APK descargado.
