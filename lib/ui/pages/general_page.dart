@@ -863,6 +863,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                                 _excludedMonths.remove(i);
                               }
                             });
+                            _saveExcludedMonths();
                           },
                         );
                       }),

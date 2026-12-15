@@ -566,6 +566,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }) async {
     _editingPaymentId = null;
     final available = _getUnpaidMonths(student.id);
+    if (singleMonth &&
+        defaultMonthIdx != null &&
+        _isMonthExcluded(defaultMonthIdx)) {
+      return;
+    }
+    if (available.isEmpty && defaultMonthIdx == null) {
+      _showSnack('No hay meses disponibles para cobrar');
+      return;
+    }
     final initial = allPending
         ? _pendingMonthNames(student.id)
         : (defaultMonthIdx != null ? [_months[defaultMonthIdx]] : <String>[]);
@@ -655,19 +664,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   List<String> _pendingMonthNames(int studentId) {
     final out = <String>[];
     for (int i = 0; i <= DateTime.now().month - 1 && i < 12; i++) {
+      if (_isMonthExcluded(i)) continue;
       final st = _monthStatus(studentId, i);
       if (st == 'unpaid' || st == 'pending') out.add(_months[i]);
     }
     return out;
   }
 
-  /// Meses ofrecidos en «Registrar pago»: todos los del año sin pagar ni
-  /// exonerar. Este modal sirve para cobrar varios meses de una vez, así que
-  /// no se limita al mes en curso.
+  /// Meses ofrecidos en «Registrar pago»: los del año desde el mes de
+  /// inscripción del alumno, sin pagar, sin exonerar y que sí se cobren.
   List<String> _getUnpaidMonths(int studentId) {
     final exempt = _exemptions[studentId] ?? [];
+    final first = _firstBillableIdx[studentId] ?? 0;
     final out = <String>[];
-    for (var i = 0; i < 12; i++) {
+    for (var i = first; i < 12; i++) {
       final m = _months[i];
       if (_isMonthExcluded(i)) continue;
       if (exempt.contains(m)) continue;
@@ -701,7 +711,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _BulkExemptionDialog(
-        months: _months,
+        months: [
+          for (var i = 0; i < _months.length; i++)
+            if (!_isMonthExcluded(i)) _months[i],
+        ],
         students: _filteredStudents,
         getPayment: _getPayment,
         getExemption: (sId, m) {
@@ -1296,13 +1309,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final now = DateTime.now();
     if (_year == now.year) {
       final currentIdx = now.month - 1;
-      final currentStatus = _monthStatus(studentId, currentIdx);
-      if (currentStatus == 'unpaid' || currentStatus == 'pending') {
-        return currentIdx;
+      if (!_isMonthExcluded(currentIdx)) {
+        final currentStatus = _monthStatus(studentId, currentIdx);
+        if (currentStatus == 'unpaid' || currentStatus == 'pending') {
+          return currentIdx;
+        }
       }
     }
     final first = _firstBillableIdx[studentId] ?? 0;
     for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
+      if (_isMonthExcluded(i)) continue;
       final st = _monthStatus(studentId, i);
       if (st == 'unpaid' || st == 'pending') return i;
     }
