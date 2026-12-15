@@ -7,9 +7,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../services/auth_service.dart';
 import '../../services/certificate_service.dart' hide formatDate;
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
@@ -42,6 +44,8 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   String _query = '';
   int? _filterTeacher;
   bool _filterTeacherLocked = false;
+  bool _defaultTeacherApplied = false;
+  GoRouter? _router;
   String _filterLevel = '';
   String _filterModality = '';
   int? _filterCurso;
@@ -92,6 +96,12 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (router != _router) {
+      _router?.routeInformationProvider.removeListener(_onRouteChanged);
+      _router = router;
+      _router!.routeInformationProvider.addListener(_onRouteChanged);
+    }
     final width = MediaQuery.sizeOf(context).width;
     if (_lastWidth != null && _lastWidth != width) {
       final ctrl = _levelCtrl;
@@ -290,7 +300,14 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           .where((t) => t.id == id && _activeStudents.any((s) => s.teacherId == t.id))
           .toList();
     }
-    return _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+    final withStudents =
+        _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+    final ownId = user?.teacherId;
+    if (ownId != null && !withStudents.any((t) => t.id == ownId)) {
+      final own = _teachers.where((t) => t.id == ownId).toList();
+      if (own.isNotEmpty) return [...own, ...withStudents];
+    }
+    return withStudents;
   }
 
   String _teacherName(int? id) {
@@ -333,8 +350,37 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     _tableScroll.dispose();
     _levelCtrl?.dispose();
     _disposeCellCtrls();
+    _router?.routeInformationProvider.removeListener(_onRouteChanged);
     dataChangeCallbacks.remove(_onDataChange);
     super.dispose();
+  }
+
+  void _onRouteChanged() {
+    final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
+    if (loc.startsWith('/grades') && mounted) {
+      _resetDefaultTeacherFilter();
+    }
+  }
+
+  /// Un profesor con rol admin vuelve a su propio profesor al entrar en la
+  /// página, pero mantiene la posibilidad de elegir otros o «Todos».
+  void _resetDefaultTeacherFilter() {
+    final user = ref.read(authStateProvider);
+    if (user == null || !user.isAdmin || !user.isTeacher) return;
+    final id = resolveOwnTeacherId(user, _teachers);
+    if (id == null) return;
+    if (_filterTeacher == id &&
+        _filterCurso == null &&
+        _filterLevel.isEmpty &&
+        _filterModality.isEmpty) {
+      return;
+    }
+    setState(() {
+      _filterTeacher = id;
+      _filterCurso = null;
+      _filterLevel = '';
+      _filterModality = '';
+    });
   }
 
   void _onDataChange() {
@@ -393,6 +439,16 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       _filterTeacherLocked = true;
     } else {
       _filterTeacherLocked = false;
+      if (user != null &&
+          user.isAdmin &&
+          user.isTeacher &&
+          !_defaultTeacherApplied) {
+        final ownId = resolveOwnTeacherId(user, _teachers);
+        if (ownId != null && _availableTeachers.any((t) => t.id == ownId)) {
+          _filterTeacher = ownId;
+          _defaultTeacherApplied = true;
+        }
+      }
     }
   }
 
@@ -1202,6 +1258,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     bool expanded = false,
   }) {
     final field = DropdownButtonFormField<T>(
+      key: ValueKey('$label:$value'),
       initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(

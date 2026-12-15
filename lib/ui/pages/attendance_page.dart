@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../services/auth_service.dart';
 import '../../services/file_saver.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
@@ -57,6 +58,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   int? _filterTeacher;
   bool _filterTeacherLocked = false;
   bool _hasTeacherMatch = true;
+  bool _defaultTeacherApplied = false;
   String _filterLevel = '';
   String _filterModality = '';
   int? _filterCurso;
@@ -184,8 +186,30 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   void _onRouteChanged() {
     final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
     if (loc.startsWith('/attendance') && !_loading && mounted) {
+      _resetDefaultTeacherFilter();
       _load();
     }
+  }
+
+  /// Un profesor con rol admin vuelve a su propio profesor al entrar en la
+  /// página, pero mantiene la posibilidad de elegir otros o «Todos».
+  void _resetDefaultTeacherFilter() {
+    final user = ref.read(authStateProvider);
+    if (user == null || !user.isAdmin || !user.isTeacher) return;
+    final id = resolveOwnTeacherId(user, _teachers);
+    if (id == null) return;
+    if (_filterTeacher == id &&
+        _filterCurso == null &&
+        _filterLevel.isEmpty &&
+        _filterModality.isEmpty) {
+      return;
+    }
+    setState(() {
+      _filterTeacher = id;
+      _filterCurso = null;
+      _filterLevel = '';
+      _filterModality = '';
+    });
   }
 
   void _onSearchChanged() {
@@ -214,7 +238,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _load();
+    if (s == AppLifecycleState.resumed) {
+      _resetDefaultTeacherFilter();
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -231,6 +258,12 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         final cursos = results[2] as List<CursoRecord>;
         final currentUser = ref.read(authStateProvider);
         final isStaff = currentUser != null && !currentUser.isAdmin;
+        final isAdminTeacher = currentUser != null &&
+            currentUser.isAdmin &&
+            currentUser.isTeacher;
+        final ownTeacherId = isAdminTeacher
+            ? resolveOwnTeacherId(currentUser, teachers)
+            : null;
         int? lockedTeacher;
         bool hasMatch = true;
         if (isStaff) {
@@ -255,6 +288,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
             _filterTeacher = lockedTeacher;
             _filterTeacherLocked = true;
             _hasTeacherMatch = hasMatch;
+          } else if (isAdminTeacher &&
+              !_defaultTeacherApplied &&
+              ownTeacherId != null) {
+            _filterTeacher = ownTeacherId;
+            _defaultTeacherApplied = true;
           }
         });
       }
@@ -741,7 +779,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         label: 'Profesor',
         disabled: _filterTeacherLocked,
         expanded: isMobile,
-        items: (_availableTeachers.isNotEmpty ? _availableTeachers : _teachers).map((t) => DropdownMenuItem(
+        items: (_filterTeacherLocked
+                ? (_availableTeachers.isNotEmpty ? _availableTeachers : _teachers)
+                : _teachers)
+            .map((t) => DropdownMenuItem(
           value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         )).toList(),
         onChanged: (v) {
@@ -802,6 +843,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     bool expanded = false,
   }) {
     final field = DropdownButtonFormField<T>(
+      key: ValueKey('$label:$value'),
       initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(

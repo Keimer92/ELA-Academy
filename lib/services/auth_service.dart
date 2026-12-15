@@ -28,6 +28,9 @@ class AuthUser {
 
   bool get isAdmin => role == 'Administrador';
 
+  /// Cuenta con rol de profesor (independientemente de si también es admin).
+  bool get isTeacher => teacherId != null;
+
   /// Páginas permitidas para Staff/profesores. Es una lista cerrada: Pagos y
   /// Configuración nunca se conceden a una cuenta Staff, aunque queden permisos
   /// antiguos guardados en la base.
@@ -45,6 +48,18 @@ class AuthUser {
     if (pageKey == 'home' || pageKey == '/') return true;
     return _staffPages.contains(pageKey);
   }
+}
+
+/// Id del profesor asociado a la cuenta dentro del catálogo de profesores.
+/// Se busca por `teacherId` y, si no aparece, por nombre de usuario (cuentas
+/// antiguas).
+int? resolveOwnTeacherId(AuthUser? user, List<TeacherWithCount> teachers) {
+  if (user == null) return null;
+  if (user.teacherId != null && teachers.any((t) => t.id == user.teacherId)) {
+    return user.teacherId;
+  }
+  final byName = teachers.where((t) => t.name == user.username);
+  return byName.isNotEmpty ? byName.first.id : null;
 }
 
 // ────────────────────────── STORED AUTH ──────────────────────────

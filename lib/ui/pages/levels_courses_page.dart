@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../services/auth_service.dart';
 import '../components/confirm_dialog.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
@@ -132,6 +133,14 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       _seeded = true;
       _startNewCurso();
     }
+  }
+
+  /// Profesor propio de una cuenta admin que además es profesor: sus
+  /// desplegables de profesor arrancan en él, sin quitarle acceso a los demás.
+  int? get _defaultTeacherId {
+    final user = ref.read(authStateProvider);
+    if (user == null || !user.isAdmin || !user.isTeacher) return null;
+    return resolveOwnTeacherId(user, _teachers);
   }
 
   // ── Datos derivados ──
@@ -405,7 +414,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         if (s.teacherId != null) s.teacherId!,
     };
     final teacherNames = {for (final t in _teachers) t.id: t.name};
-    var teacherSel = -1;
+    final ownId = _defaultTeacherId;
+    var teacherSel =
+        (ownId != null && teacherIds.contains(ownId)) ? ownId : -1;
 
     // Nivel efectivo de cada alumno: refleja lo aplicado sin cerrar el modal.
     final levelsById = <int, String?>{for (final s in inCourse) s.id: s.level};
@@ -617,7 +628,10 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final hasNoTeacher = source.any((s) => s.teacherId == null);
     // 0 = sin profesor; los ids reales son > 0.
     final options = <int>[if (hasNoTeacher) 0, ...ids];
-    int? teacherSel = options.length == 1 ? options.first : null;
+    final ownId = _defaultTeacherId;
+    int? teacherSel = options.length == 1
+        ? options.first
+        : (ownId != null && options.contains(ownId) ? ownId : null);
     int? destId;
 
     final picked = await showAppDialog<(int, int)>(
@@ -737,7 +751,11 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final selected = {...initial};
     var query = '';
     // -1 = todos, 0 = sin profesor, > 0 = id del profesor.
-    var teacherSel = -1;
+    final ownId = _defaultTeacherId;
+    var teacherSel =
+        (ownId != null && students.any((s) => s.teacherId == ownId))
+            ? ownId
+            : -1;
     return showDialog<Set<int>>(
       context: context,
       builder: (ctx) => StatefulBuilder(

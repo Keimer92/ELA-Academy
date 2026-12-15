@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/auth_provider.dart';
+import '../../services/auth_service.dart';
 import '../../services/whatsapp_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
@@ -45,6 +48,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   int _year = DateTime.now().year;
   int _minYear = DateTime.now().year;
   int? _filterTeacher;
+  bool _defaultTeacherApplied = false;
+  GoRouter? _router;
   String _query = '';
   int? _selectedStudentId;
   bool _loading = true;
@@ -107,6 +112,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (router != _router) {
+      _router?.routeInformationProvider.removeListener(_onRouteChanged);
+      _router = router;
+      _router!.routeInformationProvider.addListener(_onRouteChanged);
+    }
     final width = MediaQuery.sizeOf(context).width;
     if (_lastWidth != null && _lastWidth != width) {
       final current = (_modeCtrl.hasClients
@@ -148,8 +159,30 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
     _modeCtrl.dispose();
+    _router?.routeInformationProvider.removeListener(_onRouteChanged);
     dataChangeCallbacks.remove(_onDataChange);
     super.dispose();
+  }
+
+  void _onRouteChanged() {
+    final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
+    if (loc.startsWith('/payments') && mounted) {
+      _resetDefaultTeacherFilter();
+    }
+  }
+
+  /// Un profesor con rol admin vuelve a su propio profesor al entrar en la
+  /// página, pero mantiene la posibilidad de elegir otros o «Todos».
+  void _resetDefaultTeacherFilter() {
+    final user = ref.read(authStateProvider);
+    if (user == null || !user.isAdmin || !user.isTeacher) return;
+    final id = resolveOwnTeacherId(user, _teachers);
+    if (id == null) return;
+    if (_filterTeacher == id && _selectedStudentId == null) return;
+    setState(() {
+      _filterTeacher = id;
+      _selectedStudentId = null;
+    });
   }
 
   void _onDataChange() {
@@ -174,11 +207,23 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         loadAllExpenses(),
       ]);
       if (mounted) {
+        final teachers = results[1] as List<TeacherWithCount>;
+        final user = ref.read(authStateProvider);
+        final ownTeacherId = user != null &&
+                user.isAdmin &&
+                user.isTeacher &&
+                !_defaultTeacherApplied
+            ? resolveOwnTeacherId(user, teachers)
+            : null;
         setState(() {
           _activeStudents = (results[0] as List<StudentRecord>)
               .where((s) => s.status == 'active')
               .toList();
-          _teachers = results[1] as List<TeacherWithCount>;
+          _teachers = teachers;
+          if (ownTeacherId != null) {
+            _filterTeacher = ownTeacherId;
+            _defaultTeacherApplied = true;
+          }
           _allPayments = results[2] as List<PaymentWithStudent>;
           _exemptions = results[3] as Map<int, List<String>>;
           _cursos = results[4] as List<CursoRecord>;
@@ -243,7 +288,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   List<TeacherWithCount> get _teachersWithStudents {
-    return _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+    final withStudents =
+        _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
+    final user = ref.read(authStateProvider);
+    final ownId = user?.teacherId;
+    if (ownId != null && !withStudents.any((t) => t.id == ownId)) {
+      final own = _teachers.where((t) => t.id == ownId).toList();
+      if (own.isNotEmpty) return [...own, ...withStudents];
+    }
+    return withStudents;
   }
 
   // ═══════════════════════════════════════════════════════
@@ -1529,6 +1582,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     bool expanded = false,
   }) {
     final field = DropdownButtonFormField<T>(
+      key: ValueKey('$label:$value'),
       initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(

@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../services/auth_service.dart';
 import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_badge.dart';
@@ -87,12 +89,55 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   final _selectedIds = <int>{};
   bool _filterTeacherLocked = false;
   bool _hasTeacherMatch = true;
+  bool _defaultTeacherApplied = false;
+  GoRouter? _router;
 
   @override
   void initState() {
     super.initState();
     dataChangeCallbacks.add(_onDataChange);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (router != _router) {
+      _router?.routeInformationProvider.removeListener(_onRouteChanged);
+      _router = router;
+      _router!.routeInformationProvider.addListener(_onRouteChanged);
+    }
+  }
+
+  void _onRouteChanged() {
+    final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
+    if (loc.startsWith('/students') && mounted) {
+      _resetDefaultTeacherFilter();
+    }
+  }
+
+  /// Un profesor con rol admin vuelve a su propio profesor al entrar en la
+  /// página, pero mantiene la posibilidad de elegir otros o «Todos».
+  void _resetDefaultTeacherFilter() {
+    final user = ref.read(authStateProvider);
+    if (user == null || !user.isAdmin || !user.isTeacher) return;
+    final id = resolveOwnTeacherId(user, _teachers);
+    if (id == null) return;
+    final next = id.toString();
+    if (_filterTeacher == next &&
+        _filterCurso == null &&
+        _filterLevel == null &&
+        _filterModality == null) {
+      return;
+    }
+    setState(() {
+      _filterTeacher = next;
+      _filterCurso = null;
+      _filterLevel = null;
+      _filterModality = null;
+      _selectedIds.clear();
+    });
   }
 
   void _onSearchChanged(String v) {
@@ -108,6 +153,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
+    _router?.routeInformationProvider.removeListener(_onRouteChanged);
     dataChangeCallbacks.remove(_onDataChange);
     super.dispose();
   }
@@ -176,6 +222,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         final teachers = results[1] as List<TeacherWithCount>;
         final currentUser = ref.read(authStateProvider);
         final isStaff = currentUser != null && !currentUser.isAdmin;
+        final isAdminTeacher = currentUser != null &&
+            currentUser.isAdmin &&
+            currentUser.isTeacher;
+        final ownTeacherId = isAdminTeacher
+            ? resolveOwnTeacherId(currentUser, teachers)
+            : null;
         int? lockedTeacher;
         bool hasMatch = true;
         if (isStaff) {
@@ -202,6 +254,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             _filterTeacher = lockedTeacher?.toString();
             _filterTeacherLocked = true;
             _hasTeacherMatch = hasMatch;
+          } else if (isAdminTeacher &&
+              !_defaultTeacherApplied &&
+              ownTeacherId != null) {
+            _filterTeacher = ownTeacherId.toString();
+            _defaultTeacherApplied = true;
           }
           _loading = false;
         });
@@ -296,17 +353,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final isEdit = initial != null;
     final currentUser = ref.read(authStateProvider);
     final isStaff = currentUser != null && !currentUser.isAdmin;
-    if (isStaff && !isEdit) {
-      int idx = -1;
-      if (currentUser.teacherId != null) {
-        idx = _teachers.indexWhere((t) => t.id == currentUser.teacherId);
-      }
-      if (idx == -1) {
-        idx = _teachers.indexWhere((t) => t.name == currentUser.username);
-      }
-      if (idx != -1) {
-        teacherId = _teachers[idx].id;
-      }
+    final isAdminTeacher = currentUser != null &&
+        currentUser.isAdmin &&
+        currentUser.isTeacher;
+    if (!isEdit && (isStaff || isAdminTeacher)) {
+      final ownId = resolveOwnTeacherId(currentUser, _teachers);
+      if (ownId != null) teacherId = ownId;
     }
     if (!mounted) return null;
 
@@ -2606,6 +2658,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return SizedBox(
       width: width,
       child: DropdownButtonFormField<T>(
+        key: ValueKey('$label:$value'),
         initialValue: value,
         isExpanded: true,
         decoration: InputDecoration(labelText: label),
