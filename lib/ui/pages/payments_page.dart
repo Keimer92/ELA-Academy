@@ -660,6 +660,71 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
+  /// Tocar una fila del panel: si el mes se puede cobrar abre directo la card
+  /// de pago; si es un mes futuro/no cobrable avisa en el panel sin abrir un
+  /// modal; los meses pagados/pendientes/exentos mantienen el detalle del mes.
+  void _handleMonthTap(StudentRecord student, int monthIdx) {
+    final status = _monthStatus(student.id, monthIdx);
+    final exempt = _isExempt(student.id, monthIdx);
+    final advance = _isAdvanceMonth(student.id, monthIdx);
+    final payable = (status != 'future' && status != 'excluded') || advance;
+    if (status == 'paid' || status == 'pending' || exempt) {
+      _showMonthActionDialog(student, monthIdx);
+      return;
+    }
+    if (payable) {
+      _openQuickPaymentModal(student, monthIdx);
+      return;
+    }
+    if (status == 'excluded') {
+      AppSnack.warning(context, '${_months[monthIdx]} no se cobra.');
+    } else {
+      AppSnack.warning(
+        context,
+        '${_months[monthIdx]} todavía no se puede cobrar.',
+      );
+    }
+  }
+
+  /// Card compacta y moderna para registrar el pago de un solo mes desde la
+  /// fila del panel (distinta al modal de «Registrar pago» de varios meses).
+  Future<void> _openQuickPaymentModal(
+    StudentRecord student,
+    int monthIdx,
+  ) async {
+    _editingPaymentId = null;
+    final month = _months[monthIdx];
+    final basePrice = _priceForMonth(monthIdx);
+    final fine = _getMonthFine(student.id, monthIdx, _year);
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _QuickPaymentDialog(
+        studentName: student.name,
+        year: _year,
+        month: month,
+        basePrice: basePrice,
+        fine: fine,
+        onSubmit: (amount, discount, date, method) async {
+          await createPayment(
+            studentId: student.id,
+            amount: amount,
+            date: date,
+            method: method,
+            concept: 'Mensualidad - $month $_year',
+            month: month,
+            year: _year,
+            discount: discount,
+            fine: fine,
+            whatsappPending: true,
+          );
+          if (mounted) _showSnack('Pago registrado');
+          await _load();
+        },
+      ),
+    );
+  }
+
   Future<void> _openEditModal(PaymentWithStudent p) async {
     _editingPaymentId = p.id;
     final student = _activeStudents.firstWhereOrNull((s) => s.id == p.studentId);
@@ -2006,7 +2071,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   }
 
                   return DataRow(
-                    onSelectChanged: (_) => _showMonthActionDialog(student, i),
+                    onSelectChanged: (_) => _handleMonthTap(student, i),
                     cells: [
                       DataCell(Text(month, style: const TextStyle(fontSize: 11))),
                       DataCell(Row(
@@ -2740,6 +2805,410 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 // ═══════════════════════════════════════════════════════════
 //  SUPPORTING CLASSES
 // ═══════════════════════════════════════════════════════════
+
+/// Card de pago rápido para un solo mes, abierta al tocar la fila del mes en
+/// el panel del estudiante.
+class _QuickPaymentDialog extends StatefulWidget {
+  final String studentName;
+  final int year;
+  final String month;
+  final double basePrice;
+  final double fine;
+  final Future<void> Function(
+    double amount,
+    double discount,
+    String date,
+    String method,
+  ) onSubmit;
+
+  const _QuickPaymentDialog({
+    required this.studentName,
+    required this.year,
+    required this.month,
+    required this.basePrice,
+    required this.fine,
+    required this.onSubmit,
+  });
+
+  @override
+  State<_QuickPaymentDialog> createState() => _QuickPaymentDialogState();
+}
+
+class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
+  final _amountCtrl = TextEditingController();
+  final _discountCtrl = TextEditingController(text: '0');
+  double _amount = 0;
+  double _discount = 0;
+  String _date = '';
+  String _method = 'cash';
+  bool _submitting = false;
+
+  static String _fmtAmount(double v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
+
+  @override
+  void initState() {
+    super.initState();
+    _amount = widget.basePrice;
+    _amountCtrl.text = _fmtAmount(_amount);
+    final now = DateTime.now();
+    _date = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    _discountCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
+    final total = _amount - _discount + widget.fine;
+    final isDark = theme.brightness == Brightness.dark;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Cabecera con degradado
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [cs.primary, headerEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: cs.onPrimary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(Icons.payments_rounded,
+                                size: 21, color: cs.onPrimary),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Registrar pago',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.4,
+                                    color: cs.onPrimary.withValues(alpha: 0.82),
+                                  ),
+                                ),
+                                Text(
+                                  widget.studentName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: cs.onPrimary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '${widget.month} ${widget.year}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Total a pagar',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: cs.onPrimary.withValues(alpha: 0.82),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'C\$${total.round()}',
+                            style: TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                              color: cs.onPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                // Cuerpo
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _amountCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Monto (C\$)',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 11),
+                              ),
+                              onChanged: (v) => setState(
+                                  () => _amount = double.tryParse(v) ?? 0),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _discountCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Descuento (C\$)',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 11),
+                              ),
+                              onChanged: (v) => setState(
+                                  () => _discount = double.tryParse(v) ?? 0),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (widget.fine > 0) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: colors.warningSurface,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.warning_amber_rounded,
+                                  size: 16, color: colors.warning),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Multa por mora',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.warning,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                'C\$${widget.fine.round()}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.warning,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: ValueKey(_date),
+                        initialValue: formatDate(_date),
+                        readOnly: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Fecha de pago',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                          prefixIcon: Icon(Icons.calendar_today, size: 16),
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 11),
+                        ),
+                        onTap: () async {
+                          final d = await showDatePicker(
+                            context: context,
+                            initialDate: DateTime.tryParse(_date) ?? DateTime.now(),
+                            firstDate: DateTime(widget.year - 1),
+                            lastDate: DateTime(widget.year + 1),
+                          );
+                          if (d != null) {
+                            setState(() {
+                              _date =
+                                  '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Método de pago',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _methodChip('cash', 'Efectivo', Icons.payments_outlined),
+                          _methodChip('card', 'Tarjeta', Icons.credit_card),
+                          _methodChip('transfer', 'Transferencia',
+                              Icons.account_balance_outlined),
+                          _methodChip('other', 'Otro', Icons.more_horiz),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _submitting
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text('Cancelar'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton.icon(
+                              onPressed: _submitting
+                                  ? null
+                                  : () async {
+                                      setState(() => _submitting = true);
+                                      await widget.onSubmit(
+                                        _amount,
+                                        _discount,
+                                        _date,
+                                        _method,
+                                      );
+                                      if (context.mounted) {
+                                        Navigator.of(context).pop();
+                                      }
+                                    },
+                              icon: _submitting
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.check_rounded, size: 18),
+                              label: Text(
+                                  _submitting ? 'Guardando...' : 'Registrar pago'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _methodChip(String value, String label, IconData icon) {
+    final cs = Theme.of(context).colorScheme;
+    final selected = _method == value;
+    return ChoiceChip(
+      selected: selected,
+      onSelected: (_) => setState(() => _method = value),
+      avatar: Icon(
+        icon,
+        size: 16,
+        color: selected ? cs.primary : cs.onSurfaceVariant,
+      ),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      showCheckmark: false,
+      selectedColor: cs.primaryContainer,
+      side: BorderSide(
+        color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
 
 class _PaymentFormDialog extends StatefulWidget {
   final bool isEditing;
