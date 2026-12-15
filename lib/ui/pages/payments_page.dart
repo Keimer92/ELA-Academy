@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/billing_config.dart';
 import '../../services/whatsapp_provider.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
@@ -69,6 +70,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
   double _monthlyPrice = 460;
   double _finePerWeek = 50;
+  Map<int, double> _priceOverrides = {};
+  Set<int> _excludedMonths = {};
+
+  double _priceForMonth(int monthIdx) =>
+      _priceOverrides[monthIdx] ?? _monthlyPrice;
+
+  bool _isMonthExcluded(int monthIdx) => _excludedMonths.contains(monthIdx);
 
   // Earnings
   Map<int, List<MonthlyExpenseRecord>> _expensesMap = {};
@@ -205,6 +213,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         getSetting('monthly_price'),
         getSetting('fine_per_week'),
         loadAllExpenses(),
+        getSetting(BillingConfig.priceOverridesKey),
+        getSetting(BillingConfig.excludedMonthsKey),
       ]);
       if (mounted) {
         final teachers = results[1] as List<TeacherWithCount>;
@@ -232,6 +242,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           final fineStr = results[6] as String?;
           if (fineStr != null) _finePerWeek = double.tryParse(fineStr) ?? 50;
           _expensesMap = results[7] as Map<int, List<MonthlyExpenseRecord>>;
+          _priceOverrides = BillingConfig.parsePriceOverrides(results[8] as String?);
+          _excludedMonths = BillingConfig.parseExcludedMonths(results[9] as String?);
           if (_selectedStudentId != null &&
               !_activeStudents.any((s) => s.id == _selectedStudentId)) {
             _selectedStudentId = null;
@@ -348,7 +360,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   bool _isAdvanceMonth(int studentId, int monthIdx) =>
       monthIdx > _lastBillableIdx &&
       monthIdx <= _lastPayableIdx &&
-      monthIdx >= (_firstBillableIdx[studentId] ?? 0);
+      monthIdx >= (_firstBillableIdx[studentId] ?? 0) &&
+      !_isMonthExcluded(monthIdx);
 
   void _rebuildMonthStatus() {
     final cache = <String, String>{};
@@ -386,6 +399,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     if (pay != null) {
       return pay.status == 'completed' ? 'paid' : 'pending';
     }
+    if (_isMonthExcluded(monthIdx)) return 'excluded';
     if (monthIdx < (_firstBillableIdx[studentId] ?? 0)) return 'future';
     if (monthIdx > _lastBillableIdx) return 'future';
     return 'unpaid';
@@ -482,15 +496,17 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   double _getPendingDebt(int studentId) {
-    final count = _getUnpaidCount(studentId);
-    double fines = 0;
+    final now = DateTime.now();
+    final late = (now.day / 7).ceil() > 2;
+    double total = 0;
     final first = _firstBillableIdx[studentId] ?? 0;
     for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
       if (_monthStatus(studentId, i) == 'unpaid') {
-        fines += _getFineForMonth(i, _year);
+        if (_year == now.year && i == now.month - 1 && !late) continue;
+        total += _priceForMonth(i) + _getFineForMonth(i, _year);
       }
     }
-    return (count * _monthlyPrice) + fines;
+    return total;
   }
 
   // ═══════════════════════════════════════════════════════
@@ -565,19 +581,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         studentName: student.name,
         year: _year,
         monthlyPrice: _monthlyPrice,
+        priceForMonth: _priceForMonth,
         months: _months,
         availableMonths: allowed,
         initialMonths: initial,
         lockMonth: single,
         getFineForMonth: _getFineForMonth,
-        onSubmit: (amount, discount, date, method, selectedMonths) async {
+        onSubmit: (amount, discount, date, method, selectedMonths, monthAmounts) async {
           for (var i = 0; i < selectedMonths.length; i++) {
             final m = selectedMonths[i];
             final idx = _months.indexOf(m);
             final fine = _getFineForMonth(idx, _year);
             await createPayment(
               studentId: student.id,
-              amount: amount,
+              amount: monthAmounts[m] ?? _priceForMonth(idx),
               date: date,
               method: method,
               concept: 'Mensualidad - $m $_year',
@@ -613,7 +630,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         editMethod: p.paymentMethod,
         months: _months,
         getFineForMonth: _getFineForMonth,
-        onSubmit: (amount, discount, date, method, selectedMonths) async {
+        onSubmit: (amount, discount, date, method, selectedMonths, monthAmounts) async {
           final idx = _months.indexOf(p.month ?? '');
           final fine = _getFineForMonth(idx >= 0 ? idx : 0, _year);
           await updatePayment(_editingPaymentId!,
@@ -652,6 +669,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final out = <String>[];
     for (var i = 0; i < 12; i++) {
       final m = _months[i];
+      if (_isMonthExcluded(i)) continue;
       if (exempt.contains(m)) continue;
       if (_getPayment(studentId, i) != null) continue;
       out.add(m);
@@ -925,11 +943,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final exempt = _isExempt(student.id, monthIdx);
     final payment = _getPayment(student.id, monthIdx);
     final advance = _isAdvanceMonth(student.id, monthIdx);
-    final payable = status != 'future' || advance;
+    final payable = (status != 'future' && status != 'excluded') || advance;
     final fine = _getMonthFine(student.id, monthIdx, _year);
+    final basePrice = _priceForMonth(monthIdx);
     final total = payment != null
         ? payment.amount - payment.discount + payment.fine
-        : (advance ? _monthlyPrice : fine);
+        : (advance ? basePrice : fine);
 
     String statusLabel;
     IconData statusIcon;
@@ -937,6 +956,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       statusLabel = 'Pagado'; statusIcon = Icons.check_circle_outline;
     } else if (status == 'pending') {
       statusLabel = 'Pendiente'; statusIcon = Icons.schedule;
+    } else if (status == 'excluded') {
+      statusLabel = 'No cobrable'; statusIcon = Icons.money_off;
     } else if (exempt) {
       statusLabel = 'Exento'; statusIcon = Icons.block;
     } else if (status == 'future') {
@@ -969,7 +990,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             if (payment.paymentDate.isNotEmpty)
               Text('Fecha: ${formatDate(payment.paymentDate)}', style: amountStyle),
           ] else if (!exempt && payable) ...[
-            Text('Monto base: C\$${_monthlyPrice.toStringAsFixed(2)}', style: amountStyle),
+            Text('Monto base: C\$${basePrice.toStringAsFixed(2)}', style: amountStyle),
             if (fine > 0)
               Text('Multa estimada: C\$${fine.toStringAsFixed(2)}',
                   style: amountStyle?.copyWith(color: colors.warning)),
@@ -978,7 +999,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             Text(
               exempt
                   ? 'Este mes está exonerado.'
-                  : 'Todavía no se puede cobrar este mes.',
+                  : status == 'excluded'
+                      ? 'Este mes no se cobra.'
+                      : 'Todavía no se puede cobrar este mes.',
               style: amountStyle?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
         ],
@@ -1886,7 +1909,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   final fine = _getMonthFine(studentId, i, _year);
                   final total = payment != null
                       ? payment.amount - payment.discount + payment.fine
-                      : (advance ? _monthlyPrice : fine);
+                      : (advance ? _priceForMonth(i) : fine);
 
                   Color statusColor;
                   IconData statusIcon;
@@ -1899,6 +1922,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     statusColor = _colors.warning;
                     statusIcon = Icons.schedule;
                     statusLabel = 'Pendiente';
+                  } else if (status == 'excluded') {
+                    statusColor = _colors.neutral;
+                    statusIcon = Icons.money_off;
+                    statusLabel = 'No cobrable';
                   } else if (exempt) {
                     statusColor = _colors.info;
                     statusIcon = Icons.block;
@@ -2196,7 +2223,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       out.add((
         index: i,
         month: _months[i],
-        amount: _monthlyPrice,
+        amount: _priceForMonth(i),
         fine: _getFineForMonth(i, _year),
         advance: false,
       ));
@@ -2212,7 +2239,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         out.add((
           index: advIdx,
           month: _months[advIdx],
-          amount: _monthlyPrice,
+          amount: _priceForMonth(advIdx),
           fine: 0,
           advance: true,
         ));
@@ -2660,13 +2687,15 @@ class _PaymentFormDialog extends StatefulWidget {
   final String studentName;
   final int year;
   final double monthlyPrice;
+  /// Precio configurado para cada mes (0-based). Si es null se usa monthlyPrice.
+  final double Function(int monthIdx)? priceForMonth;
   final List<String> months;
   final List<String> availableMonths;
   final List<String> initialMonths;
   /// Bloquea el mes: el panel cobra un mes concreto y no permite elegir otros.
   final bool lockMonth;
   final double Function(int monthIdx, int year) getFineForMonth;
-  final Future<void> Function(double amount, double discount, String date, String method, List<String> selectedMonths) onSubmit;
+  final Future<void> Function(double amount, double discount, String date, String method, List<String> selectedMonths, Map<String, double> monthAmounts) onSubmit;
   final double? editAmount;
   final double? editDiscount;
   final String? editDate;
@@ -2678,6 +2707,7 @@ class _PaymentFormDialog extends StatefulWidget {
     required this.studentName,
     required this.year,
     required this.monthlyPrice,
+    this.priceForMonth,
     required this.months,
     required this.getFineForMonth,
     required this.onSubmit,
@@ -2697,17 +2727,35 @@ class _PaymentFormDialog extends StatefulWidget {
 
 class _PaymentFormDialogState extends State<_PaymentFormDialog> {
   final _formKey = GlobalKey<FormState>();
+  final TextEditingController _amountCtrl = TextEditingController();
   double _amount = 0;
   double _discount = 0;
   String _date = '';
   String _method = 'cash';
   List<String> _selectedMonths = [];
+  bool _amountEdited = false;
   bool _submitting = false;
+
+  double _basePriceForMonth(String month) {
+    final idx = widget.months.indexOf(month);
+    if (idx < 0) return widget.monthlyPrice;
+    return widget.priceForMonth?.call(idx) ?? widget.monthlyPrice;
+  }
+
+  void _syncAmountToSelection() {
+    if (widget.isEditing || _amountEdited) return;
+    final next = _selectedMonths.isNotEmpty
+        ? _basePriceForMonth(_selectedMonths.first)
+        : widget.monthlyPrice;
+    _amount = next;
+    _amountCtrl.text = '${next.round()}';
+  }
 
   @override
   void initState() {
     super.initState();
     _amount = widget.editAmount ?? widget.monthlyPrice;
+    _amountCtrl.text = '${_amount.round()}';
     _discount = widget.editDiscount ?? 0;
     _date = widget.editDate ?? '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}';
     _method = const {'cash', 'card', 'transfer', 'other'}.contains(widget.editMethod)
@@ -2717,7 +2765,14 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
       _selectedMonths = widget.initialMonths
           .where(widget.availableMonths.contains)
           .toList();
+      _syncAmountToSelection();
     }
+  }
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -2731,9 +2786,15 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
     final totalFine = isEditing
         ? widget.getFineForMonth(widget.months.indexOf(widget.editMonth ?? ''), widget.year)
         : _selectedMonths.fold(0.0, (sum, m) => sum + widget.getFineForMonth(widget.months.indexOf(m), widget.year));
-    final totalAmount = isEditing
-        ? _amount - _discount + totalFine
-        : (_amount * monthCount) - _discount + totalFine;
+    final double baseTotal;
+    if (isEditing) {
+      baseTotal = _amount;
+    } else if (_amountEdited) {
+      baseTotal = _amount * monthCount;
+    } else {
+      baseTotal = _selectedMonths.fold(0.0, (sum, m) => sum + _basePriceForMonth(m));
+    }
+    final totalAmount = baseTotal - _discount + totalFine;
 
     return AppDialogFrame(
       title: isEditing ? 'Editar pago' : 'Nuevo pago',
@@ -2794,6 +2855,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                                 } else {
                                   _selectedMonths.add(m);
                                 }
+                                _syncAmountToSelection();
                               }),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
@@ -2838,7 +2900,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                   children: [
                     Expanded(
                       child: TextFormField(
-                        initialValue: '${_amount.round()}',
+                        controller: _amountCtrl,
                         decoration: const InputDecoration(
                           labelText: 'Monto Base (C\$)',
                           isDense: true,
@@ -2846,7 +2908,10 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         ),
                         keyboardType: TextInputType.number,
-                        onChanged: (v) => setState(() => _amount = double.tryParse(v) ?? 0),
+                        onChanged: (v) => setState(() {
+                          _amountEdited = true;
+                          _amount = double.tryParse(v) ?? 0;
+                        }),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -2954,7 +3019,28 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
               ? null
               : () async {
                   setState(() => _submitting = true);
-                  await widget.onSubmit(_amount, _discount, _date, _method, _selectedMonths);
+                  final monthAmounts = <String, double>{};
+                  if (isEditing) {
+                    final m = widget.editMonth ??
+                        (_selectedMonths.isNotEmpty ? _selectedMonths.first : '');
+                    monthAmounts[m] = _amount;
+                  } else if (_amountEdited) {
+                    for (final m in _selectedMonths) {
+                      monthAmounts[m] = _amount;
+                    }
+                  } else {
+                    for (final m in _selectedMonths) {
+                      monthAmounts[m] = _basePriceForMonth(m);
+                    }
+                  }
+                  await widget.onSubmit(
+                    _amount,
+                    _discount,
+                    _date,
+                    _method,
+                    _selectedMonths,
+                    monthAmounts,
+                  );
                   if (context.mounted) closeAppDialog(context);
                 },
           child: Text(

@@ -10,6 +10,7 @@ import '../../database/database.dart';
 import '../../services/app_version.dart';
 import '../../services/auth_provider.dart';
 import '../../services/backup_service.dart';
+import '../../services/billing_config.dart';
 import '../../services/factory_reset.dart';
 import '../../services/sync_provider.dart';
 import '../../services/update_service.dart';
@@ -41,6 +42,7 @@ class GeneralPage extends ConsumerStatefulWidget {
 class _GeneralPageState extends ConsumerState<GeneralPage> {
   final _schoolNameCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
+  final _overridePriceCtrl = TextEditingController();
   final _fineCtrl = TextEditingController();
   final _receivedCtrl = TextEditingController();
   final _cycleCtrl = TextEditingController();
@@ -55,6 +57,13 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   bool _schoolSaved = false;
   bool _priceSaving = false;
   bool _priceSaved = false;
+  bool _overrideSaving = false;
+  bool _overrideSaved = false;
+  bool _excludedSaving = false;
+  bool _excludedSaved = false;
+  Map<int, double> _priceOverrides = {};
+  Set<int> _excludedMonths = {};
+  int _overrideMonth = DateTime.now().month - 1;
   bool _fineSaving = false;
   bool _fineSaved = false;
   bool _receivedSaving = false;
@@ -104,6 +113,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   void dispose() {
     _schoolNameCtrl.dispose();
     _priceCtrl.dispose();
+    _overridePriceCtrl.dispose();
     _fineCtrl.dispose();
     _receivedCtrl.dispose();
     _cycleCtrl.dispose();
@@ -150,8 +160,13 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       final hideSync = await getSetting('hide_sync_icon');
       final cycle = await getSetting('level_cycle_months');
       final courseDuration = await getSetting('course_duration_years');
+      final overridesRaw = await getSetting(BillingConfig.priceOverridesKey);
+      final excludedRaw = await getSetting(BillingConfig.excludedMonthsKey);
 
       if (mounted) {
+        final overrides = BillingConfig.parsePriceOverrides(overridesRaw);
+        final excluded = BillingConfig.parseExcludedMonths(excludedRaw);
+        final currentOverride = overrides[_overrideMonth];
         setState(() {
           _schoolNameCtrl.text = name;
           _priceCtrl.text = price;
@@ -160,6 +175,11 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _cycleCtrl.text = (cycle == null || cycle.isEmpty) ? '3' : cycle;
           _courseDurationCtrl.text =
               (courseDuration == null || courseDuration.isEmpty) ? '3' : courseDuration;
+          _priceOverrides = overrides;
+          _excludedMonths = excluded;
+          _overridePriceCtrl.text = currentOverride != null
+              ? _formatPriceValue(currentOverride)
+              : '';
           _logoUrl = logo;
           _unlimitedPrepay = prepay == 'true';
           _dailyLimitCtrl.text = waLimit ?? '100';
@@ -220,6 +240,54 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       });
     } catch (e) { _showError(e); }
     if (mounted) setState(() => _priceSaving = false);
+  }
+
+  String _formatPriceValue(double value) =>
+      value == value.roundToDouble() ? value.round().toString() : value.toString();
+
+  Future<void> _savePriceOverride() async {
+    final raw = _overridePriceCtrl.text.trim();
+    final next = Map<int, double>.from(_priceOverrides);
+    if (raw.isEmpty) {
+      next.remove(_overrideMonth);
+    } else {
+      final val = double.tryParse(raw);
+      if (val == null || val <= 0) {
+        if (mounted) {
+          AppSnack.warning(context, 'Ingresa un precio válido o deja vacío para usar el normal');
+        }
+        return;
+      }
+      next[_overrideMonth] = val;
+    }
+    setState(() { _overrideSaving = true; _overrideSaved = false; });
+    try {
+      await setSetting(
+        BillingConfig.priceOverridesKey,
+        BillingConfig.encodePriceOverrides(next),
+      );
+      if (mounted) setState(() => _priceOverrides = next);
+      _overrideSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _overrideSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _overrideSaving = false);
+  }
+
+  Future<void> _saveExcludedMonths() async {
+    setState(() { _excludedSaving = true; _excludedSaved = false; });
+    try {
+      await setSetting(
+        BillingConfig.excludedMonthsKey,
+        BillingConfig.encodeExcludedMonths(_excludedMonths),
+      );
+      _excludedSaved = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _excludedSaved = false);
+      });
+    } catch (e) { _showError(e); }
+    if (mounted) setState(() => _excludedSaving = false);
   }
 
   Future<void> _saveFine() async {
@@ -690,6 +758,110 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     saved: _priceSaved,
                     onPressed: _savePrice,
                   ),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.calendar_month_outlined,
+                title: 'Precio por mes',
+                desc: 'Precio distinto para un mes específico (vacío = precio normal)',
+                child: _Column(
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 150,
+                          child: DropdownButtonFormField<int>(
+                            key: ValueKey('overrideMonth:$_overrideMonth'),
+                            initialValue: _overrideMonth,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            ),
+                            items: List.generate(12, (i) {
+                              final hasOverride = _priceOverrides.containsKey(i);
+                              return DropdownMenuItem<int>(
+                                value: i,
+                                child: Text(
+                                  hasOverride
+                                      ? '${_monthNames[i]} · C\$${_formatPriceValue(_priceOverrides[i]!)}'
+                                      : _monthNames[i],
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              );
+                            }),
+                            onChanged: (i) {
+                              if (i == null) return;
+                              setState(() {
+                                _overrideMonth = i;
+                                final existing = _priceOverrides[i];
+                                _overridePriceCtrl.text = existing != null
+                                    ? _formatPriceValue(existing)
+                                    : '';
+                              });
+                            },
+                          ),
+                        ),
+                        _PriceInput(
+                          controller: _overridePriceCtrl,
+                          hintText: 'Precio normal',
+                        ),
+                        _SaveButton(
+                          saving: _overrideSaving,
+                          saved: _overrideSaved,
+                          onPressed: _savePriceOverride,
+                        ),
+                      ],
+                    ),
+                    if (_priceOverrides.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Precios especiales: ${(_priceOverrides.keys.toList()..sort()).map((i) => '${_monthNames[i]} C\$${_formatPriceValue(_priceOverrides[i]!)}').join(' · ')}',
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              _buildRow(
+                icon: Icons.money_off_outlined,
+                title: 'Meses sin cobro',
+                desc: 'Meses que no se cobran (ej. Diciembre)',
+                child: _Column(
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: List.generate(12, (i) {
+                        final selected = _excludedMonths.contains(i);
+                        return FilterChip(
+                          label: Text(_monthNames[i], style: const TextStyle(fontSize: 11)),
+                          selected: selected,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (v) {
+                            setState(() {
+                              if (v) {
+                                _excludedMonths.add(i);
+                              } else {
+                                _excludedMonths.remove(i);
+                              }
+                            });
+                          },
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    _SaveButton(
+                      saving: _excludedSaving,
+                      saved: _excludedSaved,
+                      onPressed: _saveExcludedMonths,
+                    ),
+                  ],
                 ),
               ),
               _buildRow(
@@ -1928,7 +2100,8 @@ class _LogoPreview extends StatelessWidget {
 
 class _PriceInput extends StatelessWidget {
   final TextEditingController controller;
-  const _PriceInput({required this.controller});
+  final String? hintText;
+  const _PriceInput({required this.controller, this.hintText});
 
   @override
   Widget build(BuildContext context) {
@@ -1944,6 +2117,7 @@ class _PriceInput extends StatelessWidget {
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          hintText: hintText,
           prefixText: 'C\$ ',
           prefixStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
