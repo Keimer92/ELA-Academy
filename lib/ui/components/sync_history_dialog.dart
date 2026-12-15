@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/sync_provider.dart';
 import '../../utils/date_format.dart';
-import '../design/app_dialog.dart';
 import '../design/app_tokens.dart';
 
 Future<void> showSyncHistoryDialog(BuildContext context) {
@@ -15,7 +14,107 @@ Future<void> showSyncHistoryDialog(BuildContext context) {
   }
   return showDialog(
     context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.18),
     builder: (_) => const _SyncHistoryDialog(),
+  );
+}
+
+/// Cabecera degradada compartida por el diálogo y la página móvil.
+Widget _syncHeader(
+  BuildContext context, {
+  required bool realtime,
+  bool showBack = false,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+  return Container(
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: [cs.primary, headerEnd],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: showBack
+          ? const BorderRadius.vertical(bottom: Radius.circular(24))
+          : null,
+    ),
+    child: SafeArea(
+      bottom: false,
+      top: showBack,
+      child: Row(
+        children: [
+          if (showBack) ...[
+            Material(
+              color: cs.onPrimary.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Icon(Icons.arrow_back_rounded,
+                      size: 20, color: cs.onPrimary),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: cs.onPrimary.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(Icons.cloud_sync_outlined,
+                size: 21, color: cs.onPrimary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Cloudflare D1',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
+                    color: cs.onPrimary.withValues(alpha: 0.82),
+                  ),
+                ),
+                Text(
+                  'Sincronización',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: cs.onPrimary.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              realtime ? 'En línea' : 'Sin conexión',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: cs.onPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -24,23 +123,89 @@ class _SyncHistoryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final state = ref.watch(syncStateProvider);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sincronización'),
-        leading: const CloseButton(),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: _body(context, theme, state)),
-            _actionsBar(context, ref, state),
-          ],
-        ),
+      backgroundColor: cs.surfaceContainerLowest,
+      body: Column(
+        children: [
+          _syncHeader(context, realtime: state.realtime, showBack: true),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: _body(context, Theme.of(context), state),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                    color: cs.outlineVariant.withValues(alpha: 0.5)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black
+                        .withValues(alpha: isDark ? 0.35 : 0.08),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Cerrar'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: state.syncing
+                            ? null
+                            : () => ref
+                                .read(syncStateProvider.notifier)
+                                .syncNow(),
+                        icon: state.syncing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2))
+                            : const Icon(Icons.sync_rounded, size: 17),
+                        label: Text(state.syncing
+                            ? 'Sincronizando...'
+                            : 'Sincronizar ahora'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -51,72 +216,100 @@ class _SyncHistoryDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(syncStateProvider);
 
-    return AppDialogFrame(
-      title: 'Historial de sincronización',
-      subtitle: state.realtime ? 'Tiempo real conectado' : 'Tiempo real sin conexión',
-      icon: Icons.history,
-      maxWidth: 540,
-      content: SizedBox(
-        height: 440,
-        child: _body(context, theme, state),
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 540,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _syncHeader(context, realtime: state.realtime),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 440),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                    child: _body(context, Theme.of(context), state),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Cerrar'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: state.syncing
+                            ? null
+                            : () => ref
+                                .read(syncStateProvider.notifier)
+                                .syncNow(),
+                        icon: state.syncing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2))
+                            : const Icon(Icons.sync_rounded, size: 17),
+                        label: Text(state.syncing
+                            ? 'Sincronizando...'
+                            : 'Sincronizar ahora'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cerrar'),
-        ),
-        FilledButton.icon(
-          onPressed: state.syncing
-              ? null
-              : () => ref.read(syncStateProvider.notifier).syncNow(),
-          icon: state.syncing
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.sync, size: 18),
-          label: Text(state.syncing ? 'Sincronizando...' : 'Sincronizar ahora'),
-        ),
-      ],
     );
   }
-}
-
-Widget _actionsBar(BuildContext context, WidgetRef ref, SyncState state) {
-  final theme = Theme.of(context);
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-    decoration: BoxDecoration(
-      color: theme.colorScheme.surface,
-      border: Border(top: BorderSide(color: theme.dividerColor)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.end,
-        children: [
-          TextButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
-          ),
-          FilledButton.icon(
-            onPressed: state.syncing
-                ? null
-                : () => ref.read(syncStateProvider.notifier).syncNow(),
-            icon: state.syncing
-                ? const SizedBox(
-                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync, size: 16),
-            label: Text(state.syncing ? 'Sincronizando...' : 'Sincronizar ahora',
-                style: const TextStyle(fontSize: 12)),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Orden y etiqueta legible de cada tabla sincronizada.
