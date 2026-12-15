@@ -1363,84 +1363,40 @@ class _GradesPageState extends ConsumerState<GradesPage> {
             ? colors.warning
             : theme.colorScheme.outline;
     return Container(
+      constraints: const BoxConstraints(minWidth: 44, maxWidth: 56),
       decoration: BoxDecoration(
         border: Border.all(color: borderColor, width: isDirty ? 2 : 1),
         borderRadius: BorderRadius.circular(8),
         color: isDirty ? colors.warningSurface : null,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            onTap: () => _adjustGrade(key, val, -10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Icon(Icons.remove, size: 18, color: theme.colorScheme.onSurface),
-            ),
+      child: TextField(
+        focusNode: cellFn,
+        controller: ctrl,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        maxLength: 3,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          counterText: '',
+          hintText: '—',
+          hintStyle: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.39),
           ),
-          Container(
-            constraints: const BoxConstraints(minWidth: 44, maxWidth: 56),
-            decoration: BoxDecoration(
-              border: Border.symmetric(
-                vertical: BorderSide(color: borderColor),
-              ),
-            ),
-            child: TextField(
-              focusNode: cellFn,
-              controller: ctrl,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              maxLength: 3,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: '—',
-                hintStyle: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.39),
-                ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                isDense: true,
-              ),
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-                color: isError
-                    ? colors.danger
-                    : theme.colorScheme.onSurface,
-              ),
-              onChanged: (v) => _setGrade(studentId, level, v),
-              onTapOutside: (_) => FocusScope.of(context).unfocus(),
-            ),
-          ),
-          InkWell(
-            onTap: () => _adjustGrade(key, val, 10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Icon(Icons.add, size: 18, color: theme.colorScheme.onSurface),
-            ),
-          ),
-        ],
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          isDense: true,
+        ),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 15,
+          color: isError ? colors.danger : theme.colorScheme.onSurface,
+        ),
+        onChanged: (v) => _setGrade(studentId, level, v),
+        onTapOutside: (_) => FocusScope.of(context).unfocus(),
       ),
     );
-  }
-
-  void _adjustGrade(String key, double? current, int delta) {
-    final parts = key.split('|');
-    final studentId = int.parse(parts[0]);
-    final level = parts.sublist(1).join('|');
-    final newVal = ((current ?? 0) + delta).clamp(1, 100).toDouble();
-    final next = newVal.toInt().toString();
-    final ctrl = _cellCtrls[key];
-    if (ctrl != null) {
-      ctrl.value = TextEditingValue(
-        text: next,
-        selection: TextSelection.collapsed(offset: next.length),
-      );
-    }
-    _setGrade(studentId, level, next);
   }
 
   Widget _gradeRowLayout(Widget cNum, Widget cStudent, Widget cProf, List<Widget> levelCells) {
