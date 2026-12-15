@@ -32,6 +32,8 @@ dependencies:
   printing: ^5.14.3
   pdf: ^3.12.0
   flutter_svg: ^2.5.1
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
 
 dev_dependencies:
   flutter_test:
