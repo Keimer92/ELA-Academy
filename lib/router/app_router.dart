@@ -780,88 +780,40 @@ class _AppShellState extends ConsumerState<AppShell> {
     final offset = renderBox.localToGlobal(Offset.zero);
     final size = renderBox.size;
 
-    final result = await showMenu<Object>(
+    final result = await showGeneralDialog<Object>(
       context: context,
-      position: RelativeRect.fromLTRB(
-        offset.dx,
-        offset.dy + size.height,
-        offset.dx + size.width,
-        offset.dy + size.height,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.inputBorder),
-      items: [
-        PopupMenuItem(
-          enabled: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _buildAvatar(
-                    username: currentUser.username,
-                    size: 44,
-                    large: true,
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(currentUser.username,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                        Text(currentUser.role,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const PopupMenuDivider(),
-        ..._allUsers.where((u) => u['id'] != currentUser.id).map((u) {
-          return PopupMenuItem<Map<String, dynamic>>(
-            value: u,
-            child: Row(
-              children: [
-                _buildAvatar(
-                  username: (u['username'] as String?) ?? (u['name'] as String),
-                  size: 28,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text((u['username'] as String?) ?? (u['name'] as String),
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      Text(u['role'] as String,
-                          style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                    ],
-                  ),
-                ),
-              ],
+      barrierDismissible: true,
+      barrierLabel: 'Cerrar menú de cuenta',
+      barrierColor: Colors.black.withValues(alpha: 0.16),
+      transitionDuration: const Duration(milliseconds: 170),
+      pageBuilder: (ctx, _, _) {
+        final media = MediaQuery.of(ctx);
+        final panelW = (media.size.width - 24).clamp(0.0, 320.0).toDouble();
+        final maxLeft = (media.size.width - panelW - 12).clamp(12.0, double.infinity).toDouble();
+        final left = (offset.dx + size.width - panelW).clamp(12.0, maxLeft).toDouble();
+        final top = offset.dy + size.height + 8;
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: top,
+              width: panelW,
+              child: _buildUserMenuCard(ctx, currentUser, media),
             ),
-          );
-        }),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: _logoutSentinel,
-          child: Row(
-            children: [
-              Icon(Icons.logout, size: 18, color: Theme.of(context).colorScheme.error),
-              const SizedBox(width: 10),
-              Text('Cerrar sesión',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600, fontSize: 13)),
-            ],
+          ],
+        );
+      },
+      transitionBuilder: (ctx, animation, _, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.95, end: 1).animate(curved),
+            alignment: Alignment.topRight,
+            child: child,
           ),
-        ),
-      ],
+        );
+      },
     );
 
     if (result == _logoutSentinel) {
@@ -871,56 +823,253 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
-  Future<void> _switchToUser(Map<String, dynamic> target) async {
-    final pwCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    final name = target['name'] as String;
-    var obscurePassword = true;
+  Widget _buildUserMenuCard(
+    BuildContext ctx,
+    AuthUser currentUser,
+    MediaQueryData media,
+  ) {
+    final theme = Theme.of(ctx);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(ctx);
+    final isDark = theme.brightness == Brightness.dark;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+    final others = _allUsers.where((u) => u['id'] != currentUser.id).toList();
 
-    final ok = await showAppFormDialog(
-      context,
-      title: 'Cambiar a $name',
-      subtitle: 'Ingresa la contraseña de $name',
-      icon: Icons.switch_account_outlined,
-      formKey: formKey,
-      saveLabel: 'Cambiar',
-      contentBuilder: (_) => StatefulBuilder(
-        builder: (_, setLocal) => TextFormField(
-          controller: pwCtrl,
-          obscureText: obscurePassword,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: 'Contraseña',
-            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
-            suffixIcon: IconButton(
-              tooltip: obscurePassword ? 'Mostrar contraseña' : 'Ocultar contraseña',
-              icon: Icon(
-                obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: 19,
-              ),
-              onPressed: () => setLocal(() => obscurePassword = !obscurePassword),
+    Widget userRow(Map<String, dynamic> u) {
+      final username = (u['username'] as String?) ?? (u['name'] as String);
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => Navigator.of(ctx).pop(u),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                _buildAvatar(username: username, size: 34),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      Text(
+                        u['role'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+              ],
             ),
           ),
-          validator: (v) =>
-              (v == null || v.isEmpty) ? 'Escribe la contraseña' : null,
-          onFieldSubmitted: (_) => formKey.currentState?.validate(),
+        ),
+      );
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        decoration: BoxDecoration(
+          color: cs.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Cabecera con degradado
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [cs.primary, headerEnd],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: cs.onPrimary.withValues(alpha: 0.65),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: _buildAvatar(
+                      username: currentUser.username,
+                      size: 40,
+                      large: true,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Sesión actual',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.4,
+                            color: cs.onPrimary.withValues(alpha: 0.82),
+                          ),
+                        ),
+                        Text(
+                          currentUser.username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: cs.onPrimary,
+                          ),
+                        ),
+                        Text(
+                          currentUser.role,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onPrimary.withValues(alpha: 0.82),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: cs.onPrimary.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(Icons.check_rounded,
+                        size: 16, color: cs.onPrimary),
+                  ),
+                ],
+              ),
+            ),
+            if (others.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'CAMBIAR DE CUENTA',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: media.size.height * 0.42,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: others.map(userRow).toList(),
+                  ),
+                ),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Column(
+                children: [
+                  Divider(
+                    height: 12,
+                    color: cs.outlineVariant.withValues(alpha: 0.5),
+                  ),
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(ctx).pop(_logoutSentinel),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: colors.dangerSurface,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(Icons.logout_rounded,
+                                  size: 18, color: colors.danger),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Cerrar sesión',
+                                style: TextStyle(
+                                  color: colors.danger,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      onSave: () async => true,
     );
-    if (ok != true) return;
+  }
 
+  Future<void> _switchToUser(Map<String, dynamic> target) async {
+    final name = target['name'] as String;
+    final username =
+        ((target['username'] as String?) ?? (target['name'] as String)).trim();
+    final newUser = await showDialog<AuthUser>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SwitchUserDialog(
+        name: name,
+        username: username,
+        role: (target['role'] as String?) ?? '',
+      ),
+    );
+    if (newUser == null) return;
     try {
-      // `login()` busca por `users.username`, no por el nombre visible: el
-      // nombre del profesor ("Pedro Barrera") y su usuario ("pedro.barrera")
-      // son distintos, y antes se intentaba entrar con el nombre.
-      final loginName =
-          ((target['username'] as String?) ?? (target['name'] as String)).trim();
-      // Se valida el acceso antes de cerrar la sesión actual, para no dejar al
-      // usuario fuera si la contraseña es incorrecta.
-      final newUser = await login(loginName, pwCtrl.text, remember: false);
       await logout();
       ref.read(authStateProvider.notifier).state = newUser;
     } catch (e) {
@@ -1074,6 +1223,316 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: const Text('Cerrar'),
         ),
       ],
+    );
+  }
+}
+
+/// Diálogo moderno para cambiar de cuenta: pide la contraseña del usuario
+/// destino y muestra los errores (contraseña incorrecta, vacía, etc.) dentro
+/// de la misma card en lugar de cerrar y mostrar un snackbar.
+class _SwitchUserDialog extends StatefulWidget {
+  final String name;
+  final String username;
+  final String role;
+
+  const _SwitchUserDialog({
+    required this.name,
+    required this.username,
+    required this.role,
+  });
+
+  @override
+  State<_SwitchUserDialog> createState() => _SwitchUserDialogState();
+}
+
+class _SwitchUserDialogState extends State<_SwitchUserDialog> {
+  final _pwCtrl = TextEditingController();
+  final _focus = FocusNode();
+  bool _obscure = true;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _pwCtrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_loading) return;
+    final pw = _pwCtrl.text;
+    if (pw.isEmpty) {
+      setState(() => _error = 'Escribe la contraseña');
+      _focus.requestFocus();
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final user = await login(widget.username, pw, remember: false);
+      if (!mounted) return;
+      Navigator.of(context).pop(user);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+      _focus.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+    final errorBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.danger, width: 1.4),
+    );
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Cabecera con degradado
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [cs.primary, headerEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: cs.onPrimary.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(Icons.switch_account_rounded,
+                            size: 21, color: cs.onPrimary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Cambiar de cuenta',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.4,
+                                color: cs.onPrimary.withValues(alpha: 0.82),
+                              ),
+                            ),
+                            Text(
+                              widget.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (widget.role.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: cs.onPrimary.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            widget.role,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                // Cuerpo
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Ingresa la contraseña de ${widget.username}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _pwCtrl,
+                        focusNode: _focus,
+                        autofocus: true,
+                        obscureText: _obscure,
+                        enabled: !_loading,
+                        onSubmitted: (_) => _submit(),
+                        onChanged: (_) {
+                          if (_error != null) setState(() => _error = null);
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Contraseña',
+                          prefixIcon:
+                              const Icon(Icons.lock_outline_rounded, size: 19),
+                          suffixIcon: IconButton(
+                            tooltip: _obscure
+                                ? 'Mostrar contraseña'
+                                : 'Ocultar contraseña',
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 19,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          enabledBorder:
+                              _error != null ? errorBorder : null,
+                          focusedBorder:
+                              _error != null ? errorBorder : null,
+                        ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: colors.dangerSurface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: colors.danger.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: colors.danger.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(Icons.error_outline_rounded,
+                                    size: 18, color: colors.danger),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: colors.danger,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text('Cancelar'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton.icon(
+                              onPressed: _loading ? null : _submit,
+                              icon: _loading
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.login_rounded, size: 18),
+                              label: Text(_loading ? 'Cambiando...' : 'Cambiar'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

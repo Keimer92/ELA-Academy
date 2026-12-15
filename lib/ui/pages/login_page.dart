@@ -216,7 +216,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
         child: StatefulBuilder(
         builder: (ctx, setD) {
           final theme = Theme.of(ctx);
-          final colors = AppColors.of(ctx);
           return AppDialogFrame(
             title: 'Configura tu cuenta',
             subtitle: 'Este será el usuario administrador de $kAppName',
@@ -326,30 +325,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                     ),
                     if (error != null) ...[
                       const SizedBox(height: AppSpace.md),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpace.md,
-                          vertical: AppSpace.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.dangerSurface,
-                          borderRadius: AppRadius.inputBorder,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.error_outline, size: 18, color: colors.danger),
-                            const SizedBox(width: AppSpace.sm),
-                            Expanded(
-                              child: Text(
-                                error!,
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(color: colors.danger),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _InlineError(error!),
                     ],
                   ],
                 ),
@@ -560,7 +536,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
           final theme = Theme.of(ctx);
-          final colors = AppColors.of(ctx);
           return AppDialogFrame(
             title: 'Recuperar acceso',
             subtitle: 'Cuenta: ${user.username ?? user.name}',
@@ -605,30 +580,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                 ),
                 if (error != null) ...[
                   const SizedBox(height: AppSpace.md),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.md,
-                      vertical: AppSpace.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.dangerSurface,
-                      borderRadius: AppRadius.inputBorder,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.error_outline, size: 18, color: colors.danger),
-                        const SizedBox(width: AppSpace.sm),
-                        Expanded(
-                          child: Text(
-                            error!,
-                            style: theme.textTheme.bodySmall
-                                ?.copyWith(color: colors.danger),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _InlineError(error!),
                 ],
               ],
             ),
@@ -857,24 +809,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.error.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: theme.colorScheme.error.withValues(alpha: 0.25)),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.error_outline, size: 16, color: theme.colorScheme.error),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(_error!,
-                              style: TextStyle(fontSize: 12.5, color: theme.colorScheme.error)),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _InlineError(_error!),
                 ],
                 const SizedBox(height: 10),
                 Wrap(
@@ -1473,6 +1408,50 @@ class _Logo extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(size * 0.12),
         child: image,
+      ),
+    );
+  }
+}
+
+/// Aviso de error inline con el estilo moderno de las cards de la app.
+class _InlineError extends StatelessWidget {
+  final String message;
+  const _InlineError(this.message);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.dangerSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.danger.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: colors.danger.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.error_outline_rounded,
+                size: 18, color: colors.danger),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: colors.danger,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

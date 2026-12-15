@@ -988,47 +988,69 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         receivedBy: receivedBy,
         fineAmount: fineAmount,
       ),
-      actions: (ctx, setPageState) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.center,
+      actions: (ctx, setPageState) => Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          FilledButton(
-            onPressed: () async {
-              setPageState(() => sending = true);
-              final ok = await ReceiptTemplate.printReceipt(
-                payment: p,
-                schoolName: name,
-                receivedBy: receivedBy,
-                fineAmount: fineAmount,
-              );
-              setPageState(() => sending = false);
-              if (ctx.mounted) Navigator.of(ctx).pop();
-              if (mounted) {
-                _showSnack(ok
-                    ? 'Recibo enviado a la impresora'
-                    : 'Error: No se pudo imprimir');
-              }
-            },
-            child: Text(sending ? 'Enviando...' : '\uD83D\uDDD8\uFE0F Imprimir',
-                style: const TextStyle(fontSize: 12)),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: sending
+                      ? null
+                      : () async {
+                          setPageState(() => sending = true);
+                          final ok = await ReceiptTemplate.printReceipt(
+                            payment: p,
+                            schoolName: name,
+                            receivedBy: receivedBy,
+                            fineAmount: fineAmount,
+                          );
+                          setPageState(() => sending = false);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (mounted) {
+                            _showSnack(ok
+                                ? 'Recibo enviado a la impresora'
+                                : 'Error: No se pudo imprimir');
+                          }
+                        },
+                  icon: const Icon(Icons.print_outlined, size: 17),
+                  label: Text(sending ? 'Enviando...' : 'Imprimir'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: sending
+                      ? null
+                      : () async {
+                          setPageState(() => sending = true);
+                          await _resendReceipt(p);
+                          setPageState(() => sending = false);
+                        },
+                  icon: const Icon(Icons.chat_outlined, size: 17),
+                  label: Text(sending ? 'Enviando...' : 'WhatsApp'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.green.shade700,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: sending
-                ? null
-                : () async {
-                    setPageState(() => sending = true);
-                    await _resendReceipt(p);
-                    setPageState(() => sending = false);
-                  },
-            style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
-            child: Text(
-                sending ? 'Enviando...' : '\uD83D\uDCF1 Reenviar WhatsApp',
-                style: const TextStyle(fontSize: 12)),
-          ),
+          const SizedBox(height: 6),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
+            child: const Text('Cerrar', style: TextStyle(fontSize: 12.5)),
           ),
         ],
       ),
@@ -1053,8 +1075,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   Future<void> _showMonthActionDialog(StudentRecord student, int monthIdx) async {
-    final theme = Theme.of(context);
-    final colors = AppColors.of(context);
     final month = _months[monthIdx];
     final status = _monthStatus(student.id, monthIdx);
     final exempt = _isExempt(student.id, monthIdx);
@@ -1084,94 +1104,261 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       statusLabel = 'Impago'; statusIcon = Icons.radio_button_unchecked;
     }
 
-    final amountStyle = theme.textTheme.bodySmall;
-    final strongStyle = amountStyle?.copyWith(fontWeight: FontWeight.w700);
+    final showAmount = payment != null || (!exempt && payable);
+    final methodLabel = switch (payment?.paymentMethod) {
+      'cash' => 'Efectivo',
+      'card' => 'Tarjeta',
+      'transfer' => 'Transferencia',
+      'other' => 'Otro',
+      _ => null,
+    };
 
-    await showAppDialog(
-      context,
-      title: '$month — $statusLabel',
-      subtitle: student.name,
-      icon: statusIcon,
-      maxWidth: 420,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (payment != null) ...[
-            Text('Monto: C\$${(payment.amount - payment.discount).toStringAsFixed(2)}',
-                style: amountStyle),
-            if (fine > 0)
-              Text('Multa: C\$${fine.toStringAsFixed(2)}',
-                  style: amountStyle?.copyWith(color: colors.warning)),
-            Text('Total: C\$${total.toStringAsFixed(2)}', style: strongStyle),
-            if (payment.paymentDate.isNotEmpty)
-              Text('Fecha: ${formatDate(payment.paymentDate)}', style: amountStyle),
-          ] else if (!exempt && payable) ...[
-            Text('Monto base: C\$${basePrice.toStringAsFixed(2)}', style: amountStyle),
-            if (fine > 0)
-              Text('Multa estimada: C\$${fine.toStringAsFixed(2)}',
-                  style: amountStyle?.copyWith(color: colors.warning)),
-            Text('Total: C\$${total.toStringAsFixed(2)}', style: strongStyle),
-          ] else
-            Text(
-              exempt
-                  ? 'Este mes está exonerado.'
-                  : status == 'excluded'
-                      ? 'Este mes no se cobra.'
-                      : 'Todavía no se puede cobrar este mes.',
-              style: amountStyle?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.18),
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final cs = theme.colorScheme;
+        final colors = AppColors.of(ctx);
+
+        Widget infoRow(String label, String value,
+            {Color? color, bool bold = false}) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                    color: color ?? cs.onSurface,
+                  ),
+                ),
+              ],
             ),
-        ],
-      ),
-      actions: [
-        if (status == 'paid' || status == 'pending') ...[
-          FilledButton.icon(
-            onPressed: () { closeAppDialog(context); _showReceiptDialog(payment!); },
-            icon: const Icon(Icons.receipt_long, size: 16),
-            label: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
+          );
+        }
+
+        return _ModernCardDialog(
+          icon: statusIcon,
+          eyebrow: '$month $_year',
+          title: student.name,
+          chip: statusLabel,
+          trailingLabel: showAmount ? 'Total' : null,
+          trailingAmount: showAmount ? 'C\$${total.round()}' : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (payment != null) ...[
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      infoRow('Monto',
+                          'C\$${(payment.amount - payment.discount).toStringAsFixed(2)}'),
+                      if (fine > 0)
+                        infoRow('Multa', 'C\$${fine.toStringAsFixed(2)}',
+                            color: colors.warning),
+                      if (payment.discount > 0)
+                        infoRow('Descuento',
+                            '-C\$${payment.discount.toStringAsFixed(2)}'),
+                      if (payment.paymentDate.isNotEmpty)
+                        infoRow('Fecha', formatDate(payment.paymentDate)),
+                      if (methodLabel != null)
+                        infoRow('Método', methodLabel),
+                    ],
+                  ),
+                ),
+              ] else if (!exempt && payable) ...[
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      infoRow('Monto base',
+                          'C\$${basePrice.toStringAsFixed(2)}'),
+                      if (fine > 0)
+                        infoRow('Multa estimada',
+                            'C\$${fine.toStringAsFixed(2)}',
+                            color: colors.warning),
+                      infoRow('Total', 'C\$${total.toStringAsFixed(2)}',
+                          bold: true, color: cs.primary),
+                    ],
+                  ),
+                ),
+              ] else
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colors.infoSurface,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline_rounded,
+                          size: 18, color: colors.info),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          exempt
+                              ? 'Este mes está exonerado.'
+                              : status == 'excluded'
+                                  ? 'Este mes no se cobra.'
+                                  : 'Todavía no se puede cobrar este mes.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 18),
+              if (status == 'paid' || status == 'pending') ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _openEditModal(payment!);
+                        },
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Editar'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _showReceiptDialog(payment!);
+                        },
+                        icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                        label: const Text('Ver recibo'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _deletePaymentFlow(payment!);
+                  },
+                  icon: Icon(Icons.delete_outline_rounded,
+                      size: 16, color: colors.danger),
+                  label: Text('Eliminar pago',
+                      style: TextStyle(color: colors.danger, fontSize: 12.5)),
+                ),
+              ] else if (exempt) ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _handleExemption(student.id, monthIdx);
+                  },
+                  icon: Icon(Icons.block, size: 16, color: colors.warning),
+                  label: const Text('Quitar exoneración'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.warningSurface,
+                    foregroundColor: colors.warning,
+                    minimumSize: const Size.fromHeight(42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ] else if (payable) ...[
+                Row(
+                  children: [
+                    if (!advance) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await toggleExemption(student.id, month, _year);
+                            if (mounted) _load();
+                          },
+                          icon: const Icon(Icons.block, size: 16),
+                          label: const Text('Exonerar'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 42),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _openPaymentModal(student,
+                              defaultMonthIdx: monthIdx, singleMonth: true);
+                        },
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Pagar'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cerrar', style: TextStyle(fontSize: 12.5)),
+              ),
+            ],
           ),
-          OutlinedButton.icon(
-            onPressed: () { closeAppDialog(context); _openEditModal(payment!); },
-            icon: const Icon(Icons.edit, size: 16),
-            label: const Text('Editar', style: TextStyle(fontSize: 12)),
-          ),
-          TextButton.icon(
-            onPressed: () { closeAppDialog(context); _deletePaymentFlow(payment!); },
-            icon: Icon(Icons.delete, size: 16, color: colors.danger),
-            label: Text('Eliminar', style: TextStyle(fontSize: 12, color: colors.danger)),
-          ),
-        ] else if (exempt) ...[
-          FilledButton.icon(
-            onPressed: () { closeAppDialog(context); _handleExemption(student.id, monthIdx); },
-            icon: Icon(Icons.block, size: 16, color: colors.warning),
-            label: const Text('Quitar exoneración', style: TextStyle(fontSize: 12)),
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.warningSurface,
-              foregroundColor: colors.warning,
-            ),
-          ),
-        ] else if (payable) ...[
-          FilledButton.icon(
-            onPressed: () { closeAppDialog(context); _openPaymentModal(student, defaultMonthIdx: monthIdx, singleMonth: true); },
-            icon: const Icon(Icons.payments, size: 16),
-            label: const Text('Pagar', style: TextStyle(fontSize: 12)),
-          ),
-          if (!advance)
-            OutlinedButton.icon(
-              onPressed: () async {
-                closeAppDialog(context);
-                await toggleExemption(student.id, month, _year);
-                if (mounted) _load();
-              },
-              icon: const Icon(Icons.block, size: 16),
-              label: const Text('Exonerar', style: TextStyle(fontSize: 12)),
-            ),
-        ],
-        TextButton(
-          onPressed: () => closeAppDialog(context),
-          child: const Text('Cerrar', style: TextStyle(fontSize: 12)),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -1195,17 +1382,22 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final amountCtrl = TextEditingController();
     await showDialog(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.18),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final expenses = _expensesMap[monthIdx] ?? [];
           final totalExpenses = expenses.fold(0.0, (s, e) => s + e.amount);
           final colors = AppColors.of(ctx);
-          return AppDialogFrame(
-            title: 'Gastos — ${_months[monthIdx]} $_year',
-            subtitle: 'Registra y revisa los gastos del mes',
+          final cs = Theme.of(ctx).colorScheme;
+          return _ModernCardDialog(
             icon: Icons.request_quote_outlined,
-            maxWidth: 420,
-            content: Column(
+            eyebrow: 'Gastos del mes',
+            title: '${_months[monthIdx]} $_year',
+            chip:
+                '${expenses.length} registro${expenses.length != 1 ? 's' : ''}',
+            trailingLabel: 'Total gastos',
+            trailingAmount: 'C\$${totalExpenses.toStringAsFixed(2)}',
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1218,131 +1410,200 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         decoration: const InputDecoration(
                           labelText: 'Concepto',
                           isDense: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 11),
                         ),
-                        onChanged: (v) => setDialogState(() => _expenseConcept = v),
+                        onChanged: (v) =>
+                            setDialogState(() => _expenseConcept = v),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
                         controller: amountCtrl,
                         decoration: const InputDecoration(
                           labelText: 'C\$',
                           isDense: true,
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 11),
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (v) => setDialogState(() => _expenseAmount = double.tryParse(v) ?? 0),
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (v) => setDialogState(
+                            () => _expenseAmount = double.tryParse(v) ?? 0),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
-                    FilledButton(
-                      onPressed: _expenseConcept.trim().isEmpty || _expenseAmount <= 0
-                          ? null
-                          : () async {
-                              if (_editingExpenseId != null) {
-                                await updateMonthlyExpense(_editingExpenseId!, _expenseConcept.trim(), _expenseAmount);
-                              } else {
-                                await addMonthlyExpense(monthIdx + 1, _year, _expenseConcept.trim(), _expenseAmount);
-                              }
-                              await _loadExpensesForMonth(monthIdx);
-                              _expenseConcept = '';
-                              _expenseAmount = 0;
-                              _editingExpenseId = null;
-                              conceptCtrl.clear();
-                              amountCtrl.clear();
-                              setDialogState(() {});
-                            },
-                      child: Text(_editingExpenseId != null ? 'Actualizar' : 'Agregar', style: const TextStyle(fontSize: 12)),
-                    ),
-                    if (_editingExpenseId != null) ...[
-                      const SizedBox(width: 4),
-                      TextButton(
-                        onPressed: () {
-                          conceptCtrl.clear();
-                          amountCtrl.clear();
-                          setDialogState(() {
-                            _editingExpenseId = null;
-                            _expenseConcept = '';
-                            _expenseAmount = 0;
-                          });
-                        },
-                        child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
-                      ),
-                    ],
                   ],
                 ),
-                const SizedBox(height: AppSpace.md),
-                SizedBox(
-                  height: 200,
-                  child: expenses.isEmpty
-                      ? Center(
-                          child: Text('Sin gastos registrados este mes',
-                              style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 13)))
-                      : ListView.builder(
-                            itemCount: expenses.length,
-                            itemBuilder: (_, i) {
-                              final e = expenses[i];
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 3),
-                                child: Row(
-                                  children: [
-                                    Expanded(child: Text(e.concept, style: const TextStyle(fontSize: 13))),
-                                    Text('C\$${e.amount.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                    const SizedBox(width: 8),
-                                    IconButton(
-                                      icon: const Icon(Icons.edit, size: 16),
-                                      onPressed: () {
-                                        conceptCtrl.text = e.concept;
-                                        amountCtrl.text = e.amount.toStringAsFixed(2);
-                                        setDialogState(() {
-                                          _editingExpenseId = e.id;
-                                          _expenseConcept = e.concept;
-                                          _expenseAmount = e.amount;
-                                        });
-                                      },
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    IconButton(
-                                      icon: Icon(Icons.delete, size: 16, color: colors.danger),
-                                      onPressed: () async {
-                                        final ok = await ConfirmDialog.show(context,
-                                          title: 'Eliminar gasto',
-                                          message: '¿Eliminar este gasto?',
-                                          confirmText: 'Eliminar',
-                                        );
-                                        if (ok == true) {
-                                          await deleteMonthlyExpense(e.id);
-                                          await _loadExpensesForMonth(monthIdx);
-                                          setDialogState(() {});
-                                        }
-                                      },
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (_editingExpenseId != null) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            conceptCtrl.clear();
+                            amountCtrl.clear();
+                            setDialogState(() {
+                              _editingExpenseId = null;
+                              _expenseConcept = '';
+                              _expenseAmount = 0;
+                            });
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 42),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                  ),
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Total gastos:', style: TextStyle(fontWeight: FontWeight.w600)),
-                        Text('C\$${totalExpenses.toStringAsFixed(2)}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: colors.warning)),
-                      ],
+                          child: const Text('Cancelar'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: _expenseConcept.trim().isEmpty ||
+                                _expenseAmount <= 0
+                            ? null
+                            : () async {
+                                if (_editingExpenseId != null) {
+                                  await updateMonthlyExpense(
+                                      _editingExpenseId!,
+                                      _expenseConcept.trim(),
+                                      _expenseAmount);
+                                } else {
+                                  await addMonthlyExpense(monthIdx + 1, _year,
+                                      _expenseConcept.trim(), _expenseAmount);
+                                }
+                                await _loadExpensesForMonth(monthIdx);
+                                _expenseConcept = '';
+                                _expenseAmount = 0;
+                                _editingExpenseId = null;
+                                conceptCtrl.clear();
+                                amountCtrl.clear();
+                                setDialogState(() {});
+                              },
+                        icon: Icon(
+                          _editingExpenseId != null
+                              ? Icons.check_rounded
+                              : Icons.add_rounded,
+                          size: 17,
+                        ),
+                        label: Text(_editingExpenseId != null
+                            ? 'Actualizar'
+                            : 'Agregar'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (expenses.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 22),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: cs.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        'Sin gastos registrados este mes',
+                        style: TextStyle(
+                            color: cs.onSurfaceVariant, fontSize: 13),
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: expenses.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      itemBuilder: (_, i) {
+                        final e = expenses[i];
+                        return Container(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: cs.outlineVariant.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(e.concept,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500)),
+                              ),
+                              Text('C\$${e.amount.toStringAsFixed(2)}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13)),
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined, size: 16),
+                                onPressed: () {
+                                  conceptCtrl.text = e.concept;
+                                  amountCtrl.text = e.amount.toStringAsFixed(2);
+                                  setDialogState(() {
+                                    _editingExpenseId = e.id;
+                                    _expenseConcept = e.concept;
+                                    _expenseAmount = e.amount;
+                                  });
+                                },
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              IconButton(
+                                icon: Icon(Icons.delete_outline_rounded,
+                                    size: 17, color: colors.danger),
+                                onPressed: () async {
+                                  final ok = await ConfirmDialog.show(context,
+                                    title: 'Eliminar gasto',
+                                    message: '¿Eliminar este gasto?',
+                                    confirmText: 'Eliminar',
+                                  );
+                                  if (ok == true) {
+                                    await deleteMonthlyExpense(e.id);
+                                    await _loadExpensesForMonth(monthIdx);
+                                    setDialogState(() {});
+                                  }
+                                },
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
-                ],
+                const SizedBox(height: 14),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text('Cerrar'),
+                ),
+              ],
             ),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cerrar'),
-              ),
-            ],
           );
         },
       ),
@@ -2806,6 +3067,179 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 //  SUPPORTING CLASSES
 // ═══════════════════════════════════════════════════════════
 
+/// Marco moderno compartido por los diálogos de pagos: card redondeada con
+/// cabecera degradada, icono, título, chip opcional y monto destacado.
+class _ModernCardDialog extends StatelessWidget {
+  final IconData icon;
+  final String eyebrow;
+  final String title;
+  final String? chip;
+  final String? trailingLabel;
+  final String? trailingAmount;
+  final Widget child;
+
+  const _ModernCardDialog({
+    required this.icon,
+    required this.eyebrow,
+    required this.title,
+    this.chip,
+    this.trailingLabel,
+    this.trailingAmount,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 420,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [cs.primary, headerEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: cs.onPrimary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(icon, size: 21, color: cs.onPrimary),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  eyebrow,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.4,
+                                    color: cs.onPrimary.withValues(alpha: 0.82),
+                                  ),
+                                ),
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (chip != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: cs.onPrimary.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                chip!,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (trailingAmount != null) ...[
+                        const SizedBox(height: 16),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                trailingLabel ?? '',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: cs.onPrimary.withValues(alpha: 0.82),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              trailingAmount!,
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                height: 1,
+                                color: cs.onPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                  child: child,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Card de pago rápido para un solo mes, abierta al tocar la fila del mes en
 /// el panel del estudiante.
 class _QuickPaymentDialog extends StatefulWidget {
@@ -3868,115 +4302,179 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final count = widget.students.length * _selectedMonths.length;
 
-    return AppDialogFrame(
-      title: 'Exoneración masiva',
-      subtitle:
-          '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} seleccionado${widget.students.length != 1 ? 's' : ''}',
+    return _ModernCardDialog(
       icon: Icons.block_outlined,
-      maxWidth: 420,
-      content: Column(
+      eyebrow: 'Exoneración masiva',
+      title:
+          '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} seleccionado${widget.students.length != 1 ? 's' : ''}',
+      chip: _selectedMonths.isEmpty
+          ? null
+          : '${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''}',
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-            Row(
-              children: [
-                const Text('Meses a exonerar:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                const Spacer(),
-                InkWell(
-                  onTap: _toggleAll,
+          Row(
+            children: [
+              const Text('Meses a exonerar:',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const Spacer(),
+              InkWell(
+                onTap: _toggleAll,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 4, vertical: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _allSelected ? Icons.check_box : Icons.check_box_outline_blank,
+                        _allSelected
+                            ? Icons.check_circle_rounded
+                            : Icons.circle_outlined,
                         size: 16,
-                        color: _allSelected ? theme.colorScheme.primary : null,
+                        color: _allSelected ? cs.primary : cs.onSurfaceVariant,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        _allSelected ? 'Deseleccionar todos' : 'Seleccionar todos',
-                        style: TextStyle(fontSize: 11, color: theme.colorScheme.primary),
+                        _allSelected
+                            ? 'Deseleccionar todos'
+                            : 'Seleccionar todos',
+                        style: TextStyle(fontSize: 11.5, color: cs.primary),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Column(
-              children: List.generate(4, (row) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: List.generate(3, (col) {
-                    final idx = row * 3 + col;
-                    if (idx >= widget.months.length) return const Spacer();
-                    final m = widget.months[idx];
-                    final checked = _selectedMonths.contains(m);
-                    return Expanded(
-                      child: InkWell(
-                        onTap: () => _toggleMonth(m),
-                        child: Container(
-                          margin: EdgeInsets.only(right: col < 2 ? 6 : 0),
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: checked ? theme.colorScheme.primaryContainer : null,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: checked ? theme.colorScheme.primary : theme.dividerColor),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                checked ? Icons.check_box : Icons.check_box_outline_blank,
-                                size: 16,
-                                color: checked ? theme.colorScheme.primary : null,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(child: Text(m, style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: checked ? FontWeight.w600 : FontWeight.w400,
-                              ), overflow: TextOverflow.ellipsis)),
-                            ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Column(
+            children: List.generate(4, (row) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: List.generate(3, (col) {
+                  final idx = row * 3 + col;
+                  if (idx >= widget.months.length) return const Spacer();
+                  final m = widget.months[idx];
+                  final checked = _selectedMonths.contains(m);
+                  return Expanded(
+                    child: InkWell(
+                      onTap: () => _toggleMonth(m),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        margin: EdgeInsets.only(right: col < 2 ? 6 : 0),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: checked
+                              ? cs.primaryContainer.withValues(alpha: 0.65)
+                              : cs.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: checked
+                                ? cs.primary
+                                : cs.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              checked
+                                  ? Icons.check_circle_rounded
+                                  : Icons.circle_outlined,
+                              size: 15,
+                              color:
+                                  checked ? cs.primary : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                m,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: checked
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    );
-                  }),
-                ),
-              )),
+                    ),
+                  );
+                }),
+              ),
+            )),
+          ),
+          if (_selectedMonths.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded,
+                      size: 16, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''} a '
+                      '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} '
+                      '($count registro${count != 1 ? 's' : ''} en total)',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            if (_selectedMonths.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
-                  borderRadius: AppRadius.inputBorder,
+          ],
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text('Cancelar'),
                 ),
-                child: Text(
-                  '${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''} a '
-                  '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} '
-                  '($count registro${count != 1 ? 's' : ''} en total)',
-                  style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  onPressed: _selectedMonths.isEmpty
+                      ? null
+                      : () => Navigator.of(context).pop(_selectedMonths),
+                  icon: const Icon(Icons.block_outlined, size: 17),
+                  label: const Text('Aplicar exoneración'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ),
             ],
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => closeAppDialog(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: _selectedMonths.isEmpty ? null : () {
-            closeAppDialog(context, _selectedMonths);
-          },
-          child: const Text('Aplicar exoneración'),
-        ),
-      ],
     );
   }
 }
