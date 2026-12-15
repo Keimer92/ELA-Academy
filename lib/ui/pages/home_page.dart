@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
+import '../../services/billing_config.dart';
 import '../../utils/date_format.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
@@ -82,8 +83,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       final teacherId = user?.teacherId ?? -1;
       final students = d.select(
         isStaff
-            ? "SELECT id, name FROM student WHERE deleted_at IS NULL AND status = 'active' AND teacher_id = ?"
-            : "SELECT id, name FROM student WHERE deleted_at IS NULL AND status = 'active'",
+            ? "SELECT id, name, enrollment_date FROM student WHERE deleted_at IS NULL AND status = 'active' AND teacher_id = ?"
+            : "SELECT id, name, enrollment_date FROM student WHERE deleted_at IS NULL AND status = 'active'",
         isStaff ? [teacherId] : const [],
       );
 
@@ -134,11 +135,20 @@ class _HomePageState extends ConsumerState<HomePage> {
           exempt.putIfAbsent(sid, () => <String>{}).add(r['month'] as String);
         }
 
+        final excludedRaw = await getSetting(BillingConfig.excludedMonthsKey);
+        final excluded = BillingConfig.parseExcludedMonths(excludedRaw);
         for (final s in students) {
           final id = (s['id'] as num).toInt();
           final name = s['name'] as String;
+          final enroll = DateTime.tryParse((s['enrollment_date'] as String?) ?? '');
+          // Alumnos inscritos para un ciclo futuro no adeudan meses de este año.
+          if (enroll != null && enroll.year > year) continue;
+          final startIdx = (enroll != null && enroll.year == year)
+              ? enroll.month - 1
+              : 0;
           final missing = <String>[];
-          for (var i = 0; i < currentMonth; i++) {
+          for (var i = startIdx; i < currentMonth; i++) {
+            if (excluded.contains(i)) continue;
             final month = _monthNames[i];
             if (exempt[id]?.contains(month) == true) continue;
             if (paid[id]?.contains(month) == true) continue;

@@ -48,6 +48,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   String _viewMode = 'grid';
   int _year = DateTime.now().year;
   int _minYear = DateTime.now().year;
+  int _maxYear = DateTime.now().year;
+  bool _initialYearApplied = false;
   int? _filterTeacher;
   bool _defaultTeacherApplied = false;
   GoRouter? _router;
@@ -225,6 +227,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 !_defaultTeacherApplied
             ? resolveOwnTeacherId(user, teachers)
             : null;
+        var reloadForYear = false;
         setState(() {
           _activeStudents = (results[0] as List<StudentRecord>)
               .where((s) => s.status == 'active')
@@ -249,9 +252,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             _selectedStudentId = null;
           }
           _recomputeYearBounds();
-          _rebuildMonthStatus();
-          _loading = false;
+          if (!_initialYearApplied) {
+            _initialYearApplied = true;
+            final target = _initialBillingYear();
+            if (target != _year) {
+              _year = target;
+              reloadForYear = true;
+            }
+          }
+          if (!reloadForYear) {
+            _rebuildMonthStatus();
+            _loading = false;
+          }
         });
+        if (reloadForYear) await _load();
       }
     } catch (_) {
       if (mounted) {
@@ -315,26 +329,51 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  PAYMENT STATUS
   // ═══════════════════════════════════════════════════════
 
-  /// El año más antiguo con datos reales. El selector nunca baja de ahí ni
-  /// sube por encima del año actual: no se puede pedir cobros de años futuros.
+  /// El año más antiguo con datos reales y el más reciente con alumnos
+  /// inscritos o cursos activos. El selector nunca sube por encima del año
+  /// actual salvo que existan datos de años futuros (alumnos inscritos para
+  /// el próximo ciclo), para poder cobrarles por adelantado.
   void _recomputeYearBounds() {
     final nowYear = DateTime.now().year;
     var minY = nowYear;
+    var maxY = nowYear;
     for (final s in _activeStudents) {
       final d = DateTime.tryParse(s.enrollmentDate ?? '');
       if (d != null && d.year < minY) minY = d.year;
+      if (d != null && d.year > maxY) maxY = d.year;
     }
     for (final p in _allPayments) {
       final y = p.year;
       if (y != null && y < minY) minY = y;
+      if (y != null && y > maxY) maxY = y;
     }
     for (final c in _cursos) {
       final y = c.startYear;
       if (y != null && y < minY) minY = y;
+      if (y != null && y > maxY) maxY = y;
+      final end = c.endYear;
+      if (end != null && end > maxY) maxY = end;
     }
     _minYear = minY;
+    _maxYear = maxY;
     if (_year < _minYear) _year = _minYear;
-    if (_year > nowYear) _year = nowYear;
+    if (_year > _maxYear) _year = _maxYear;
+  }
+
+  /// Año con el que abre Pagos: el actual, salvo que no haya alumnos
+  /// facturables ese año y sí los haya en un año futuro (inscripciones del
+  /// próximo ciclo). En ese caso abre en el año de inscripción más cercano.
+  int _initialBillingYear() {
+    final nowYear = DateTime.now().year;
+    final enrollYears = _activeStudents
+        .map((s) => DateTime.tryParse(s.enrollmentDate ?? '')?.year)
+        .whereType<int>()
+        .toList();
+    if (enrollYears.isEmpty) return nowYear;
+    final billableNow = enrollYears.any((y) => y <= nowYear);
+    if (billableNow) return nowYear;
+    enrollYears.sort();
+    return enrollYears.first.clamp(nowYear, _maxYear);
   }
 
   int get _lastBillableIdx {
@@ -1322,6 +1361,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       final st = _monthStatus(studentId, i);
       if (st == 'unpaid' || st == 'pending') return i;
     }
+    if (_year > now.year) {
+      final available = _getUnpaidMonths(studentId);
+      if (available.isNotEmpty) return _months.indexOf(available.first);
+    }
     return null;
   }
 
@@ -1568,7 +1611,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
   void _changeYear(int delta) {
     final next = _year + delta;
-    if (next < _minYear || next > DateTime.now().year) return;
+    if (next < _minYear || next > _maxYear) return;
     setState(() {
       _year = next;
       _selectedStudentId = null;
@@ -1578,7 +1621,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
 
   Widget _yearSelector() {
     final canGoBack = _year > _minYear;
-    final canGoForward = _year < DateTime.now().year;
+    final canGoForward = _year < _maxYear;
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: Theme.of(context).dividerColor),
