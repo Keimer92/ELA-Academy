@@ -1352,6 +1352,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final isDirty = _dirtyKeys.contains(key);
+    final parts = key.split('|');
+    final studentId = int.parse(parts[0]);
+    final level = parts.sublist(1).join('|');
+    final ctrl = _cellCtrl(key, val);
+    final cellFn = _cellFocusNode(key);
     final borderColor = isError
         ? colors.danger
         : isDirty
@@ -1373,29 +1378,41 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               child: Icon(Icons.remove, size: 18, color: theme.colorScheme.onSurface),
             ),
           ),
-          GestureDetector(
-            onTap: () => _editGradeDialog(key, val),
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border.symmetric(
-                  vertical: BorderSide(color: borderColor),
-                ),
+          Container(
+            constraints: const BoxConstraints(minWidth: 44, maxWidth: 56),
+            decoration: BoxDecoration(
+              border: Border.symmetric(
+                vertical: BorderSide(color: borderColor),
               ),
-              child: Text(
-                val != null ? val.toInt().toString() : '—',
-                textAlign: TextAlign.center,
-                style: TextStyle(
+            ),
+            child: TextField(
+              focusNode: cellFn,
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              maxLength: 3,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: '—',
+                hintStyle: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
-                  color: isError
-                      ? colors.danger
-                      : val != null
-                          ? theme.colorScheme.onSurface
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.39),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.39),
                 ),
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                isDense: true,
               ),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: isError
+                    ? colors.danger
+                    : theme.colorScheme.onSurface,
+              ),
+              onChanged: (v) => _setGrade(studentId, level, v),
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
             ),
           ),
           InkWell(
@@ -1415,21 +1432,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     final studentId = int.parse(parts[0]);
     final level = parts.sublist(1).join('|');
     final newVal = ((current ?? 0) + delta).clamp(1, 100).toDouble();
-    _setGrade(studentId, level, newVal.toInt().toString());
-  }
-
-  Future<void> _editGradeDialog(String key, double? current) async {
-    final parts = key.split('|');
-    final studentId = int.parse(parts[0]);
-    final level = parts.sublist(1).join('|');
-    final value = current?.toInt().toString() ?? '';
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => _GradeEditDialog(initialValue: value, level: level),
-    );
-    if (result != null && mounted) {
-      _setGrade(studentId, level, result);
+    final next = newVal.toInt().toString();
+    final ctrl = _cellCtrls[key];
+    if (ctrl != null) {
+      ctrl.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
     }
+    _setGrade(studentId, level, next);
   }
 
   Widget _gradeRowLayout(Widget cNum, Widget cStudent, Widget cProf, List<Widget> levelCells) {
@@ -1635,51 +1646,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           );
         }).toList(),
       ),
-    );
-  }
-}
-
-class _GradeEditDialog extends StatefulWidget {
-  final String initialValue;
-  final String level;
-  const _GradeEditDialog({required this.initialValue, required this.level});
-
-  @override
-  State<_GradeEditDialog> createState() => _GradeEditDialogState();
-}
-
-class _GradeEditDialogState extends State<_GradeEditDialog> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialValue);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppDialogFrame(
-      title: 'Nota · ${widget.level}',
-      subtitle: 'Ingresa una calificación de 1 a 100',
-      icon: Icons.edit_outlined,
-      maxWidth: 320,
-      content: TextField(
-        controller: _ctrl,
-        keyboardType: TextInputType.number,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: 'Nota (1-100)'),
-      ),
-      actions: [
-        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(context, _ctrl.text), child: const Text('Aceptar')),
-      ],
     );
   }
 }
