@@ -24,6 +24,8 @@ import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
+import '../themes/app_theme.dart';
+import '../themes/theme_provider.dart';
 import '../../utils/date_format.dart';
 import '../components/receipt_viewer.dart';
 
@@ -401,6 +403,16 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     }
   }
 
+  Future<void> _handleToggleImageReceipts(bool v) async {
+    setState(() => _imageReceipts = v);
+    try {
+      await setSetting('whatsapp_image_receipts', v.toString());
+    } catch (e) {
+      if (mounted) setState(() => _imageReceipts = !v);
+      _showError(e);
+    }
+  }
+
   Future<void> _handleToggleUnlimitedPrepay() async {
     final next = !_unlimitedPrepay;
     setState(() { _unlimitedSaving = true; _unlimitedSaved = false; });
@@ -551,7 +563,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final isWindows = _isWindows;
     final tabs = <Widget>[
       const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
-      const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Comportamiento'),
+      const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Sistema'),
       if (isWindows)
         const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
       const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
@@ -560,7 +572,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
         const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
     ];
     final views = <Widget>[
-      _buildGeneralTab(theme, showReceiptPreview: !isWindows),
+      _buildGeneralTab(theme),
       _buildBehaviorTab(theme),
       if (isWindows) _buildPrinterTab(theme),
       _buildWhatsAppTab(theme),
@@ -609,7 +621,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     );
   }
 
-  Widget _buildGeneralTab(ThemeData theme, {bool showReceiptPreview = false}) {
+  Widget _buildGeneralTab(ThemeData theme) {
     return SingleChildScrollView(
       padding: EdgeInsets.symmetric(
         horizontal: _isNarrow ? 0 : 40,
@@ -904,42 +916,37 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                   ),
                 ),
               ),
-              if (showReceiptPreview)
-                _buildRow(
-                  icon: Icons.receipt_long_outlined,
-                  title: 'Vista previa del recibo',
-                  desc: 'Así se verá el recibo de cada pago',
-                  child: _SmallOutlinedButton(
-                    onPressed: _showReceiptPreview,
-                    child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _GroupLabel(theme: theme, text: 'Aplicación', narrow: _isNarrow),
-          _SettingsCard(
-            flat: _isNarrow,
-            children: [
               _buildRow(
-                icon: Icons.system_update_alt_rounded,
-                title: 'Actualizaciones',
-                desc: _versionLabel.isEmpty
-                    ? 'Comprueba si hay una versión nueva'
-                    : 'Versión $_versionLabel · se revisa sola cada 6 horas',
-                child: SizedBox(
-                  height: 32,
-                  child: FilledButton.tonal(
-                    onPressed: _checkingUpdate ? null : _checkUpdates,
-                    child: _checkingUpdate
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Buscar actualizaciones',
-                            style: TextStyle(fontSize: 12)),
-                  ),
+                icon: Icons.calendar_view_month_outlined,
+                title: 'Adelanto de Pagos',
+                desc: 'Permitir pagar cualquier mes sin límite de adelanto',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Switch(
+                      value: _unlimitedPrepay,
+                      onChanged: _unlimitedSaving ? null : (_) => _handleToggleUnlimitedPrepay(),
+                    ),
+                    if (_unlimitedSaved) const _CheckIcon(),
+                  ],
+                ),
+              ),
+              _buildRow(
+                icon: Icons.image_outlined,
+                title: 'Recibos como imagen',
+                desc: 'Pagos de 2+ meses se envían como una sola imagen',
+                child: Switch(
+                  value: _imageReceipts,
+                  onChanged: _handleToggleImageReceipts,
+                ),
+              ),
+              _buildRow(
+                icon: Icons.receipt_long_outlined,
+                title: 'Vista previa del recibo',
+                desc: 'Así se verá el recibo de cada pago',
+                child: _SmallOutlinedButton(
+                  onPressed: _showReceiptPreview,
+                  child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
                 ),
               ),
             ],
@@ -990,18 +997,21 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
         flat: _isNarrow,
         children: [
           _buildRow(
-            icon: Icons.calendar_view_month_outlined,
-            title: 'Adelanto de Pagos',
-            desc: 'Permitir pagar cualquier mes sin límite de adelanto',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Switch(
-                  value: _unlimitedPrepay,
-                  onChanged: _unlimitedSaving ? null : (_) => _handleToggleUnlimitedPrepay(),
-                ),
-                if (_unlimitedSaved) const _CheckIcon(),
-              ],
+            icon: Icons.palette_outlined,
+            title: 'Apariencia',
+            desc: 'Modo de color y acento de la aplicación',
+            child: _SmallOutlinedButton(
+              onPressed: _showAppearanceDialog,
+              child: const Text('Cambiar tema', style: TextStyle(fontSize: 12)),
+            ),
+          ),
+          _buildRow(
+            icon: Icons.sync_outlined,
+            title: 'Ocultar chip de sincronización',
+            desc: 'No mostrar el icono de sync en la barra superior',
+            child: Switch(
+              value: _hideSyncIcon,
+              onChanged: (_) => _handleToggleHideSyncIcon(),
             ),
           ),
           if (_autoStartSupported)
@@ -1015,16 +1025,168 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               ),
             ),
           _buildRow(
-            icon: Icons.sync_outlined,
-            title: 'Ocultar chip de sincronización',
-            desc: 'No mostrar el icono de sync en la barra superior',
-            child: Switch(
-              value: _hideSyncIcon,
-              onChanged: (_) => _handleToggleHideSyncIcon(),
+            icon: Icons.system_update_alt_rounded,
+            title: 'Actualizaciones',
+            desc: _versionLabel.isEmpty
+                ? 'Comprueba si hay una versión nueva'
+                : 'Versión $_versionLabel · se revisa sola cada 6 horas',
+            child: SizedBox(
+              height: 32,
+              child: FilledButton.tonal(
+                onPressed: _checkingUpdate ? null : _checkUpdates,
+                child: _checkingUpdate
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Buscar actualizaciones',
+                        style: TextStyle(fontSize: 12)),
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  void _showAppearanceDialog() {
+    final cs = Theme.of(context).colorScheme;
+    ThemeMode currentMode = ref.read(themeModeProvider);
+    AppTheme currentTheme = ref.read(activeThemeProvider);
+
+    showAppDialog<void>(
+      context,
+      title: 'Apariencia',
+      subtitle: 'Modo de color y acento de la aplicación',
+      icon: Icons.palette_outlined,
+      content: StatefulBuilder(
+        builder: (ctx, setDState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'MODO',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('Sistema'),
+                    icon: Icon(Icons.brightness_auto_outlined, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Claro'),
+                    icon: Icon(Icons.light_mode_outlined, size: 16),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Oscuro'),
+                    icon: Icon(Icons.dark_mode_outlined, size: 16),
+                  ),
+                ],
+                selected: {currentMode},
+                onSelectionChanged: (sel) async {
+                  final mode = sel.first;
+                  setDState(() => currentMode = mode);
+                  ref.read(themeModeProvider.notifier).state = mode;
+                  final value = mode == ThemeMode.system
+                      ? 'system'
+                      : mode == ThemeMode.dark
+                          ? 'dark'
+                          : 'light';
+                  await setSetting('theme_mode', value);
+                },
+              ),
+            ),
+            const SizedBox(height: AppSpace.xl),
+            Text(
+              'COLOR DE ACENTO',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              mainAxisSpacing: AppSpace.sm,
+              crossAxisSpacing: AppSpace.sm,
+              childAspectRatio: 2.2,
+              physics: const NeverScrollableScrollPhysics(),
+              children: AppTheme.allThemes.map((t) {
+                final isActive = t.id == currentTheme.id;
+                return InkWell(
+                  onTap: () async {
+                    setDState(() => currentTheme = t);
+                    ref.read(activeThemeProvider.notifier).state = t;
+                    await setSetting('theme', t.id);
+                  },
+                  borderRadius: AppRadius.inputBorder,
+                  child: AnimatedContainer(
+                    duration: AppDurations.fast,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.inputBorder,
+                      border: Border.all(
+                        color: isActive ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
+                        width: isActive ? 1.6 : 1,
+                      ),
+                      color: isActive ? cs.primary.withValues(alpha: 0.10) : null,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 15,
+                          height: 15,
+                          decoration: BoxDecoration(
+                            color: t.light,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: cs.outlineVariant),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Text(
+                            t.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                              color: isActive ? cs.primary : cs.onSurface,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (isActive)
+                          Icon(Icons.check_rounded, size: 15, color: cs.primary),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => closeAppDialog(context),
+          child: const Text('Cerrar'),
+        ),
+      ],
     );
   }
 
@@ -1064,15 +1226,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       child: _SettingsCard(
         flat: _isNarrow,
         children: [
-          _buildRow(
-            icon: Icons.receipt_long_outlined,
-            title: 'Vista previa del recibo',
-            desc: 'Así se ve el recibo que se imprime y se envía por WhatsApp',
-            child: _SmallOutlinedButton(
-              onPressed: _showReceiptPreview,
-              child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
-            ),
-          ),
           _buildRow(
             icon: Icons.print_outlined,
             title: 'Impresora de Recibos',
@@ -1230,20 +1383,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                       Text('hrs', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
                     ],
                   ),
-              ],
-            ),
-          ),
-          _buildRow(
-            icon: Icons.image_outlined,
-            title: 'Recibos como imagen',
-            desc: 'Pagos de 2+ meses se envían como una sola imagen',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Switch(
-                  value: _imageReceipts,
-                  onChanged: (v) => setState(() => _imageReceipts = v),
-                ),
               ],
             ),
           ),
