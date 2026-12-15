@@ -1266,7 +1266,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
-  int? _firstPendingMonthIdx(int studentId) {
+  /// Mes que se preselecciona en «Registrar pago»: el mes actual si sigue
+  /// impago o pendiente; si ya está al día, el primer mes pendiente anterior.
+  /// Así el cobro del mes en curso no arrastra la multa de un mes viejo.
+  int? _defaultPaymentMonthIdx(int studentId) {
+    final now = DateTime.now();
+    if (_year == now.year) {
+      final currentIdx = now.month - 1;
+      final currentStatus = _monthStatus(studentId, currentIdx);
+      if (currentStatus == 'unpaid' || currentStatus == 'pending') {
+        return currentIdx;
+      }
+    }
     final first = _firstBillableIdx[studentId] ?? 0;
     for (int i = first; i <= _lastBillableIdx && i < 12; i++) {
       final st = _monthStatus(studentId, i);
@@ -1717,7 +1728,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                               onPressed: () => _openPaymentModal(
                                 s,
-                                defaultMonthIdx: _firstPendingMonthIdx(s.id),
+                                defaultMonthIdx: _defaultPaymentMonthIdx(s.id),
                               ),
                             ),
                           ),
@@ -1831,7 +1842,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     FilledButton.icon(
                       onPressed: () => _openPaymentModal(
                         student,
-                        defaultMonthIdx: _firstPendingMonthIdx(student.id),
+                        defaultMonthIdx: _defaultPaymentMonthIdx(student.id),
                       ),
                       icon: const Icon(Icons.add, size: 16),
                       label: const Text('Registrar pago', style: TextStyle(fontSize: 12)),
