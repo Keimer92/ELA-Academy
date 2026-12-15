@@ -17,7 +17,6 @@ import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
 import '../ui/components/sync_history_dialog.dart';
 import '../ui/components/update_dialog.dart';
-import '../ui/design/app_dialog.dart';
 import '../ui/design/app_nav.dart';
 import '../ui/design/app_snack.dart';
 import '../ui/design/app_tokens.dart';
@@ -1087,142 +1086,300 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   void _showThemePicker() {
-    final cs = Theme.of(context).colorScheme;
     ThemeMode currentMode = ref.read(themeModeProvider);
     AppTheme currentTheme = ref.read(activeThemeProvider);
 
-    showAppDialog<void>(
-      context,
-      title: 'Apariencia',
-      subtitle: 'Modo de color y acento de la aplicación',
-      icon: Icons.palette_outlined,
-      content: StatefulBuilder(
-        builder: (ctx, setDState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'MODO',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-                color: cs.onSurfaceVariant,
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.18),
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDState) {
+          final theme = Theme.of(ctx);
+          final cs = theme.colorScheme;
+          final isDark = theme.brightness == Brightness.dark;
+          final headerEnd =
+              Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+          final modeLabel = currentMode == ThemeMode.system
+              ? 'Sistema'
+              : currentMode == ThemeMode.dark
+                  ? 'Oscuro'
+                  : 'Claro';
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 420,
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
               ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    label: Text('Sistema'),
-                    icon: Icon(Icons.brightness_auto_outlined, size: 16),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    label: Text('Claro'),
-                    icon: Icon(Icons.light_mode_outlined, size: 16),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    label: Text('Oscuro'),
-                    icon: Icon(Icons.dark_mode_outlined, size: 16),
-                  ),
-                ],
-                selected: {currentMode},
-                onSelectionChanged: (sel) async {
-                  final mode = sel.first;
-                  setDState(() => currentMode = mode);
-                  ref.read(themeModeProvider.notifier).state = mode;
-                  final value = mode == ThemeMode.system
-                      ? 'system'
-                      : mode == ThemeMode.dark
-                          ? 'dark'
-                          : 'light';
-                  await setSetting('theme_mode', value);
-                },
-              ),
-            ),
-            const SizedBox(height: AppSpace.xl),
-            Text(
-              'COLOR DE ACENTO',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              mainAxisSpacing: AppSpace.sm,
-              crossAxisSpacing: AppSpace.sm,
-              childAspectRatio: 2.2,
-              physics: const NeverScrollableScrollPhysics(),
-              children: AppTheme.allThemes.map((t) {
-                final isActive = t.id == currentTheme.id;
-                return InkWell(
-                  onTap: () async {
-                    setDState(() => currentTheme = t);
-                    ref.read(activeThemeProvider.notifier).state = t;
-                    await setSetting('theme', t.id);
-                  },
-                  borderRadius: AppRadius.inputBorder,
-                  child: AnimatedContainer(
-                    duration: AppDurations.fast,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.inputBorder,
-                      border: Border.all(
-                        color: isActive ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
-                        width: isActive ? 1.6 : 1,
-                      ),
-                      color: isActive ? cs.primary.withValues(alpha: 0.10) : null,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.5)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black
+                          .withValues(alpha: isDark ? 0.45 : 0.18),
+                      blurRadius: 30,
+                      offset: const Offset(0, 12),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 15,
-                          height: 15,
-                          decoration: BoxDecoration(
-                            color: t.light,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: cs.outlineVariant),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [cs.primary, headerEnd],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
                         ),
-                        const SizedBox(width: AppSpace.sm),
-                        Expanded(
-                          child: Text(
-                            t.label,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                              color: isActive ? cs.primary : cs.onSurface,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: cs.onPrimary.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: Icon(Icons.palette_outlined,
+                                  size: 21, color: cs.onPrimary),
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Personalización',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.4,
+                                      color: cs.onPrimary
+                                          .withValues(alpha: 0.82),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Apariencia',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.onPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: cs.onPrimary.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                modeLabel,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        if (isActive)
-                          Icon(Icons.check_rounded, size: 15, color: cs.primary),
-                      ],
-                    ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Modo de color y acento de la aplicación',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'MODO',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: SegmentedButton<ThemeMode>(
+                                showSelectedIcon: false,
+                                style: SegmentedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                segments: const [
+                                  ButtonSegment(
+                                    value: ThemeMode.system,
+                                    label: Text('Sistema'),
+                                    icon: Icon(
+                                        Icons.brightness_auto_outlined,
+                                        size: 16),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.light,
+                                    label: Text('Claro'),
+                                    icon: Icon(Icons.light_mode_outlined,
+                                        size: 16),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.dark,
+                                    label: Text('Oscuro'),
+                                    icon: Icon(Icons.dark_mode_outlined,
+                                        size: 16),
+                                  ),
+                                ],
+                                selected: {currentMode},
+                                onSelectionChanged: (sel) async {
+                                  final mode = sel.first;
+                                  setDState(() => currentMode = mode);
+                                  ref
+                                      .read(themeModeProvider.notifier)
+                                      .state = mode;
+                                  final value = mode == ThemeMode.system
+                                      ? 'system'
+                                      : mode == ThemeMode.dark
+                                          ? 'dark'
+                                          : 'light';
+                                  await setSetting('theme_mode', value);
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Text(
+                              'COLOR DE ACENTO',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            GridView.count(
+                              crossAxisCount: 3,
+                              shrinkWrap: true,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              childAspectRatio: 2.1,
+                              physics: const NeverScrollableScrollPhysics(),
+                              children: AppTheme.allThemes.map((t) {
+                                final isActive = t.id == currentTheme.id;
+                                return InkWell(
+                                  onTap: () async {
+                                    setDState(() => currentTheme = t);
+                                    ref
+                                        .read(activeThemeProvider.notifier)
+                                        .state = t;
+                                    await setSetting('theme', t.id);
+                                  },
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: AnimatedContainer(
+                                    duration: AppDurations.fast,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 9, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: isActive
+                                            ? cs.primary
+                                            : cs.outlineVariant
+                                                .withValues(alpha: 0.5),
+                                        width: isActive ? 1.6 : 1,
+                                      ),
+                                      color: isActive
+                                          ? cs.primaryContainer
+                                              .withValues(alpha: 0.5)
+                                          : cs.surfaceContainerLow,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 16,
+                                          height: 16,
+                                          decoration: BoxDecoration(
+                                            color: t.light,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                                color: cs.outlineVariant),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 7),
+                                        Expanded(
+                                          child: Text(
+                                            t.label,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: isActive
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                              color: isActive
+                                                  ? cs.primary
+                                                  : cs.onSurface,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (isActive)
+                                          Icon(Icons.check_rounded,
+                                              size: 15, color: cs.primary),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 18),
+                            OutlinedButton(
+                              onPressed: () => Navigator.of(dialogCtx).pop(),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text('Cerrar'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              }).toList(),
+                ),
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
-      actions: [
-        TextButton(
-          onPressed: () => closeAppDialog(context),
-          child: const Text('Cerrar'),
-        ),
-      ],
     );
   }
 }
