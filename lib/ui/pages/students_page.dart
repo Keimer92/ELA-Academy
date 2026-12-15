@@ -75,14 +75,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   List<StudentRecord> _allStudents = [];
   List<TeacherWithCount> _teachers = [];
   List<LevelRecord> _levels = [];
-  List<ModalityRecord> _modalities = [];
   List<CursoRecord> _cursos = [];
   bool _loading = true;
   String _query = '';
   String _statusFilter = 'active';
   String? _filterTeacher;
   String? _filterLevel;
-  String? _filterModality;
   String? _filterCurso;
   final _searchCtrl = TextEditingController();
   Timer? _searchDebounce;
@@ -127,15 +125,13 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final next = id.toString();
     if (_filterTeacher == next &&
         _filterCurso == null &&
-        _filterLevel == null &&
-        _filterModality == null) {
+        _filterLevel == null) {
       return;
     }
     setState(() {
       _filterTeacher = next;
       _filterCurso = null;
       _filterLevel = null;
-      _filterModality = null;
       _selectedIds.clear();
     });
   }
@@ -191,9 +187,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     if (_filterLevel != null) {
       items = items.where((s) => s.level == _filterLevel).toList();
     }
-    if (_filterModality != null) {
-      items = items.where((s) => s.modality == _filterModality).toList();
-    }
     if (_filterCurso != null) {
       final cursoId = int.tryParse(_filterCurso!);
       if (cursoId != null) items = items.where((s) => s.cursoId == cursoId).toList();
@@ -215,7 +208,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         getAllStudents(),
         getTeachers(),
         getLevels(),
-        getModalities(),
         getAllCursos(),
       ]);
       if (mounted) {
@@ -248,8 +240,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           _allStudents = results[0] as List<StudentRecord>;
           _teachers = teachers;
           _levels = results[2] as List<LevelRecord>;
-          _modalities = results[3] as List<ModalityRecord>;
-          _cursos = results[4] as List<CursoRecord>;
+          _cursos = results[3] as List<CursoRecord>;
           if (isStaff) {
             _filterTeacher = lockedTeacher?.toString();
             _filterTeacherLocked = true;
@@ -2632,17 +2623,6 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         )).toList(),
         onChanged: (v) => setState(() => _filterLevel = v),
       ),
-      _filterDropdown<String>(
-        value: _filterModality,
-        label: 'Modalidad',
-        disabled: _filterTeacherLocked,
-        expanded: isMobile,
-        items: _modalities.map((m) => DropdownMenuItem(
-          value: m.name,
-          child: Text(m.name, style: const TextStyle(fontSize: 13)),
-        )).toList(),
-        onChanged: (v) => setState(() => _filterModality = v),
-      ),
     ];
   }
 
@@ -2655,11 +2635,15 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     bool expanded = false,
   }) {
     final width = expanded ? 165.0 : 140.0;
+    final T? effectiveValue =
+        value != null && items.any((item) => item.value == value)
+            ? value
+            : null;
     return SizedBox(
       width: width,
       child: DropdownButtonFormField<T>(
-        key: ValueKey('$label:$value'),
-        initialValue: value,
+        key: ValueKey('$label:$effectiveValue'),
+        initialValue: effectiveValue,
         isExpanded: true,
         decoration: InputDecoration(labelText: label),
         items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],

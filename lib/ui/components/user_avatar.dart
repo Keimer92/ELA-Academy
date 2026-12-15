@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/avatar_store.dart';
-import '../design/app_dialog.dart';
 
 /// Resuelve el valor guardado por [AvatarStore] a un `ImageProvider`:
 /// - `data:image/...` → imagen subida, guardada en base64 (sincroniza).
@@ -74,78 +73,210 @@ Future<String?> showAvatarPicker(
 }) async {
   final assets = await AvatarStore.available();
   if (!context.mounted) return null;
-  final theme = Theme.of(context);
   final side =
       (MediaQuery.sizeOf(context).shortestSide - 180).clamp(220.0, 400.0);
-  return showAppDialog<String>(
-    context,
-    title: 'Elegir avatar',
-    subtitle: 'Elige uno de la galería o sube una imagen de tu dispositivo',
-    icon: Icons.face_retouching_natural,
-    maxWidth: side + 64,
-    content: SizedBox(
-      // Tamaño fijo para que la galería quede cuadrada; el marco del diálogo
-      // no mide dimensiones intrínsecas de viewports.
-      width: side,
-      height: side,
-      child: GridView.builder(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 4,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-        ),
-        itemCount: assets.length,
-        itemBuilder: (itemCtx, i) {
-          final asset = assets[i];
-          final selected = asset == current;
-          return InkWell(
-            borderRadius: BorderRadius.circular(40),
-            onTap: () => Navigator.of(itemCtx).pop(asset),
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected
-                      ? theme.colorScheme.primary
-                      : Colors.transparent,
-                  width: 2.5,
+  return showDialog<String>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.18),
+    builder: (ctx) {
+      final theme = Theme.of(ctx);
+      final cs = theme.colorScheme;
+      final isDark = theme.brightness == Brightness.dark;
+      final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: side + 40,
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.5)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
                 ),
-              ),
-              child: ClipOval(
-                child: Image.asset(asset, fit: BoxFit.cover),
-              ),
+              ],
             ),
-          );
-        },
-      ),
-    ),
-    actions: [
-      Builder(
-        builder: (dialogCtx) => TextButton.icon(
-          onPressed: () async {
-            final path = await AvatarStore.pickFromDevice();
-            if (path != null && dialogCtx.mounted) {
-              Navigator.of(dialogCtx).pop(path);
-            }
-          },
-          icon: const Icon(Icons.upload_file_outlined, size: 18),
-          label: const Text('Subir imagen'),
-        ),
-      ),
-      if (allowClear && current != null && current.isNotEmpty)
-        Builder(
-          builder: (dialogCtx) => TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(''),
-            child: const Text('Quitar'),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [cs.primary, headerEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: cs.onPrimary.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(Icons.face_retouching_natural,
+                            size: 21, color: cs.onPrimary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Galería de avatares',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.4,
+                                color: cs.onPrimary.withValues(alpha: 0.82),
+                              ),
+                            ),
+                            Text(
+                              'Elegir avatar',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Elige uno de la galería o sube una imagen de tu dispositivo',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: side,
+                          height: side,
+                          child: GridView.builder(
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 4,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                            ),
+                            itemCount: assets.length,
+                            itemBuilder: (itemCtx, i) {
+                              final asset = assets[i];
+                              final selected = asset == current;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => Navigator.of(itemCtx).pop(asset),
+                                child: Container(
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: selected
+                                        ? cs.primaryContainer
+                                            .withValues(alpha: 0.5)
+                                        : cs.surfaceContainerLow,
+                                    border: Border.all(
+                                      color: selected
+                                          ? cs.primary
+                                          : cs.outlineVariant
+                                              .withValues(alpha: 0.5),
+                                      width: selected ? 2.5 : 1,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: Image.asset(asset, fit: BoxFit.cover),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton.icon(
+                                onPressed: () async {
+                                  final path =
+                                      await AvatarStore.pickFromDevice();
+                                  if (path != null && ctx.mounted) {
+                                    Navigator.of(ctx).pop(path);
+                                  }
+                                },
+                                icon: const Icon(Icons.upload_file_outlined,
+                                    size: 17),
+                                label: const Text('Subir imagen'),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text('Cancelar'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (allowClear && current != null && current.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => Navigator.of(ctx).pop(''),
+                            icon: Icon(Icons.delete_outline_rounded,
+                                size: 16, color: cs.error),
+                            label: Text(
+                              'Quitar avatar',
+                              style: TextStyle(
+                                  color: cs.error, fontSize: 12.5),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      Builder(
-        builder: (dialogCtx) => TextButton(
-          onPressed: () => Navigator.of(dialogCtx).pop(),
-          child: const Text('Cancelar'),
-        ),
-      ),
-    ],
+      );
+    },
   );
 }

@@ -47,7 +47,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   bool _defaultTeacherApplied = false;
   GoRouter? _router;
   String _filterLevel = '';
-  String _filterModality = '';
   int? _filterCurso;
 
   final Map<String, double?> _gradeMap = {};
@@ -258,18 +257,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     return _isStaff ? <StudentRecord>[] : _activeStudents;
   }
 
-  List<String> get _availableModalities {
-    final set = <String>{};
-    for (final s in _teacherStudents) {
-      if (s.modality != null && s.modality!.isNotEmpty) {
-        set.add(s.modality!);
-      }
-    }
-    final list = set.toList();
-    list.sort();
-    return list;
-  }
-
   List<CursoRecord> get _availableCursos => _cursos;
 
   List<StudentRecord> get _filteredStudents {
@@ -284,9 +271,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     }
     if (_filterCurso != null) {
       items = items.where((s) => s.cursoId == null || s.cursoId == _filterCurso).toList();
-    }
-    if (_filterModality.isNotEmpty) {
-      items = items.where((s) => s.modality == _filterModality).toList();
     }
     return items;
   }
@@ -371,15 +355,13 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     if (id == null) return;
     if (_filterTeacher == id &&
         _filterCurso == null &&
-        _filterLevel.isEmpty &&
-        _filterModality.isEmpty) {
+        _filterLevel.isEmpty) {
       return;
     }
     setState(() {
       _filterTeacher = id;
       _filterCurso = null;
       _filterLevel = '';
-      _filterModality = '';
     });
   }
 
@@ -1215,11 +1197,8 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           _filterTeacher = v;
           _filterCurso = null;
           _filterLevel = '';
-          _filterModality = '';
           final cursos = _availableCursos;
-          final mods = _availableModalities;
           if (cursos.length == 1) _filterCurso = cursos[0].id;
-          if (mods.length == 1) _filterModality = mods[0];
         }),
       ),
       _filterDropdown<int>(
@@ -1238,14 +1217,6 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         items: _levelNames.map((l) => DropdownMenuItem(value: l, child: Text(l, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)))).toList(),
         onChanged: (v) => setState(() => _filterLevel = v ?? ''),
       ),
-      _filterDropdown<String>(
-        value: _filterModality.isEmpty ? null : _filterModality,
-        label: 'Modalidad',
-        disabled: _filterTeacherLocked,
-        expanded: isMobile,
-        items: _availableModalities.map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13)))).toList(),
-        onChanged: (v) => setState(() => _filterModality = v ?? ''),
-      ),
     ];
   }
 
@@ -1257,9 +1228,13 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     bool disabled = false,
     bool expanded = false,
   }) {
+    final T? effectiveValue =
+        value != null && items.any((item) => item.value == value)
+            ? value
+            : null;
     final field = DropdownButtonFormField<T>(
-      key: ValueKey('$label:$value'),
-      initialValue: value,
+      key: ValueKey('$label:$effectiveValue'),
+      initialValue: effectiveValue,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,

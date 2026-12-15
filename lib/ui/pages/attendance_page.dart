@@ -60,7 +60,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   bool _hasTeacherMatch = true;
   bool _defaultTeacherApplied = false;
   String _filterLevel = '';
-  String _filterModality = '';
   int? _filterCurso;
 
   // Attendance state
@@ -100,9 +99,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     if (_filterLevel.isNotEmpty) {
       items = items.where((s) => s.level == _filterLevel).toList();
     }
-    if (_filterModality.isNotEmpty) {
-      items = items.where((s) => s.modality == _filterModality).toList();
-    }
     if (_filterCurso != null) {
       items = items.where((s) => s.cursoId == _filterCurso).toList();
     }
@@ -115,8 +111,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           : _activeStudents;
   List<String> get _availableLevels =>
       _teacherStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
-  List<String> get _availableModalities =>
-      _teacherStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
   List<CursoRecord> get _availableCursos => _cursos;
 
   // Report derived
@@ -198,15 +192,13 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     if (id == null) return;
     if (_filterTeacher == id &&
         _filterCurso == null &&
-        _filterLevel.isEmpty &&
-        _filterModality.isEmpty) {
+        _filterLevel.isEmpty) {
       return;
     }
     setState(() {
       _filterTeacher = id;
       _filterCurso = null;
       _filterLevel = '';
-      _filterModality = '';
     });
   }
 
@@ -786,22 +778,18 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         onChanged: (v) {
           late List<CursoRecord> cursos;
           late List<String> levels;
-          late List<String> modalities;
           if (v != null) {
             final tStudents = _activeStudents.where((s) => s.teacherId == v).toList();
             cursos = _cursos;
             levels = tStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
-            modalities = tStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
           } else {
             cursos = _cursos;
             levels = _activeStudents.map((s) => s.level ?? '').where((l) => l.isNotEmpty).toSet().toList()..sort();
-            modalities = _activeStudents.map((s) => s.modality ?? '').where((m) => m.isNotEmpty).toSet().toList()..sort();
           }
           setState(() {
             _filterTeacher = v;
             _filterCurso = cursos.length == 1 ? cursos.first.id : null;
             _filterLevel = levels.length == 1 ? levels.first : '';
-            _filterModality = modalities.length == 1 ? modalities.first : '';
           });
         },
       ),
@@ -820,14 +808,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         expanded: isMobile,
         items: _availableLevels.map((l) => DropdownMenuItem(value: l, child: Text(l, style: const TextStyle(fontSize: 13)))).toList(),
         onChanged: (v) => setState(() => _filterLevel = v ?? ''),
-      ),
-      _filterDropdown<String>(
-        value: _filterModality.isEmpty ? null : _filterModality,
-        label: 'Modalidad',
-        disabled: _filterTeacherLocked,
-        expanded: isMobile,
-        items: _availableModalities.map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13)))).toList(),
-        onChanged: (v) => setState(() => _filterModality = v ?? ''),
       ),
     ];
   }
