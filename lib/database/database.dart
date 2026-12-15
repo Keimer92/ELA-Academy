@@ -1149,6 +1149,7 @@ Future<CreatedTeacher?> resetTeacherPassword(int teacherId) async {
 Future<String?> updateTeacher(
   int id, {
   required String name,
+  String? username,
   String? email,
   String? phone,
   String? address,
@@ -1160,9 +1161,15 @@ Future<String?> updateTeacher(
   );
   if (oldRows.isEmpty) return null;
   final oldName = oldRows.first['name'] as String?;
-  final resolvedName = (oldName != null && oldName != name)
-      ? uniqueUsername(d, name, excludeId: id)
-      : oldRows.first['username'] as String? ?? name;
+  final oldUsername = (oldRows.first['username'] as String?) ?? '';
+  final desiredUsername = (username ?? '').trim();
+  final resolvedName = desiredUsername.isNotEmpty
+      ? uniqueUsername(d, desiredUsername, excludeId: id)
+      : (oldName != null && oldName != name)
+          ? uniqueUsername(d, name, excludeId: id)
+          : oldUsername.isNotEmpty
+              ? oldUsername
+              : name;
   d.execute(
     'UPDATE users SET name = ?, username = ?, email = ?, phone = ?, '
     'address = ?, is_teacher = 1, updated_at = ? '

@@ -277,6 +277,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       updatedUsername = await updateTeacher(
         p.id,
         name: updatedName,
+        username: result['username'],
         email: result['email'],
         phone: result['phone'],
         address: result['address'],
@@ -767,6 +768,19 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     },
                   ),
                   const SizedBox(height: 16),
+                  TextField(
+                    controller: usernameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Usuario (login)',
+                      helperText: 'Puedes cambiarlo si quieres personalizarlo.',
+                      prefixIcon: Icon(Icons.account_circle_outlined),
+                    ),
+                    onChanged: (v) {
+                      usernameTouched = v.trim().isNotEmpty &&
+                          v.trim() != nameCtrl.text.trim();
+                    },
+                  ),
+                  const SizedBox(height: 8),
                   SwitchListTile.adaptive(
                     value: isTeacher,
                     contentPadding: EdgeInsets.zero,
@@ -780,22 +794,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                         ? null
                         : (v) => setDialogState(() => isTeacher = v),
                   ),
-                  const SizedBox(height: 8),
-                  if (!isTeacher) ...[
-                    TextField(
-                      controller: usernameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Usuario (login)',
-                        helperText: 'Puedes cambiarlo si quieres personalizarlo.',
-                        prefixIcon: Icon(Icons.account_circle_outlined),
-                      ),
-                      onChanged: (v) {
-                        usernameTouched = v.trim().isNotEmpty &&
-                            v.trim() != nameCtrl.text.trim();
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                  ] else ...[
+                  if (isTeacher) ...[
+                    const SizedBox(height: 8),
                     TextField(
                       controller: emailCtrl,
                       keyboardType: TextInputType.emailAddress,
@@ -972,11 +972,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 final phoneLocal = phoneCtrl.text.trim();
                 Navigator.of(ctx).pop({
                   'name': newName,
-                  'username': isTeacher
-                      ? (user.username ?? newName)
-                      : (usernameCtrl.text.trim().isEmpty
-                          ? newName
-                          : usernameCtrl.text.trim()),
+                  'username': usernameCtrl.text.trim().isEmpty
+                      ? newName
+                      : usernameCtrl.text.trim(),
                   'role': selectedRole != user.role ? selectedRole : user.role,
                   'permissions': finalPerms,
                   'avatar': selectedAvatar ?? '',
