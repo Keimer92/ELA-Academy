@@ -294,17 +294,49 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         permissions: _staffMode ? null : result['permissions'],
       );
     }
-    final oldKey = (p.username ?? p.name).trim();
+    final oldUsernameKey = (p.username ?? '').trim();
+    final oldNameKey = p.name.trim();
+    final oldUsernameAvatar = AvatarStore.of(oldUsernameKey);
+    final oldNameAvatar = AvatarStore.of(oldNameKey);
+    final oldKey = (oldUsernameKey.isEmpty ? oldNameKey : oldUsernameKey);
     final newKey = (updatedUsername ??
             result['username'] ??
             result['name'] ??
             p.name)
         .trim();
-    await AvatarStore.set(newKey, result['avatar']);
+    final newAvatar = (result['avatar'] ?? '').trim();
+    await AvatarStore.set(newKey, newAvatar);
     if (oldKey.isNotEmpty &&
         newKey.isNotEmpty &&
         oldKey.toLowerCase() != newKey.toLowerCase()) {
       await AvatarStore.set(oldKey, null);
+    }
+    // Compatibilidad: avatares antiguos guardados con el nombre visible en
+    // lugar del usuario. Solo se limpia si era la única ubicación del avatar.
+    if (oldNameKey.isNotEmpty &&
+        oldNameKey.toLowerCase() != oldKey.toLowerCase() &&
+        oldNameKey.toLowerCase() != newKey.toLowerCase() &&
+        oldUsernameAvatar == null &&
+        oldNameAvatar != null) {
+      await AvatarStore.set(oldNameKey, null);
+    }
+    // Si la cuenta editada es la sesión actual, mantener sincronizado su
+    // usuario para que la barra superior siga encontrando su avatar.
+    final currentUser = ref.read(authStateProvider);
+    if (currentUser != null &&
+        currentUser.id == p.id &&
+        newKey.isNotEmpty &&
+        newKey != currentUser.username) {
+      await storeAuth(currentUser.id, newKey, currentUser.role);
+      if (mounted) {
+        ref.read(authStateProvider.notifier).state = AuthUser(
+          id: currentUser.id,
+          username: newKey,
+          role: currentUser.role,
+          teacherId: currentUser.teacherId,
+          permissions: currentUser.permissions,
+        );
+      }
     }
     if (result['secClear'] == '1') {
       await clearSecurityAnswer(p.id);
@@ -688,7 +720,8 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     var isTeacher = user.isTeacher;
     var usernameTouched = (user.username ?? '').trim().isNotEmpty &&
         (user.username ?? '').trim() != user.name.trim();
-    String? selectedAvatar = AvatarStore.of(user.username ?? user.name);
+    String? selectedAvatar = AvatarStore.of(user.username) ??
+        AvatarStore.of(user.name);
 
     final result = await showDialog<Map<String, String?>>(
       context: context,
