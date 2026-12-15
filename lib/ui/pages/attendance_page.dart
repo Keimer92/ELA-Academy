@@ -109,8 +109,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     return items;
   }
 
-  List<TeacherWithCount> get _availableTeachers =>
-      _teachers.where((t) => _activeStudents.any((s) => s.teacherId == t.id)).toList();
   List<StudentRecord> get _teacherStudents =>
       _filterTeacher != null && _filterTeacher! > 0 && _hasTeacherMatch
           ? _activeStudents.where((s) => s.teacherId == _filterTeacher).toList()
@@ -780,7 +778,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         disabled: _filterTeacherLocked,
         expanded: isMobile,
         items: (_filterTeacherLocked
-                ? (_availableTeachers.isNotEmpty ? _availableTeachers : _teachers)
+                ? _teachers.where((t) => t.id == _filterTeacher).toList()
                 : _teachers)
             .map((t) => DropdownMenuItem(
           value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
@@ -842,9 +840,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     bool disabled = false,
     bool expanded = false,
   }) {
+    // Si el valor actual ya no está entre las opciones (p. ej. tras recargar
+    // datos o un filtro bloqueado sin coincidencias), se muestra «Todos» en
+    // lugar de lanzar la aserción de DropdownButton.
+    final hasValue = value != null && items.any((item) => item.value == value);
+    final T? effectiveValue = hasValue ? value : null;
     final field = DropdownButtonFormField<T>(
-      key: ValueKey('$label:$value'),
-      initialValue: value,
+      key: ValueKey('$label:$effectiveValue'),
+      initialValue: effectiveValue,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,
