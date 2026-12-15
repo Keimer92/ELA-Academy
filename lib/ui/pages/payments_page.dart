@@ -3256,6 +3256,7 @@ class _PaymentFormDialog extends StatefulWidget {
 class _PaymentFormDialogState extends State<_PaymentFormDialog> {
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _amountCtrl = TextEditingController();
+  final TextEditingController _discountCtrl = TextEditingController();
   double _amount = 0;
   double _discount = 0;
   String _date = '';
@@ -3285,6 +3286,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
     _amount = widget.editAmount ?? widget.monthlyPrice;
     _amountCtrl.text = '${_amount.round()}';
     _discount = widget.editDiscount ?? 0;
+    _discountCtrl.text = '${_discount.round()}';
     _date = widget.editDate ?? '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}';
     _method = const {'cash', 'card', 'transfer', 'other'}.contains(widget.editMethod)
         ? widget.editMethod!
@@ -3300,17 +3302,17 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
   @override
   void dispose() {
     _amountCtrl.dispose();
+    _discountCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
     final isEditing = widget.isEditing;
     final monthCount = _selectedMonths.length;
-    final perMonthFine = monthCount > 0
-        ? widget.getFineForMonth(widget.months.indexOf(_selectedMonths[0]), widget.year)
-        : 0;
     final totalFine = isEditing
         ? widget.getFineForMonth(widget.months.indexOf(widget.editMonth ?? ''), widget.year)
         : _selectedMonths.fold(0.0, (sum, m) => sum + widget.getFineForMonth(widget.months.indexOf(m), widget.year));
@@ -3323,265 +3325,500 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
       baseTotal = _selectedMonths.fold(0.0, (sum, m) => sum + _basePriceForMonth(m));
     }
     final totalAmount = baseTotal - _discount + totalFine;
+    final isDark = theme.brightness == Brightness.dark;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+    final headerChip = isEditing
+        ? '${widget.editMonth ?? ''} ${widget.year}'.trim()
+        : widget.lockMonth && _selectedMonths.isNotEmpty
+            ? '${_selectedMonths.first} ${widget.year}'
+            : monthCount == 1
+                ? '${_selectedMonths.first} ${widget.year}'
+                : '${widget.year}';
 
-    return AppDialogFrame(
-      title: isEditing ? 'Editar pago' : 'Nuevo pago',
-      subtitle: '${widget.studentName} · ${widget.year}',
-      icon: isEditing ? Icons.edit_outlined : Icons.payments_outlined,
-      maxWidth: 440,
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!isEditing && widget.availableMonths.isNotEmpty) ...[
-                  if (widget.lockMonth)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: theme.colorScheme.primary),
-                      ),
-                      child: Row(
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 440,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Cabecera con degradado
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [cs.primary, headerEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          Icon(Icons.calendar_month_outlined,
-                              size: 16, color: theme.colorScheme.primary),
-                          const SizedBox(width: 8),
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: cs.onPrimary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(
+                              isEditing
+                                  ? Icons.edit_rounded
+                                  : Icons.payments_rounded,
+                              size: 21,
+                              color: cs.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
                           Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isEditing ? 'Editar pago' : 'Registrar pago',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.4,
+                                    color: cs.onPrimary.withValues(alpha: 0.82),
+                                  ),
+                                ),
+                                Text(
+                                  widget.studentName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: cs.onPrimary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
                             child: Text(
-                              'Mes: ${_selectedMonths.isEmpty ? '—' : _selectedMonths.first}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13),
+                              headerChip,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimary,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    )
-                  else ...[
-                  Text('Meses a pagar (${widget.availableMonths.length} disponible${widget.availableMonths.length != 1 ? 's' : ''})',
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                  const SizedBox(height: 6),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      const cols = 3;
-                      const gap = 6.0;
-                      final cellW = (constraints.maxWidth - gap * (cols - 1)) / cols;
-                      return Wrap(
-                        spacing: gap,
-                        runSpacing: gap,
-                        children: widget.availableMonths.map((m) {
-                          final checked = _selectedMonths.contains(m);
-                          return SizedBox(
-                            width: cellW,
-                            child: InkWell(
-                              onTap: () => setState(() {
-                                if (checked) {
-                                  _selectedMonths.remove(m);
-                                } else {
-                                  _selectedMonths.add(m);
-                                }
-                                _syncAmountToSelection();
-                              }),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: checked ? theme.colorScheme.primaryContainer : null,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: checked ? theme.colorScheme.primary : theme.dividerColor,
-                                  ),
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Total a pagar',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: cs.onPrimary.withValues(alpha: 0.82),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'C\$${totalAmount.round()}',
+                            style: TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                              color: cs.onPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                // Cuerpo
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!isEditing && widget.availableMonths.isNotEmpty) ...[
+                          if (widget.lockMonth)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: cs.primaryContainer.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: cs.primary.withValues(alpha: 0.5),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      checked ? Icons.check_box : Icons.check_box_outline_blank,
-                                      size: 16,
-                                      color: checked ? theme.colorScheme.primary : null,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.calendar_month_outlined,
+                                      size: 16, color: cs.primary),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Mes: ${_selectedMonths.isEmpty ? '—' : _selectedMonths.first}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600, fontSize: 13),
                                     ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        m,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: checked ? FontWeight.w600 : FontWeight.w400,
+                                  ),
+                                ],
+                              ),
+                            )
+                          else ...[
+                            Text(
+                              'Meses a pagar (${widget.availableMonths.length} disponible${widget.availableMonths.length != 1 ? 's' : ''})',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                const cols = 3;
+                                const gap = 6.0;
+                                final cellW =
+                                    (constraints.maxWidth - gap * (cols - 1)) / cols;
+                                return Wrap(
+                                  spacing: gap,
+                                  runSpacing: gap,
+                                  children: widget.availableMonths.map((m) {
+                                    final checked = _selectedMonths.contains(m);
+                                    return SizedBox(
+                                      width: cellW,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () => setState(() {
+                                          if (checked) {
+                                            _selectedMonths.remove(m);
+                                          } else {
+                                            _selectedMonths.add(m);
+                                          }
+                                          _syncAmountToSelection();
+                                        }),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: checked
+                                                ? cs.primaryContainer
+                                                : cs.surfaceContainerLow,
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: checked
+                                                  ? cs.primary
+                                                  : cs.outlineVariant
+                                                      .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                checked
+                                                    ? Icons.check_circle_rounded
+                                                    : Icons.circle_outlined,
+                                                size: 16,
+                                                color: checked
+                                                    ? cs.primary
+                                                    : cs.onSurfaceVariant,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  m,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: checked
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
+                                    );
+                                  }).toList(),
+                                );
+                              },
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _amountCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Monto (C\$)',
+                                  isDense: true,
+                                  border: OutlineInputBorder(),
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 11),
+                                ),
+                                onChanged: (v) => setState(() {
+                                  _amountEdited = true;
+                                  _amount = double.tryParse(v) ?? 0;
+                                }),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _discountCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Descuento (C\$)',
+                                  isDense: true,
+                                  border: OutlineInputBorder(),
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 11),
+                                ),
+                                onChanged: (v) => setState(
+                                    () => _discount = double.tryParse(v) ?? 0),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (totalFine > 0) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: colors.warningSurface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.warning_amber_rounded,
+                                    size: 16, color: colors.warning),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Multa por mora',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.warning,
                                     ),
-                                  ],
+                                  ),
+                                ),
+                                Text(
+                                  'C\$${totalFine.round()}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.warning,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          key: ValueKey(_date),
+                          initialValue: formatDate(_date),
+                          readOnly: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Fecha de pago',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.calendar_today, size: 16),
+                            contentPadding: EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 11),
+                          ),
+                          onTap: () async {
+                            final d = await showDatePicker(
+                              context: context,
+                              initialDate: DateTime.tryParse(_date) ?? DateTime.now(),
+                              firstDate: DateTime(widget.year - 1),
+                              lastDate: DateTime(widget.year + 1),
+                            );
+                            if (d != null) {
+                              setState(() {
+                                _date =
+                                    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Método de pago',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _methodChip('cash', 'Efectivo', Icons.payments_outlined),
+                            _methodChip('card', 'Tarjeta', Icons.credit_card),
+                            _methodChip('transfer', 'Transferencia',
+                                Icons.account_balance_outlined),
+                            _methodChip('other', 'Otro', Icons.more_horiz),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _submitting
+                                    ? null
+                                    : () => Navigator.of(context).pop(),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text('Cancelar'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton.icon(
+                                onPressed: _submitting
+                                    ? null
+                                    : () async {
+                                        setState(() => _submitting = true);
+                                        final monthAmounts = <String, double>{};
+                                        if (isEditing) {
+                                          final m = widget.editMonth ??
+                                              (_selectedMonths.isNotEmpty
+                                                  ? _selectedMonths.first
+                                                  : '');
+                                          monthAmounts[m] = _amount;
+                                        } else if (_amountEdited) {
+                                          for (final m in _selectedMonths) {
+                                            monthAmounts[m] = _amount;
+                                          }
+                                        } else {
+                                          for (final m in _selectedMonths) {
+                                            monthAmounts[m] = _basePriceForMonth(m);
+                                          }
+                                        }
+                                        await widget.onSubmit(
+                                          _amount,
+                                          _discount,
+                                          _date,
+                                          _method,
+                                          _selectedMonths,
+                                          monthAmounts,
+                                        );
+                                        if (context.mounted) {
+                                          Navigator.of(context).pop();
+                                        }
+                                      },
+                                icon: _submitting
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.check_rounded, size: 18),
+                                label: Text(
+                                  _submitting
+                                      ? 'Guardando...'
+                                      : isEditing
+                                          ? 'Guardar cambios'
+                                          : monthCount > 1
+                                              ? 'Registrar ($monthCount meses)'
+                                              : 'Registrar pago',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        }).toList(),
-                      );
-                    },
-                  ),
-                  ],
-                  const SizedBox(height: 12),
-                ],
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _amountCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Monto Base (C\$)',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ],
                         ),
-                        keyboardType: TextInputType.number,
-                        onChanged: (v) => setState(() {
-                          _amountEdited = true;
-                          _amount = double.tryParse(v) ?? 0;
-                        }),
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: '${_discount.round()}',
-                        decoration: const InputDecoration(
-                          labelText: 'Descuento (C\$)',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        ),
-                        keyboardType: TextInputType.number,
-                        onChanged: (v) => setState(() => _discount = double.tryParse(v) ?? 0),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (!isEditing && monthCount > 0) ...[
-                  Row(
-                    children: [
-                      Text('Multa (C\$/mes): ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
-                      Text(perMonthFine > 0 ? 'C\$${perMonthFine.round()}' : '—',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: perMonthFine > 0 ? AppColors.of(context).warning : null)),
-                      const SizedBox(width: 24),
-                      Text('Total multa: ', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
-                      Text(totalFine > 0 ? 'C\$${totalFine.round()}' : '—',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: totalFine > 0 ? AppColors.of(context).warning : null)),
-                    ],
                   ),
-                  const SizedBox(height: 8),
-                ],
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer.withValues(alpha: 0.24),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Total a pagar:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                      Text('C\$${totalAmount.round()}',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: theme.colorScheme.primary)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: ValueKey(_date),
-                        initialValue: formatDate(_date),
-                        decoration: const InputDecoration(
-                          labelText: 'Fecha',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.calendar_today, size: 16),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        ),
-                        readOnly: true,
-                        onTap: () async {
-                          final d = await showDatePicker(
-                            context: context,
-                            initialDate: DateTime.tryParse(_date) ?? DateTime.now(),
-                            firstDate: DateTime(widget.year - 1),
-                            lastDate: DateTime(widget.year + 1),
-                          );
-                          if (d != null) setState(() => _date = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _method,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Método',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'cash', child: Text('Efectivo', style: TextStyle(fontSize: 13))),
-                          DropdownMenuItem(value: 'card', child: Text('Tarjeta', style: TextStyle(fontSize: 13))),
-                          DropdownMenuItem(value: 'transfer', child: Text('Transferencia', style: TextStyle(fontSize: 13))),
-                          DropdownMenuItem(value: 'other', child: Text('Otro', style: TextStyle(fontSize: 13))),
-                        ],
-                        onChanged: (v) => setState(() => _method = v ?? 'cash'),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
           ),
         ),
-      actions: [
-        TextButton(onPressed: () => closeAppDialog(context), child: const Text('Cancelar')),
-        FilledButton(
-          onPressed: _submitting
-              ? null
-              : () async {
-                  setState(() => _submitting = true);
-                  final monthAmounts = <String, double>{};
-                  if (isEditing) {
-                    final m = widget.editMonth ??
-                        (_selectedMonths.isNotEmpty ? _selectedMonths.first : '');
-                    monthAmounts[m] = _amount;
-                  } else if (_amountEdited) {
-                    for (final m in _selectedMonths) {
-                      monthAmounts[m] = _amount;
-                    }
-                  } else {
-                    for (final m in _selectedMonths) {
-                      monthAmounts[m] = _basePriceForMonth(m);
-                    }
-                  }
-                  await widget.onSubmit(
-                    _amount,
-                    _discount,
-                    _date,
-                    _method,
-                    _selectedMonths,
-                    monthAmounts,
-                  );
-                  if (context.mounted) closeAppDialog(context);
-                },
-          child: Text(
-            _submitting
-                ? 'Guardando...'
-                : isEditing
-                    ? 'Guardar cambios'
-                    : monthCount > 1
-                        ? 'Registrar ($monthCount meses)'
-                        : 'Registrar pago',
-          ),
-        ),
-      ],
+      ),
+    );
+  }
+
+  Widget _methodChip(String value, String label, IconData icon) {
+    final cs = Theme.of(context).colorScheme;
+    final selected = _method == value;
+    return ChoiceChip(
+      selected: selected,
+      onSelected: (_) => setState(() => _method = value),
+      avatar: Icon(
+        icon,
+        size: 16,
+        color: selected ? cs.primary : cs.onSurfaceVariant,
+      ),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      showCheckmark: false,
+      selectedColor: cs.primaryContainer,
+      side: BorderSide(
+        color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      visualDensity: VisualDensity.compact,
     );
   }
 }
