@@ -10,6 +10,66 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.2.3] - 2026-12-15
+
+### ✨ Añadido
+- Soporte de compilación multi-plataforma en release_linux.sh
+- Etiqueta de versión en el shell de la app y pie del drawer actualizado
+- Integración con WPS Office para exportación de certificados en Android
+- Selección de estudiante válida a través de cambios de filtro en pagos
+- Captura de selfie con cámara para avatares
+- Diálogo de pago rápido al tocar un mes en pagos
+- Filtro de fecha de inscripción y límites de año de cobro en pagos
+- Filtro de exclusión de meses para selección de pagos
+- Alternativa ilimitada de prepago y manejo de recibos como imagen
+- Configuración de overrides de precio y meses excluidos de cobro
+- Filtro de profesor por defecto para profesores admin
+- Mapas de desglose de sync por tabla de servicio
+- Eliminación de seed admin automático y flujo de prompt de admin inicial
+- Almacenamiento de flag welcome_seen en la base de datos con manejo de admin default
+
+### 🐛 Corregido
+- Filtro de profesor en asistencia y comprobación de valor seguro
+
+### ♻️ Cambiado
+- Migración del diálogo de edición de usuario a patrón de card moderna
+- Cambio a marcas de tiempo UTC con migration para sync
+- Modernización del header del historial de sincronización
+- Reescritor del selector de tema con UI de card moderna
+- Rediseño del picker de avatares y eliminación de filtro de modalidad
+- Sustitución de showMenu por showGeneralDialog para animaciones
+- Reescritura del formulario de pagos con soporte de descuentos y modo oscuro
+- Simplificación de la edición de calificaciones al quitar botones +/-
+- Habilitación de la edición inline de calificaciones con TextField
+- Uso de la clave de nombre de usuario primero para almacenamiento de avatares
+- Parámetro opcional de nombre de usuario en updateTeacher
+- Migración de imports de flutter/material a material_ui
+- Eliminación del archivo .salive del compilador Dart
+- Eliminación de la configuración del plugin Kotlin
+- Visualización de nombres de usuario para nombres de display
+- Uso de avatarKey para display de avatares y addition de loginName a AuthUser
+- Remoción de _enginePath y simplificación de init de host path
+- Eliminación del botón de resync y animación de la WhatsApp top bar
+
+### 📦 Compilación
+- Habilitación de Kotlin integrado y nuevo DSL para AGP 9
+- Eliminación del artifact de compilación salive generado
+- Actualización de versiones del Android Gradle plugin y plugin Kotlin
+
+### 🔧 Mantenimiento
+- Actualización de flags builtInKotlin y newDsl desde Flutter migrator, artefacto kotlin-compiler y exclusión del gitignore
+- Actualización del lock file de dependencias
+- Commits automáticos de 2026-12-08 23:03 y 2026-12-08 23:01
+
+### 📝 Documentación
+- Habilitación de generación multi-plataforma y aware de plataforma para certificados
+- Traducción de CHANGELOG.md a inglés
+- Reflexión del motor nativo de Compass (sidecar sin Node) en WhatsApp
+
+### 💅 Estilo
+- Actualización del tamaño de fuente y color del template de recibos
+- Actualización del fondo del icono de la app a color oscuro
+
 ## [1.2.2] - 2026-12-15
 
 ### ✨ Añadido
