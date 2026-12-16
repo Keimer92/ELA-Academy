@@ -61,5 +61,9 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE"/>
         </intent>
+        <!-- WPS Office: se usa para abrir/exportar certificados en Android. -->
+        <package android:name="cn.wps.moffice_eng"/>
+        <package android:name="cn.wps.moffice_i18n"/>
+        <package android:name="cn.wps.moffice_eng.xiaomi.lite"/>
     </queries>
 </manifest>

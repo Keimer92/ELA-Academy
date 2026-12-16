@@ -36,6 +36,22 @@ class MainActivity : FlutterActivity() {
                             result.error("camera_failed", e.message, null)
                         }
                     }
+                    "openWithWps" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrEmpty()) {
+                            result.error("bad_args", "path es obligatorio", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            result.success(openWithWps(File(path)))
+                        } catch (e: Exception) {
+                            if (e.message == "wps_not_installed") {
+                                result.error("wps_not_installed", "WPS Office no está instalado", null)
+                            } else {
+                                result.error("open_failed", e.message, null)
+                            }
+                        }
+                    }
                     "saveToDownloads" -> {
                         val fileName = call.argument<String>("fileName")
                         val bytes = call.argument<ByteArray>("bytes")
@@ -123,6 +139,47 @@ class MainActivity : FlutterActivity() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startActivity(intent)
+    }
+
+    private val wpsPackages = listOf(
+        "cn.wps.moffice_eng",
+        "cn.wps.moffice_i18n",
+        "cn.wps.moffice_eng.xiaomi.lite",
+    )
+
+    /// Abre un documento en WPS Office (necesario para exportar certificados en Android).
+    private fun openWithWps(file: File): Boolean {
+        if (!file.exists()) {
+            throw IllegalStateException("No existe el archivo: ${file.absolutePath}")
+        }
+        val wps = wpsPackages.firstOrNull { pkg ->
+            try {
+                packageManager.getPackageInfo(pkg, 0)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } ?: throw IllegalStateException("wps_not_installed")
+
+        val dir = File(cacheDir, "certificates").apply { mkdirs() }
+        val target = File(dir, file.name)
+        if (file.absolutePath != target.absolutePath) {
+            file.copyTo(target, overwrite = true)
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", target)
+        val mime = when (file.extension.lowercase()) {
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "pdf" -> "application/pdf"
+            else -> "application/octet-stream"
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            setPackage(wps)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        return true
     }
 
     private fun saveToDownloads(fileName: String, bytes: ByteArray): String {

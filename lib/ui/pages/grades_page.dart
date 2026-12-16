@@ -230,9 +230,13 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   }
 
   /// Los certificados se convierten con PowerPoint (Windows) o LibreOffice
-  /// (Linux/macOS); en móvil no hay conversión disponible.
+  /// (Linux/macOS); en Android se abren en WPS Office para exportarlos.
   bool get _certificatesSupported =>
-      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+      !kIsWeb &&
+      (Platform.isWindows ||
+          Platform.isLinux ||
+          Platform.isMacOS ||
+          Platform.isAndroid);
 
   List<String> get _levelNames => _levels.map((l) => l.name).toList();
 
@@ -640,7 +644,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
               generating = false;
               result = r;
             });
-            if (r['errors'] == 0 && ctx.mounted) {
+            if (r['errors'] == 0 && r['message'] == null && ctx.mounted) {
               Navigator.of(ctx).pop();
             }
           } catch (e) {
@@ -756,7 +760,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     ],
                     onChanged: (v) => setDState(() => format = v!),
                   ),
-                  if (format == 'pdf' || format == 'png')
+                  if (format == 'pdf' || format == 'png' || Platform.isAndroid)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Container(
@@ -767,9 +771,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                           border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
                         ),
                         child: Text(
-                          Platform.isWindows
-                              ? 'Exportar requiere tener PowerPoint instalado en tu sistema'
-                              : 'Exportar requiere LibreOffice (soffice) y poppler-utils (pdftoppm) instalados',
+                          Platform.isAndroid
+                              ? 'En Android se requiere WPS Office instalado para abrir y exportar los certificados (PDF/PNG). El PowerPoint se abrirá en WPS.'
+                              : Platform.isWindows
+                                  ? 'Exportar requiere tener PowerPoint instalado en tu sistema'
+                                  : 'Exportar requiere LibreOffice (soffice) y poppler-utils (pdftoppm) instalados',
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontWeight: FontWeight.w500,
                             color: colors.warning,
@@ -807,7 +813,8 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                       ),
                       child: Text(
                         result!['errors'] == 0
-                            ? '${result!['success']} certificado${result!['success'] != 1 ? "s" : ""} generado${result!['success'] != 1 ? "s" : ""} correctamente.'
+                            ? (result!['message'] ??
+                                '${result!['success']} certificado${result!['success'] != 1 ? "s" : ""} generado${result!['success'] != 1 ? "s" : ""} correctamente.')
                             : result!['success'] > 0
                                 ? '${result!['success']} generados, ${result!['errors']} error${result!['errors'] != 1 ? "es" : ""}.'
                                 : result!['message'] ?? 'Ocurrió un error al generar los certificados.',

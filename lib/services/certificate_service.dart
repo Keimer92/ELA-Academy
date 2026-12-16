@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -527,7 +527,22 @@ Future<void> _convertWithLibreOffice(String inputPath, String outputPath) async 
 }
 
 /// Abre un archivo o carpeta con la aplicación predeterminada del sistema.
+/// En Android abre el documento en WPS Office (necesario para exportar a PDF/PNG).
 Future<void> _openPath(String path) async {
+  if (Platform.isAndroid) {
+    try {
+      await const MethodChannel('ela_academy/files')
+          .invokeMethod('openWithWps', {'path': path});
+    } on PlatformException catch (e) {
+      if (e.code == 'wps_not_installed') {
+        throw Exception(
+          'Se requiere WPS Office instalado para exportar certificados en Android.',
+        );
+      }
+      throw Exception(e.message ?? 'No se pudo abrir el archivo en WPS Office.');
+    }
+    return;
+  }
   try {
     if (Platform.isWindows) {
       await Process.run('cmd', ['/c', 'start', '', path], runInShell: true);
@@ -562,7 +577,8 @@ Future<Map<String, dynamic>> generateCertificates({
 
   final safeDate = deliveryDate.replaceAll('/', '-');
   final outputName = 'Todos los estudiantes $safeDate';
-  final keepPptx = format == 'pptx';
+  final isAndroid = Platform.isAndroid;
+  final keepPptx = format == 'pptx' || isAndroid;
 
   // En PDF/PNG el PowerPoint es solo un paso intermedio: se genera en el
   // temporal para que la carpeta de salida contenga únicamente el resultado.
@@ -574,7 +590,25 @@ Future<Map<String, dynamic>> generateCertificates({
   int errors = 0;
 
   try {
-    if (format == 'pdf') {
+    if (isAndroid) {
+      onProgress?.call(1, 1, 'Abriendo en WPS Office...');
+      try {
+        await _openPath(pptxPath);
+      } catch (e) {
+        errors = students.length;
+        throw Exception(
+          'No se pudo abrir el archivo en WPS Office. Asegúrate de tener WPS Office '
+          'instalado para exportar certificados en Android.\nError: $e',
+        );
+      }
+      return {
+        'success': 1,
+        'errors': 0,
+        'message': format == 'pptx'
+            ? 'Se abrió el PowerPoint en WPS Office.'
+            : 'Se abrió el PowerPoint en WPS Office. Expórtalo a ${format.toUpperCase()} desde WPS para obtener el resultado final.',
+      };
+    } else if (format == 'pdf') {
       onProgress?.call(1, 1, 'Convirtiendo a PDF...');
 
       final pdfPath = '$baseDir/$outputName.pdf';
