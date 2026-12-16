@@ -68,7 +68,7 @@
 | `lib/services/d1_sync.dart` | D1 client + `D1SyncEngine` (push/pull, cursores, tombstones, FKs por `sync_id`) + `D1Config` sobre la tabla local `d1_config` |
 | `lib/services/d1_defaults.dart` | Conexión por defecto de la instancia kit-d1: URL del worker + clave del tenant (embebida, rotable) |
 | `lib/ui/pages/cloud_setup_page.dart` | Conexión al worker: importar `.key`, prueba y primera sincronización |
-| `lib/services/certificate_service.dart` | PPTX template → PDF/PNG via PowerPoint COM (PowerShell); per-student slide cloning + placeholder replacement |
+| `lib/services/certificate_service.dart` | PPTX template → PDF/PNG via PowerPoint COM (Windows), LibreOffice `soffice` + `pdftoppm` (Linux/macOS), or opened in WPS Office on Android (`openWithWps`, user exports); per-student slide cloning + placeholder replacement |
 | `lib/services/backup_service.dart` | Respaldo manual (`VACUUM INTO`) a `Documents/ELA Academy/Backups` + importación selectiva de tablas desde un `.db` externo |
 | `lib/services/file_saver.dart` | `savePdfToDownloads()` (solo Android): MethodChannel `ela_academy/files` → `MainActivity.kt` → MediaStore en `Downloads/ELA Academy` |
 | `lib/utils/date_format.dart` | `formatDate` / `formatTime` / `formatDateTime` + `kShortMonths` — único formateador de fechas de la UI (`27/Nov/2026`, `8:35 A.M`) |
@@ -501,8 +501,8 @@ en token o en parámetro del componente; nunca se copia el número.
 - Activation bypassed (no license key required)
 - WhatsApp engine integrated (Node.js sidecar, Windows only)
 - Cloudflare D1 conectado (instancia `ela-academy-flutter` del kit compartido); Supabase eliminado
-- Certificate generation via PowerPoint COM (PowerShell); no longer uses LibreOffice
-- Certificate button hidden on Android (Windows-only feature)
+- Certificate generation: Windows via PowerPoint COM (PowerShell); Linux/macOS via LibreOffice (`soffice --headless --convert-to pdf`) + `pdftoppm` for PNG; Android keeps the PPTX and opens it in WPS Office via `openWithWps` (channel `ela_academy/files`, FileProvider URI, packages `cn.wps.moffice_eng`, `cn.wps.moffice_i18n`, `cn.wps.moffice_eng.xiaomi.lite`). If WPS is missing the channel throws `wps_not_installed` and the UI shows «Se requiere WPS Office instalado para exportar certificados en Android.»
+- Certificate button is enabled on Windows, Linux, macOS and Android; the export hint banner is platform-aware (PowerPoint / LibreOffice+poppler-utils / WPS Office)
 - WhatsApp pending auto-send: `_processPendingPayments()` en cola al conectarse
 - WhatsApp engine etajado por Compass Go en `whatsapp_engine/` (`index.js` single-file + `node.exe`), instalado junto al exe por CMake
 - D1 config se lee de `--dart-define` (`D1_WORKER_URL`/`D1_SCHOOL_KEY`), de la tabla local `d1_config` o de `D1Defaults` (URL + clave embebidas). Un `.key` importado manda sobre lo embebido
