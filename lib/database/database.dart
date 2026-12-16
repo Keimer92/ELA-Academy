@@ -65,7 +65,8 @@ final List<DataChangeCallback> dataChangeCallbacks = [];
 
 Database? _db;
 
-/// Nombre visible de la app. Define la carpeta de datos.
+/// Nombre visible de la app. Define la carpeta de datos (regla universal de
+/// Compass Go: las carpetas usan el nombre de la app, no el identificador).
 const String kAppName = 'ELA Academy';
 
 /// Slug técnico de la app. **El archivo de base de datos siempre se llama
@@ -75,32 +76,139 @@ const String kAppSlug = 'ela_academy';
 
 const String _dbFileName = '$kAppSlug.db';
 
+/// Carpeta de datos usada antes de adoptar el nombre de la app como carpeta.
+const String _legacyAppFolder = 'com.keimerlabs.ela_academy';
+
 /// Nombres de archivo usados antes de adoptar `<slug>.db`. Se prueban en orden
 /// cuando la base nueva todavía no existe.
 const List<String> _legacyDbFiles = ['school_tracker.db'];
 
-/// Carpeta de datos de la app. En Windows vive en `%LOCALAPPDATA%\ELA Academy`
-/// (no en Documentos: esa carpeta se sincroniza/respalda por el sistema y es
-/// demasiado expuesta). En el resto de plataformas se usa el directorio de
-/// soporte de la app.
-Future<Directory> appDataDirectory() async {
+/// Base de datos de escritorio por plataforma: Windows `%LOCALAPPDATA%`,
+/// macOS `~/Library/Application Support`, Linux `$XDG_DATA_HOME` (o
+/// `~/.local/share`). Devuelve null en Android/iOS (carpeta sandbox propia).
+String? _desktopDataBase() {
+  final env = Platform.environment;
   if (Platform.isWindows) {
-    final local = Platform.environment['LOCALAPPDATA'];
-    if (local != null && local.trim().isNotEmpty) {
-      final dir = Directory(p.join(local, kAppName));
-      if (!await dir.exists()) await dir.create(recursive: true);
-      return dir;
+    final local = env['LOCALAPPDATA']?.trim();
+    if (local != null && local.isNotEmpty) return local;
+    final home = (env['USERPROFILE'] ?? env['HOME'])?.trim();
+    if (home != null && home.isNotEmpty) {
+      return p.join(home, 'AppData', 'Local');
     }
+    return null;
   }
-  final support = await getApplicationSupportDirectory();
-  if (!await support.exists()) await support.create(recursive: true);
-  return support;
+  if (Platform.isMacOS) {
+    final home = env['HOME']?.trim();
+    if (home != null && home.isNotEmpty) {
+      return p.join(home, 'Library', 'Application Support');
+    }
+    return null;
+  }
+  if (Platform.isLinux) {
+    final xdg = env['XDG_DATA_HOME']?.trim();
+    if (xdg != null && xdg.isNotEmpty) return xdg;
+    final home = env['HOME']?.trim();
+    if (home != null && home.isNotEmpty) {
+      return p.join(home, '.local', 'share');
+    }
+    return null;
+  }
+  return null;
 }
 
-/// Candidatos legacy, en orden de preferencia: carpeta de datos actual con el
-/// nombre viejo y, después, Documentos (ubicación original).
+/// Carpeta de datos de la app. En escritorio vive en la base de datos de la
+/// plataforma bajo `ELA Academy` (p. ej. `%LOCALAPPDATA%\ELA Academy`,
+/// `$XDG_DATA_HOME/ELA Academy`). En Android/iOS se usa el soporte de la app.
+Future<Directory> appDataDirectory() async {
+  if (Platform.isAndroid || Platform.isIOS) {
+    final support = await getApplicationSupportDirectory();
+    if (!await support.exists()) await support.create(recursive: true);
+    return support;
+  }
+  final base = _desktopDataBase();
+  if (base == null) {
+    final support = await getApplicationSupportDirectory();
+    if (!await support.exists()) await support.create(recursive: true);
+    return support;
+  }
+  final dir = Directory(p.join(base, kAppName));
+  await _migrateLegacyAppDir(dir, Directory(p.join(base, _legacyAppFolder)));
+  if (!await dir.exists()) await dir.create(recursive: true);
+  return dir;
+}
+
+/// Mueve la carpeta de datos antigua (`com.keimerlabs.ela_academy`) a la nueva
+/// con el nombre de la app. Solo actúa si la nueva no tiene contenido.
+Future<void> _migrateLegacyAppDir(Directory target, Directory legacy) async {
+  if (!await legacy.exists()) return;
+  var targetHasFiles = false;
+  if (await target.exists()) {
+    targetHasFiles = !(await target.list().isEmpty);
+  }
+  if (targetHasFiles) return;
+  if (await target.exists()) {
+    try {
+      await target.delete();
+    } catch (_) {}
+  }
+  try {
+    await target.parent.create(recursive: true);
+    await legacy.rename(target.path);
+    await _linkLegacyToTarget(legacy, target);
+    return;
+  } catch (_) {}
+  try {
+    await _copyDirectory(legacy, target);
+    if (await target.exists()) {
+      try {
+        await legacy.delete(recursive: true);
+      } catch (_) {}
+      await _linkLegacyToTarget(legacy, target);
+    }
+  } catch (_) {}
+}
+
+/// Deja un enlace en la ruta antigua hacia la carpeta nueva para que plugins
+/// que usan path_provider (p. ej. shared_preferences en Linux/macOS, que
+/// resuelve por applicationId) sigan leyendo/escribiendo dentro de la carpeta
+/// con el nombre de la app.
+Future<void> _linkLegacyToTarget(Directory legacy, Directory target) async {
+  if (Platform.isWindows) return;
+  try {
+    if (await Link(legacy.path).exists() || await legacy.exists()) return;
+    await Link(legacy.path).create(target.path);
+  } catch (_) {}
+}
+
+Future<void> _copyDirectory(Directory src, Directory dst) async {
+  await dst.create(recursive: true);
+  await for (final entity in src.list(followLinks: false)) {
+    final name = p.basename(entity.path);
+    final to = p.join(dst.path, name);
+    if (entity is Directory) {
+      await _copyDirectory(entity, Directory(to));
+    } else if (entity is File) {
+      await entity.copy(to);
+    } else if (entity is Link) {
+      try {
+        await Link(to).create(await entity.target());
+      } catch (_) {}
+    }
+  }
+}
+
+/// Candidatos legacy, en orden de preferencia: carpeta de datos antigua con el
+/// identificador y, después, Documentos (ubicación original).
 Future<List<String>> _legacyDbPaths() async {
   final paths = <String>[];
+  final base = _desktopDataBase();
+  if (base != null) {
+    final legacyDir = p.join(base, _legacyAppFolder);
+    paths.add(p.join(legacyDir, _dbFileName));
+    for (final name in _legacyDbFiles) {
+      paths.add(p.join(legacyDir, name));
+    }
+  }
   if (Platform.isWindows) {
     final local = Platform.environment['LOCALAPPDATA'];
     if (local != null && local.trim().isNotEmpty) {

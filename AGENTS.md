@@ -48,7 +48,7 @@
 - **Login estilo macOS:** `login_page.dart` usa fondo con degradado + dos `_Glow` del acento (`_LoginBackdrop`) y, desde 980 px de ancho, layout partido: `_BrandPanel` (gradiente del acento) + tarjeta blanca de radio 26 con los campos. En el panel de marca el nombre del colegio va arriba y **el logo va debajo, grande y centrado, ocupando el espacio libre** (`LayoutBuilder` → `min(ancho*0.78, alto*0.94)`, clamp 90–300) **sin tile: `_Logo(bare: true)` lo recorta en círculo con `ClipOval`** (el PNG no tiene alpha, así que el recorte elimina las esquinas blancas). Los inputs se envuelven en `_glowField()`: halo del acento fuerte en el campo enfocado y tenue en el otro (`_focused` se sincroniza con `_userFocus`/`_passwordFocus`). Por debajo de 980 px la tarjeta va sola con un encabezado compacto. Los inputs usan `_loginInputTheme()` (relleno gris, radio 12, foco del acento) en vez del `InputDecorationTheme` global. **Animaciones:** `_intro` (760 ms) para la entrada —panel con fade+slide horizontal, tarjeta con fade+slide+scale—, `_ambient` (7 s, `repeat(reverse)`) que hace flotar el logo y pulsa los resplandores, `_shake` (420 ms) que sacude la tarjeta cuando falla el login, y `_fieldFade/_fieldSlide` para la entrada escalonada de los campos (`_stagger(i, child)`)
 - Identidad de la app: nombre UX **ELA Academy**; técnico `ela_academy` (paquete Dart, `BINARY_NAME`, namespace/Android id `com.keimerlabs.ela_academy`), clase raíz `ElaAcademyApp`. El folder del repo sigue llamándose `ELA Group` y eso no afecta al build. NO renombrar las claves de datos: los settings `d1_worker_url`/`d1_school_key`/`d1_device_id` (se migran tal cual a `d1_config`), las claves de auth ni los `sync_id` — cambiarlas rompería la sincronización y el login de instalaciones existentes
 - **El archivo de la base de datos sigue el nombre de la app: `<kAppSlug>.db`** (`kAppSlug = 'ela_academy'` → `ela_academy.db`, y la carpeta es `kAppName`). Regla: si se renombra la app, se cambian `kAppName`/`kAppSlug` en `database.dart` y la base se migra sola — nunca dejar un nombre histórico tipo `school_tracker.db` en el código. Los nombres viejos viven solo en `_legacyDbFiles` (hoy `['school_tracker.db']`) y `_migrateLegacyDb()` los mueve con su `-wal`/`-shm`.
-- **Ubicación de la base de datos:** `appDataDirectory()` en `database.dart` → en Windows `%LOCALAPPDATA%\ELA Academy\ela_academy.db`; en el resto, `getApplicationSupportDirectory()`. **Ya no se usa Documentos** (carpeta expuesta a sincronización/backup del sistema). Los **respaldos manuales sí siguen en `Documents/ELA Academy/Backups`** por decisión del usuario.
+- **Ubicación de la base de datos:** `appDataDirectory()` en `database.dart` usa la carpeta con el nombre de la app (`ELA Academy`): en Windows `%LOCALAPPDATA%\ELA Academy\ela_academy.db`, en macOS `~/Library/Application Support/ELA Academy/ela_academy.db` y en Linux `$XDG_DATA_HOME/ELA Academy/ela_academy.db` (o `~/.local/share/ELA Academy`); en Android/iOS, el soporte sandbox de la app. La carpeta antigua `com.keimerlabs.ela_academy` se migra sola a `ELA Academy` al arrancar. **Ya no se usa Documentos** (carpeta expuesta a sincronización/backup del sistema). Los **respaldos manuales sí siguen en `Documents/ELA Academy/Backups`** por decisión del usuario.
 
 ## Key Files
 | File | Purpose |
@@ -542,11 +542,11 @@ Los builds, releases y tareas de desarrollo de este proyecto se lanzan
 con Compass Go. Si algo falla en un build o en una tarea, revisa el codigo
 de Compass **antes** de culpar a este proyecto.
 
-- Raíz de Compass: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy` (variable `COMPASS_HOME`).
-- Documentación completa y mapa de código: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/AGENTS.md`.
-- Entrypoint GUI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/cmd/compass-web/main.go`.
-- Puente Go/UI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/internal/webui`.
-- Tareas por plataforma: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/internal/tasks`.
+- Raíz de Compass: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go` (variable `COMPASS_HOME`).
+- Documentación completa y mapa de código: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/AGENTS.md`.
+- Entrypoint GUI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/cmd/compass-web/main.go`.
+- Puente Go/UI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/internal/webui`.
+- Tareas por plataforma: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/internal/tasks`.
 
 **Empaquetado Wails v3 en Linux (fallo conocido):**
 - `build/linux/Taskfile.yml` debe entrecomillar `"{{.ROOT_DIR}}"` en `-out`, `-builddir`,
@@ -557,6 +557,15 @@ de Compass **antes** de culpar a este proyecto.
   `contents.src`/`dst`, ni en el `.desktop`): el binario Linux es `bin/<APP_NAME>`.
   Compass Go repara ambos automaticamente antes de empaquetar
   (`ensureWailsLinuxPackaging` en `internal/tasks/wails_linux_fix.go`).
+
+**Reglas universales de identidad y carpetas de la app:**
+- Identificador de la app: `com.keimerlabs.<nombre-de-la-app>`
+  (p. ej. `com.keimerlabs.gympro`).
+- Las carpetas de datos, base de datos, logs e instalacion usan el **nombre
+  visible de la app** (p. ej. `GymPro`, `ELA Academy`), nunca el identificador
+  inverso (`com.keimerlabs.gympro`) ni un slug. Si existen instalaciones
+  previas con el identificador como carpeta, migrar sus datos automaticamente
+  a la carpeta con el nombre de la app.
 
 Este bloque lo gestiona Compass; editalo solo dentro de los marcadores.
 <!-- compass-go:end -->
