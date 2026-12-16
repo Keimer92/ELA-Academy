@@ -270,6 +270,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     ),
                   ),
+                  _buildRailVersion(cs),
                 ],
               ),
             ),
@@ -397,6 +398,52 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
+  Widget _buildRailVersion(ColorScheme cs) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, AppSpace.md),
+      child: FutureBuilder<String>(
+        future: _versionLabel,
+        builder: (context, snap) {
+          final version = snap.data ?? '';
+          if (version.isEmpty) return const SizedBox.shrink();
+          return Tooltip(
+            message: 'Versión $version',
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.verified_outlined, size: 11, color: cs.primary),
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      'v$version',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.1,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildDrawerFooter(ThemeData theme) {
     final cs = theme.colorScheme;
     return Padding(
@@ -417,30 +464,46 @@ class _AppShellState extends ConsumerState<AppShell> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.md,
-                  vertical: AppSpace.sm,
+                  vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
-                  borderRadius: AppRadius.inputBorder,
+                  gradient: LinearGradient(
+                    colors: [
+                      cs.primaryContainer,
+                      cs.primaryContainer.withValues(alpha: 0.55),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.verified_outlined,
-                      size: 14,
-                      color: cs.onSurfaceVariant,
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: cs.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.verified_outlined,
+                        size: 14,
+                        color: cs.primary,
+                      ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         version.isEmpty ? 'Versión' : 'Versión $version',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 0.2,
-                          color: cs.onSurfaceVariant,
+                          color: cs.onPrimaryContainer,
                         ),
                       ),
                     ),
