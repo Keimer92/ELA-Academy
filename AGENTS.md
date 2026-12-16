@@ -542,11 +542,11 @@ Los builds, releases y tareas de desarrollo de este proyecto se lanzan
 con Compass Go. Si algo falla en un build o en una tarea, revisa el codigo
 de Compass **antes** de culpar a este proyecto.
 
-- Raíz de Compass: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go` (variable `COMPASS_HOME`).
-- Documentación completa y mapa de código: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/AGENTS.md`.
-- Entrypoint GUI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/cmd/compass-web/main.go`.
-- Puente Go/UI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/internal/webui`.
-- Tareas por plataforma: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/Compass Go/internal/tasks`.
+- Raíz de Compass: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy` (variable `COMPASS_HOME`).
+- Documentación completa y mapa de código: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/AGENTS.md`.
+- Entrypoint GUI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/cmd/compass-web/main.go`.
+- Puente Go/UI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/internal/webui`.
+- Tareas por plataforma: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/internal/tasks`.
 
 **Empaquetado Wails v3 en Linux (fallo conocido):**
 - `build/linux/Taskfile.yml` debe entrecomillar `"{{.ROOT_DIR}}"` en `-out`, `-builddir`,
