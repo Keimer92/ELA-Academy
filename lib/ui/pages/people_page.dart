@@ -731,20 +731,15 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           emailCtrl, phoneCtrl, addressCtrl,
         ],
         child: StatefulBuilder(
-          builder: (ctx, setDialogState) => AppDialogFrame(
-          title: 'Editar usuario',
-          subtitle: '${user.username ?? user.name} · rol, permisos y seguridad',
-          icon: Icons.manage_accounts_outlined,
-          maxWidth: 440,
-          content: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+          builder: (ctx, setDialogState) => _ModernCardDialog(
+            icon: Icons.manage_accounts_outlined,
+            eyebrow: 'Editar usuario',
+            title: user.username ?? user.name,
+            chip: selectedRole,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                   Row(
                     children: [
                       if (selectedAvatar == null)
@@ -978,14 +973,26 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       },
                     ),
                   ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            OutlinedButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar')),
-            FilledButton(
-              onPressed: () {
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: () {
                 final newName = nameCtrl.text.trim();
                 if (!isTeacher && newName.isEmpty) {
                   setDialogState(() => nameError = 'El nombre no puede estar vacío');
@@ -1019,10 +1026,20 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   'address': addressCtrl.text.trim(),
                   'isTeacher': isTeacher ? '1' : '0',
                 });
-              },
-              child: const Text('Guardar'),
+                        },
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Guardar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
           ),
         ),
       ),
@@ -1524,6 +1541,144 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       style: theme.textTheme.bodySmall?.copyWith(
         fontStyle: FontStyle.italic,
         color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _ModernCardDialog extends StatelessWidget {
+  final IconData icon;
+  final String eyebrow;
+  final String title;
+  final String? chip;
+  final Widget child;
+
+  const _ModernCardDialog({
+    required this.icon,
+    required this.eyebrow,
+    required this.title,
+    this.chip,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 440,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [cs.primary, headerEnd],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: cs.onPrimary.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(icon, size: 21, color: cs.onPrimary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              eyebrow,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.4,
+                                color: cs.onPrimary.withValues(alpha: 0.82),
+                              ),
+                            ),
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (chip != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: cs.onPrimary.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            chip!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                    child: child,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -767,7 +767,9 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                           border: Border.all(color: colors.warning.withValues(alpha: 0.3)),
                         ),
                         child: Text(
-                          'Exportar requiere tener PowerPoint instalado en tu sistema',
+                          Platform.isWindows
+                              ? 'Exportar requiere tener PowerPoint instalado en tu sistema'
+                              : 'Exportar requiere LibreOffice (soffice) y poppler-utils (pdftoppm) instalados',
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontWeight: FontWeight.w500,
                             color: colors.warning,
