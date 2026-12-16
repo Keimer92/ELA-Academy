@@ -163,7 +163,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   DateTime? _levelStart(StudentRecord s) {
     final raw = s.levelStartedAt ?? s.enrollmentDate ?? s.createdAt;
     if (raw == null || raw.isEmpty) return null;
-    return DateTime.tryParse(raw.length >= 10 ? raw.substring(0, 10) : raw);
+    final parsed = DateTime.tryParse(raw);
+    return parsed?.toLocal() ??
+        DateTime.tryParse(raw.length >= 10 ? raw.substring(0, 10) : raw);
   }
 
   /// El alumno ya cumplió la cadencia (3 meses por defecto) en su nivel actual.

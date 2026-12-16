@@ -11,7 +11,10 @@ import 'package:uuid/uuid.dart';
 
 // ────────────────────────── HELPERS ──────────────────────────
 
-String now() => DateTime.now().toIso8601String();
+/// Timestamp en UTC con sufijo `Z`. El servidor sella `updated_at` en UTC y la
+/// sincronización compara marcas de tiempo entre dispositivos; usar hora local
+/// hacía que el cursor de push quedara horas en el futuro y se saltara cambios.
+String now() => DateTime.now().toUtc().toIso8601String();
 
 String newSyncId() => const Uuid().v4();
 

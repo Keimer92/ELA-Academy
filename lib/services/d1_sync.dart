@@ -150,7 +150,18 @@ const _localOnlySettings = {
   'd1_device_id',
   'd1_pull_cursor',
   'd1_push_cursor',
+  _utcTsMigrationKey,
+  _pendingPushKey,
 };
+
+/// Marca de migración única a timestamps UTC. Antes `updated_at` local iba en
+/// hora local y los del servidor en UTC; al mezclarse, el cursor de push podía
+/// quedar en el futuro y omitir cambios locales.
+const String _utcTsMigrationKey = 'sync_utc_timestamps_v1';
+
+/// Filas locales pendientes detectadas durante la migración a UTC, agrupadas
+/// por tabla. Se envían en el próximo push aunque el cursor las dejara fuera.
+const String _pendingPushKey = 'sync_pending_push_v1';
 
 class D1Config {
   static Future<Row?> _read() async {
@@ -439,14 +450,22 @@ class D1SyncEngine {
     final client = D1Client(url, key);
     final d = await getDb();
 
+    if (await getSetting(_utcTsMigrationKey) != '1') {
+      _migrateLocalTimestampsToUtc(d);
+      final ts = now();
+      d.execute(
+        'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        [_utcTsMigrationKey, '1', ts],
+      );
+      // No reenviar filas antiguas traídas del servidor: solo subirán las
+      // pendientes que la migración marcó.
+      await D1Config.setPushCursor(ts);
+    }
+    final pendingPush = _loadPendingPush(await getSetting(_pendingPushKey));
+
     final pushCursorRaw = await D1Config.pushCursor;
     final pullCursorRaw = await D1Config.pullCursor;
-    // Un cursor en UTC (heredado) deja fuera todas las filas locales, que llevan
-    // `updated_at` en hora local. Se trata como primer sync para reenviar todo.
-    final legacyUtcCursor =
-        pushCursorRaw != null && pushCursorRaw.trim().endsWith('Z');
-    final firstSync =
-        pushCursorRaw == null || pushCursorRaw.trim().isEmpty || legacyUtcCursor;
+    final firstSync = pushCursorRaw == null || pushCursorRaw.trim().isEmpty;
     final pushFrom = firstSync
         ? null
         : _parseTs(pushCursorRaw)?.subtract(const Duration(minutes: 5));
@@ -457,10 +476,14 @@ class D1SyncEngine {
     final data = <String, List<Map<String, dynamic>>>{};
     var pushed = 0;
     final pushedByTable = <String, int>{};
-    String? newestPushed;
 
     for (final spec in d1Tables) {
-      final rows = _selectForPush(d, spec, firstSync ? null : pushFrom);
+      final rows = _selectForPush(
+        d,
+        spec,
+        firstSync ? null : pushFrom,
+        pendingPush[spec.name] ?? const <String>{},
+      );
       if (rows.isEmpty) continue;
       final payload = <Map<String, dynamic>>[];
       for (final row in rows) {
@@ -472,10 +495,6 @@ class D1SyncEngine {
           out[comp.column] = row[comp.column];
         }
         payload.add(out);
-        final ts = row['updated_at'] as String?;
-        if (ts != null && (newestPushed == null || ts.compareTo(newestPushed) > 0)) {
-          newestPushed = ts;
-        }
       }
       data[spec.name] = payload;
       pushed += payload.length;
@@ -502,9 +521,12 @@ class D1SyncEngine {
       if (deletions.isNotEmpty) {
         d.execute('DELETE FROM sync_deletions');
       }
-      await D1Config.setPushCursor(newestPushed ?? now());
+      await D1Config.setPushCursor(now());
     } else if (firstSync) {
       await D1Config.setPushCursor(now());
+    }
+    if (pendingPush.isNotEmpty) {
+      d.execute('DELETE FROM settings WHERE key = ?', [_pendingPushKey]);
     }
 
     final pull = await client.pull({'deviceId': deviceId, 'since': pullFrom});
@@ -559,7 +581,6 @@ class D1SyncEngine {
       'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
       ['last_sync', ts, ts],
     );
-
     applyingRemoteChanges = true;
     try {
       for (final cb in dataChangeCallbacks) {
@@ -584,6 +605,7 @@ class D1SyncEngine {
     Database d,
     D1TableSpec spec,
     DateTime? from,
+    Set<String> pendingKeys,
   ) {
     String sql;
     if (spec.name == 'settings') {
@@ -604,18 +626,116 @@ class D1SyncEngine {
     final rows = d.select(sql);
     final out = <Map<String, dynamic>>[];
     for (final row in rows) {
+      String? rowKey;
       if (spec.name == 'settings') {
         final k = row['key'] as String?;
         if (k == null || k.isEmpty) continue;
         if (k.startsWith('d1_') || _localOnlySettings.contains(k)) continue;
+        rowKey = k;
+      } else {
+        rowKey = row['sync_id'] as String?;
       }
-      if (from != null) {
+      final isPending = rowKey != null && pendingKeys.contains(rowKey);
+      if (!isPending && from != null) {
         final ts = _parseTs(row['updated_at'] as String?);
         if (ts == null || ts.isBefore(from)) continue;
       }
       out.add(row);
     }
     return out;
+  }
+
+  /// Convierte una sola vez los timestamps locales heredados (hora local sin
+  /// zona) a UTC y marca las filas sincronizadas como pendientes de subir.
+  /// Los timestamps del servidor vienen en formato `YYYY-MM-DD HH:MM:SS` (sin
+  /// `T`) y ya están en UTC, así que no se tocan.
+  void _migrateLocalTimestampsToUtc(Database d) {
+    final ts = now();
+    final pending = <String, List<String>>{};
+
+    for (final col in const ['updated_at', 'push_cursor']) {
+      final rows = d.select(
+        "SELECT rowid AS rid, $col AS ts FROM d1_config "
+        "WHERE $col LIKE '%T%' AND $col NOT LIKE '%Z%'",
+      );
+      for (final r in rows) {
+        final utc = _legacyLocalToUtc(r['ts'] as String?);
+        if (utc != null) {
+          d.execute('UPDATE d1_config SET $col = ? WHERE rowid = ?', [utc, r['rid']]);
+        }
+      }
+    }
+
+    for (final spec in d1Tables) {
+      final cols = d
+          .select('PRAGMA table_info(${spec.name})')
+          .map((r) => r['name'] as String)
+          .toSet();
+      if (cols.contains('created_at')) {
+        final rows = d.select(
+          "SELECT rowid AS rid, created_at AS ts FROM ${spec.name} "
+          "WHERE created_at LIKE '%T%' AND created_at NOT LIKE '%Z%'",
+        );
+        for (final r in rows) {
+          final utc = _legacyLocalToUtc(r['ts'] as String?);
+          if (utc != null) {
+            d.execute('UPDATE ${spec.name} SET created_at = ? WHERE rowid = ?', [utc, r['rid']]);
+          }
+        }
+      }
+      if (!cols.contains('updated_at')) continue;
+      final keyCol = spec.name == 'settings' ? 'key' : 'sync_id';
+      final rows = d.select(
+        "SELECT rowid AS rid, $keyCol AS k, updated_at AS ts FROM ${spec.name} "
+        "WHERE updated_at LIKE '%T%' AND updated_at NOT LIKE '%Z%'",
+      );
+      for (final r in rows) {
+        final utc = _legacyLocalToUtc(r['ts'] as String?);
+        if (utc == null) continue;
+        final k = r['k'] as String?;
+        final synced = k != null &&
+            k.isNotEmpty &&
+            (spec.name != 'settings' ||
+                (!k.startsWith('d1_') && !_localOnlySettings.contains(k)));
+        if (synced) {
+          d.execute('UPDATE ${spec.name} SET updated_at = ? WHERE rowid = ?', [ts, r['rid']]);
+          pending.putIfAbsent(spec.name, () => []).add(k);
+        } else {
+          d.execute('UPDATE ${spec.name} SET updated_at = ? WHERE rowid = ?', [utc, r['rid']]);
+        }
+      }
+    }
+
+    if (pending.isNotEmpty) {
+      d.execute(
+        'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        [_pendingPushKey, jsonEncode(pending), ts],
+      );
+    }
+  }
+
+  String? _legacyLocalToUtc(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return null;
+    return parsed.toUtc().toIso8601String();
+  }
+
+  Map<String, Set<String>> _loadPendingPush(String? raw) {
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      final out = <String, Set<String>>{};
+      decoded.forEach((k, v) {
+        if (k is String && v is List) {
+          out[k] = v.whereType<String>().toSet();
+        }
+      });
+      return out;
+    } catch (_) {
+      return const {};
+    }
   }
 
   bool _applyPulledRow(Database d, D1TableSpec spec, Map<String, dynamic> row) {
