@@ -158,7 +158,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       if (mounted && _query != v) {
         setState(() {
           _query = v;
-          _selectedStudentId = null;
+          _ensureSelectedStudentId();
         });
       }
     });
@@ -188,10 +188,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     if (user == null || !user.isAdmin || !user.isTeacher) return;
     final id = resolveOwnTeacherId(user, _teachers);
     if (id == null) return;
-    if (_filterTeacher == id && _selectedStudentId == null) return;
+    if (_filterTeacher == id && _selectedStudentId != null) return;
     setState(() {
       _filterTeacher = id;
       _selectedStudentId = null;
+      _ensureSelectedStudentId();
     });
   }
 
@@ -262,6 +263,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           }
           if (!reloadForYear) {
             _rebuildMonthStatus();
+            _ensureSelectedStudentId();
             _loading = false;
           }
         });
@@ -299,6 +301,19 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   // ═══════════════════════════════════════════════════════
   //  FILTERS
   // ═══════════════════════════════════════════════════════
+
+  /// Selecciona el primer estudiante de la lista visible si no hay uno válido.
+  void _ensureSelectedStudentId() {
+    final students = _filteredStudents;
+    if (students.isEmpty) {
+      _selectedStudentId = null;
+      return;
+    }
+    final current = _selectedStudentId;
+    if (current == null || !students.any((s) => s.id == current)) {
+      _selectedStudentId = students.first.id;
+    }
+  }
 
   List<StudentRecord> get _filteredStudents {
     var items = _activeStudents;
@@ -2029,6 +2044,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       onChanged: (v) => setState(() {
         _filterTeacher = v;
         _selectedStudentId = null;
+        _ensureSelectedStudentId();
       }),
     );
   }
