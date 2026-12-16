@@ -471,7 +471,8 @@ en token o en parámetro del componente; nunca se copia el número.
   se cambia con `--dart-define=UPDATE_MANIFEST_URL=...`. Toda la lógica está en
   `lib/services/update_service.dart`.
 - Formato: `version`, `build`, `min_supported`, `released_at`, `notes[]`,
-  `windows{url,sha256,size}` y `android{url,sha256,size,version_code}`.
+  `windows{url,sha256,size}`, `android{url,sha256,size,version_code}` y
+  `linux{url,sha256,size}`.
 - Flujo: comprobación silenciosa 4 s después de entrar (caché de 6 h y ETag),
   y manual en **Configuración → Sistema → Actualizaciones**. Si hay versión
   nueva se abre `showUpdateDialog` (notas, progreso, hash). "Omitir esta
@@ -484,15 +485,18 @@ en token o en parámetro del componente; nunca se copia el número.
 - Android: descarga el APK y lo entrega con `FileProvider` al instalador del
   sistema (`MethodChannel ela_academy/updater`, `REQUEST_INSTALL_PACKAGES`).
   **El APK debe firmarse con la misma clave y con `versionCode` mayor**: usar
-  `android/key.properties` (ver `android/key.properties.example`).
+  `android/app/key.properties` (ver `android/key.properties.example`).
 - Versión: única fuente `pubspec.yaml` (`1.2.3+45`); `AppVersion` expone
   nombre y build. El `+N` es el `versionCode` de Android.
-- Publicación: `tool/release.ps1` compila, genera el instalador y el APK,
-  calcula SHA-256 y escribe `build/release/latest.json`. Con `-Upload` despliega
-  `tool/updates/wrangler.jsonc`, un Worker sin código que sirve `build/release`
-  como estáticos (`npx wrangler deploy`), así que manifiesto, instalador y APK
-  se publican en un solo paso. Las notas salen de `CHANGELOG.md`, sección de la
-  versión publicada.
+- Publicación: `tool/release.ps1` (Windows) compila, genera el instalador y el
+  APK, calcula SHA-256 y escribe `build/release/latest.json`.
+  `tool/release_linux.sh` (Linux) compila Linux **y Android** (APK release),
+  empaqueta el `.tar.gz`, calcula hashes y añade las entradas `linux`/`android`
+  al mismo manifiesto conservando `windows` (`--skip-linux`, `--skip-android`,
+  `--skip-build`). Con `-Upload`/`--upload` despliega `tool/updates/wrangler.jsonc`,
+  un Worker sin código que sirve `build/release` como estáticos (`npx wrangler
+  deploy`), así que manifiesto y paquetes se publican en un solo paso. Las notas
+  salen de `CHANGELOG.md`, sección de la versión publicada.
 - Nunca publicar un manifiesto cuyo `sha256` no corresponda al archivo subido, y
   nunca bajar `build` respecto al publicado.
 

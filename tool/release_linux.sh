@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Release de ELA Academy para Linux
+# Release de ELA Academy para Linux y Android (desde Linux)
 #
-# Compila el bundle de Linux, lo empaqueta en un .tar.gz, calcula el hash y
-# añade la entrada `linux` a build/release/latest.json. Con --upload lo publica
-# en Cloudflare.
+# Compila el bundle de Linux y/o el APK de Android, los empaqueta, calcula sus
+# hashes y actualiza build/release/latest.json conservando las demás entradas
+# (p. ej. `windows` generada por tool/release.ps1). Con --upload lo publica en
+# Cloudflare.
 #
 # Uso:
-#   tool/release_linux.sh                        # compila y genera manifiesto
+#   tool/release_linux.sh                        # compila Linux y Android y genera manifiesto
 #   tool/release_linux.sh --skip-build           # solo empaqueta lo ya compilado
+#   tool/release_linux.sh --skip-android         # solo Linux
+#   tool/release_linux.sh --skip-linux           # solo Android
 #   tool/release_linux.sh --upload               # además publica en Cloudflare
 #   tool/release_linux.sh --min-supported 1.0.0  # fuerza actualización por debajo
 #
@@ -20,11 +23,15 @@ OUT="$ROOT/build/release"
 BASE_URL="${BASE_URL:-https://ela-updates.pedroluisnfc.workers.dev}"
 MIN_SUPPORTED="1.0.0"
 SKIP_BUILD=0
+SKIP_LINUX=0
+SKIP_ANDROID=0
 UPLOAD=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --skip-build) SKIP_BUILD=1 ;;
+    --skip-linux) SKIP_LINUX=1 ;;
+    --skip-android) SKIP_ANDROID=1 ;;
     --upload) UPLOAD=1 ;;
     --min-supported) MIN_SUPPORTED="$2"; shift ;;
     --base-url) BASE_URL="$2"; shift ;;
@@ -33,6 +40,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ "$SKIP_LINUX" -eq 1 ] && [ "$SKIP_ANDROID" -eq 1 ]; then
+  echo 'Nada que empaquetar: --skip-linux y --skip-android a la vez.' >&2
+  exit 1
+fi
 
 mkdir -p "$OUT"
 
@@ -51,26 +63,66 @@ echo "Versión $VERSION (build $BUILD)"
 # ── 2. Compilación ───────────────────────────────────────────────────────────
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
-  echo 'Compilando Linux...'
-  (cd "$ROOT" && flutter build linux --release)
+  if [ "$SKIP_LINUX" -eq 0 ]; then
+    echo 'Compilando Linux...'
+    (cd "$ROOT" && flutter build linux --release)
+  fi
+  if [ "$SKIP_ANDROID" -eq 0 ]; then
+    echo 'Compilando Android...'
+    (cd "$ROOT" && flutter build apk --release)
+  fi
 fi
 
-BUNDLE="$ROOT/build/linux/x64/release/bundle"
-if [ ! -x "$BUNDLE/ela_academy" ]; then
-  echo "No hay build de Linux en $BUNDLE. Compila primero (o usa --skip-build tras compilar)." >&2
-  exit 1
+# ── 3. Paquete de Linux ──────────────────────────────────────────────────────
+
+LINUX_ENTRY=""
+if [ "$SKIP_LINUX" -eq 0 ]; then
+  BUNDLE="$ROOT/build/linux/x64/release/bundle"
+  if [ ! -x "$BUNDLE/ela_academy" ]; then
+    echo "No hay build de Linux en $BUNDLE. Compila primero (o usa --skip-build tras compilar)." >&2
+    exit 1
+  fi
+
+  PKG_NAME="ELA-Academy-$VERSION-linux-x64.tar.gz"
+  PKG="$OUT/$PKG_NAME"
+  tar -C "$BUNDLE" -czf "$PKG" .
+  SHA=$(sha256sum "$PKG" | awk '{print $1}')
+  SIZE=$(stat -c%s "$PKG")
+  echo "Paquete Linux: $PKG ($SIZE bytes)"
+
+  LINUX_ENTRY=$(jq -n \
+    --arg url "$BASE_URL/$PKG_NAME" \
+    --arg sha "$SHA" \
+    --argjson size "$SIZE" \
+    '{url: $url, sha256: $sha, size: $size}')
 fi
 
-# ── 3. Paquete ──────────────────────────────────────────────────────────────
+# ── 4. Paquete de Android ────────────────────────────────────────────────────
 
-PKG_NAME="ELA-Academy-$VERSION-linux-x64.tar.gz"
-PKG="$OUT/$PKG_NAME"
-tar -C "$BUNDLE" -czf "$PKG" .
-SHA=$(sha256sum "$PKG" | awk '{print $1}')
-SIZE=$(stat -c%s "$PKG")
-echo "Paquete: $PKG ($SIZE bytes)"
+ANDROID_ENTRY=""
+if [ "$SKIP_ANDROID" -eq 0 ]; then
+  APK_SRC="$ROOT/build/app/outputs/flutter-apk/app-release.apk"
+  if [ ! -f "$APK_SRC" ]; then
+    echo "No hay APK release en $APK_SRC. Compila primero (o usa --skip-build tras compilar)." >&2
+    exit 1
+  fi
 
-# ── 4. Manifiesto ────────────────────────────────────────────────────────────
+  APK_NAME="ELA-Academy-$VERSION.apk"
+  APK="$OUT/$APK_NAME"
+  cp "$APK_SRC" "$APK"
+  SHA=$(sha256sum "$APK" | awk '{print $1}')
+  SIZE=$(stat -c%s "$APK")
+  echo "Paquete Android: $APK ($SIZE bytes)"
+
+  ANDROID_ENTRY=$(jq -n \
+    --arg url "$BASE_URL/$APK_NAME" \
+    --arg sha "$SHA" \
+    --argjson size "$SIZE" \
+    --argjson vc "$BUILD" \
+    '{url: $url, sha256: $sha, size: $size, version_code: $vc}')
+fi
+
+# ── 5. Manifiesto ────────────────────────────────────────────────────────────
 
 NOTES=$(awk -v v="$VERSION" '
   $0 ~ "^##[[:space:]]*\\[?" v { inside=1; next }
@@ -81,11 +133,6 @@ NOTES=$(awk -v v="$VERSION" '
 ' "$ROOT/CHANGELOG.md" | jq -R -s 'split("\n") | map(select(length > 0))')
 
 MANIFEST="$OUT/latest.json"
-LINUX_ENTRY=$(jq -n \
-  --arg url "$BASE_URL/$PKG_NAME" \
-  --arg sha "$SHA" \
-  --argjson size "$SIZE" \
-  '{url: $url, sha256: $sha, size: $size}')
 
 if [ -f "$MANIFEST" ]; then
   EXISTING_VERSION=$(jq -r '.version // empty' "$MANIFEST")
@@ -94,8 +141,14 @@ if [ -f "$MANIFEST" ]; then
     echo "Publica todas las plataformas con la misma versión o borra $MANIFEST." >&2
     exit 1
   fi
-  jq --argjson linux "$LINUX_ENTRY" '.linux = $linux' "$MANIFEST" > "$MANIFEST.tmp"
-  mv "$MANIFEST.tmp" "$MANIFEST"
+  if [ -n "$LINUX_ENTRY" ]; then
+    jq --argjson linux "$LINUX_ENTRY" '.linux = $linux' "$MANIFEST" > "$MANIFEST.tmp"
+    mv "$MANIFEST.tmp" "$MANIFEST"
+  fi
+  if [ -n "$ANDROID_ENTRY" ]; then
+    jq --argjson android "$ANDROID_ENTRY" '.android = $android' "$MANIFEST" > "$MANIFEST.tmp"
+    mv "$MANIFEST.tmp" "$MANIFEST"
+  fi
 else
   jq -n \
     --arg version "$VERSION" \
@@ -103,14 +156,17 @@ else
     --arg min "$MIN_SUPPORTED" \
     --arg date "$(date +%Y-%m-%d)" \
     --argjson notes "$NOTES" \
-    --argjson linux "$LINUX_ENTRY" \
+    --argjson linux "${LINUX_ENTRY:-null}" \
+    --argjson android "${ANDROID_ENTRY:-null}" \
     '{version: $version, build: $build, min_supported: $min,
-      released_at: $date, notes: $notes, linux: $linux}' > "$MANIFEST"
+      released_at: $date, notes: $notes}
+     + (if $linux != null then {linux: $linux} else {} end)
+     + (if $android != null then {android: $android} else {} end)' > "$MANIFEST"
 fi
 echo "Manifiesto: $MANIFEST"
 cat "$MANIFEST"
 
-# ── 5. Publicación en Cloudflare ─────────────────────────────────────────────
+# ── 6. Publicación en Cloudflare ─────────────────────────────────────────────
 
 if [ "$UPLOAD" -eq 1 ]; then
   echo 'Publicando en Cloudflare...'
