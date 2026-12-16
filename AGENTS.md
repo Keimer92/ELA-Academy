@@ -548,5 +548,15 @@ de Compass **antes** de culpar a este proyecto.
 - Puente Go/UI: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/internal/webui`.
 - Tareas por plataforma: `/run/media/keimer/6CB24F77B24F4534/Mis Proyectos/ELA Academy/internal/tasks`.
 
+**Empaquetado Wails v3 en Linux (fallo conocido):**
+- `build/linux/Taskfile.yml` debe entrecomillar `"{{.ROOT_DIR}}"` en `-out`, `-builddir`,
+  `-outputdir`, `mkdir -p`, etc. Si la ruta del proyecto tiene espacios (p. ej.
+  `Mis Proyectos`), `wails3 tool package` recibe argumentos partidos y sale con
+  codigo 0 sin generar el `.deb`/`.rpm`/`.AppImage`.
+- `build/linux/nfpm/nfpm.yaml` no debe referenciar `*.exe` (ni en `name`, ni en
+  `contents.src`/`dst`, ni en el `.desktop`): el binario Linux es `bin/<APP_NAME>`.
+  Compass Go repara ambos automaticamente antes de empaquetar
+  (`ensureWailsLinuxPackaging` en `internal/tasks/wails_linux_fix.go`).
+
 Este bloque lo gestiona Compass; editalo solo dentro de los marcadores.
 <!-- compass-go:end -->
