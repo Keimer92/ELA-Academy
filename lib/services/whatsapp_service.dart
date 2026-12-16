@@ -437,12 +437,38 @@ class WhatsappService {
 
   Future<void> logout() async {
     _loggingOut = true;
-    _process?.kill();
+    final proc = _process;
     _process = null;
+    if (proc != null) {
+      // Pide al motor que desvincule en el servidor y borre su sesión; espera
+      // su salida con un timeout corto y, si no responde, lo mata.
+      try {
+        proc.stdin.writeln(jsonEncode({'type': 'logout'}));
+        await proc.stdin.flush();
+        await proc.stdin.close();
+      } catch (_) {}
+      try {
+        await proc.exitCode.timeout(const Duration(seconds: 6));
+      } catch (_) {
+        proc.kill();
+        try {
+          await proc.exitCode.timeout(const Duration(seconds: 2));
+        } catch (_) {}
+      }
+    }
     final dir = await appDataDirectory();
     final authDir = Directory('${dir.path}/whatsapp_auth');
-    if (await authDir.exists()) {
-      await authDir.delete(recursive: true);
+    // En Windows los archivos de SQLite pueden seguir bloqueados un instante
+    // tras cerrar el motor: reintenta para no dejar la sesión vieja.
+    for (var i = 0; i < 12; i++) {
+      try {
+        if (await authDir.exists()) {
+          await authDir.delete(recursive: true);
+        }
+        break;
+      } catch (_) {
+        await Future.delayed(const Duration(milliseconds: 150));
+      }
     }
     _setStatus(
       WhatsappStatus(status: 'disconnected', message: 'Sesión cerrada'),
