@@ -10,6 +10,11 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.2.4] - 2026-12-16
+
+### 🐛 Corregido
+- Coordinado el flujo de cierre de sesión de WhatsApp con el motor y el reintento de autenticación
+
 ## [1.2.3] - 2026-12-15
 
 ### ✨ Añadido
