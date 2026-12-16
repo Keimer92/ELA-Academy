@@ -566,6 +566,11 @@ de Compass **antes** de culpar a este proyecto.
   inverso (`com.keimerlabs.gympro`) ni un slug. Si existen instalaciones
   previas con el identificador como carpeta, migrar sus datos automaticamente
   a la carpeta con el nombre de la app.
+- En Windows el instalador instala en `C:\Program Files\<App>` (sin carpeta
+  de compania) y en modo usuario en `%LOCALAPPDATA%\Programs\<App>`. Los
+  datos van a `%APPDATA%\<App>` y `%LOCALAPPDATA%\<App>`. En Wails, corregir
+  `build/windows/nsis/project.nsi` para no incluir `${INFO_COMPANYNAME}` en
+  `InstallDir`.
 
 Este bloque lo gestiona Compass; editalo solo dentro de los marcadores.
 <!-- compass-go:end -->
