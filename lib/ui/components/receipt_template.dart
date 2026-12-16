@@ -629,7 +629,7 @@ class _ReceiptCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(role,
                 style: const TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.w800, color: _navy)),
+                    fontSize: 25, fontWeight: FontWeight.w800, color: Colors.black)),
           ],
         ),
       );
