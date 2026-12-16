@@ -10,6 +10,16 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.2.2] - 2026-12-15
+
+### ✨ Añadido
+
+- **shell** · add multi-platform build support to release_linux.sh (`8f3a369`)
+
+### 📝 Documentación
+
+- **certificate** · enable multi-platform generation and platform-aware (`766e7c6`)
+
 ## [1.0.1] - 2026-11-30
 
 ### Added
