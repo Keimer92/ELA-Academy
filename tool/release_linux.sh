@@ -4,23 +4,25 @@
 # Compila el bundle de Linux y/o el APK de Android, los empaqueta, calcula sus
 # hashes y actualiza build/release/latest.json conservando las demás entradas
 # (p. ej. `windows` generada por tool/release.ps1). Con --upload lo publica en
-# Cloudflare.
+# Codeberg mediante el sistema universal de Compass Go (`--task publish-release`).
 #
 # Uso:
 #   tool/release_linux.sh                        # compila Linux y Android y genera manifiesto
 #   tool/release_linux.sh --skip-build           # solo empaqueta lo ya compilado
 #   tool/release_linux.sh --skip-android         # solo Linux
 #   tool/release_linux.sh --skip-linux           # solo Android
-#   tool/release_linux.sh --upload               # además publica en Cloudflare
+#   tool/release_linux.sh --upload               # además publica el release en Codeberg
 #   tool/release_linux.sh --min-supported 1.0.0  # fuerza actualización por debajo
 #
-# Requisitos para --upload: `npx wrangler` autenticado (wrangler login).
+# Requisitos para --upload: el binario `compass-go` en el PATH (o en
+# ~/.local/bin, o en COMPASS_GO_BIN) con la sesión de Codeberg iniciada
+# (Menús → Codeberg en Compass Go).
 
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT="$ROOT/build/release"
-BASE_URL="${BASE_URL:-https://ela-updates.pedroluisnfc.workers.dev}"
+BASE_URL="${BASE_URL:-https://codeberg.org/Keimer/ELA-Academy/releases/latest/download}"
 MIN_SUPPORTED="1.0.0"
 SKIP_BUILD=0
 SKIP_LINUX=0
@@ -166,12 +168,20 @@ fi
 echo "Manifiesto: $MANIFEST"
 cat "$MANIFEST"
 
-# ── 6. Publicación en Cloudflare ─────────────────────────────────────────────
+# ── 6. Publicación en Codeberg (Compass Go) ──────────────────────────────────
 
 if [ "$UPLOAD" -eq 1 ]; then
-  echo 'Publicando en Cloudflare...'
-  (cd "$ROOT/tool/updates" && npx --yes wrangler deploy)
-  echo "Publicado en $BASE_URL/latest.json"
+  COMPASS_BIN="${COMPASS_GO_BIN:-$(command -v compass-go 2>/dev/null || true)}"
+  if [ -z "$COMPASS_BIN" ] && [ -x "$HOME/.local/bin/compass-go" ]; then
+    COMPASS_BIN="$HOME/.local/bin/compass-go"
+  fi
+  if [ -z "$COMPASS_BIN" ] || [ ! -x "$COMPASS_BIN" ]; then
+    echo 'No se encontró el binario `compass-go`. Instálalo o define COMPASS_GO_BIN=/ruta/a/compass-go.' >&2
+    exit 1
+  fi
+  echo 'Publicando release en Codeberg con Compass Go...'
+  "$COMPASS_BIN" --task publish-release --path "$ROOT"
+  echo "Publicado: https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json"
 else
-  echo 'Sin --upload: los archivos quedaron en build/release para subirlos a mano.'
+  echo 'Sin --upload: los archivos quedaron en build/release. Publícalos con la card Publicar de Compass Go o con --upload.'
 fi

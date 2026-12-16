@@ -1,18 +1,20 @@
 # Release de ELA Academy
 #
 # Compila Windows (instalador Inno Setup) y Android (APK), calcula los hashes y
-# genera `build/release/latest.json`. Con -Upload lo publica en Cloudflare.
+# genera `build/release/latest.json`. Con -Upload lo publica en Codeberg usando
+# el sistema universal de Compass Go (`--task publish-release`).
 #
 # Uso:
 #   pwsh -File tool/release.ps1                       # compila y genera manifiesto
 #   pwsh -File tool/release.ps1 -SkipBuild            # solo empaqueta lo ya compilado
-#   pwsh -File tool/release.ps1 -Upload               # además publica en Cloudflare
+#   pwsh -File tool/release.ps1 -Upload               # además publica el release en Codeberg
 #   pwsh -File tool/release.ps1 -MinSupported 1.0.0   # fuerza actualización por debajo
 #
 # Si compilas desde Compass Go, usa -SkipBuild (y -SkipAndroid si solo hiciste
 # Windows): el script empaqueta lo que Compass Go dejó en build\ y lo publica.
 #
-# Requisitos para -Upload: `npx wrangler` autenticado (wrangler login).
+# Requisitos para -Upload: `compass-go.exe` en el PATH (o en COMPASS_GO_BIN) con
+# la sesión de Codeberg iniciada (Menús → Codeberg en Compass Go).
 
 [CmdletBinding()]
 param(
@@ -20,7 +22,7 @@ param(
     [switch]$SkipWindows,
     [switch]$SkipAndroid,
     [switch]$Upload,
-    [string]$BaseUrl = 'https://ela-updates.pedroluisnfc.workers.dev',
+    [string]$BaseUrl = 'https://codeberg.org/Keimer/ELA-Academy/releases/latest/download',
     [string]$MinSupported = '1.0.0'
 )
 
@@ -176,21 +178,22 @@ $manifest | ConvertTo-Json -Depth 6 | Set-Content -Path $manifestPath -Encoding 
 Write-Host "Manifiesto: $manifestPath" -ForegroundColor Green
 Get-Content $manifestPath
 
-# ── 5. Publicación en Cloudflare ──────────────────────────────────────────────
+# ── 5. Publicación en Codeberg (Compass Go) ───────────────────────────────────
 
 if ($Upload) {
-    # El Worker `ela-updates` (tool/updates/wrangler.jsonc) sirve todo
-    # `build/release` como estáticos. Un solo `deploy` publica manifiesto,
-    # instalador y APK juntos.
-    Write-Host 'Publicando en Cloudflare...' -ForegroundColor Cyan
-    Push-Location (Join-Path $root 'tool\updates')
-    try {
-        & npx --yes wrangler deploy
-        if ($LASTEXITCODE -ne 0) { throw 'wrangler deploy falló' }
-    } finally {
-        Pop-Location
+    $compass = $env:COMPASS_GO_BIN
+    if (-not $compass) {
+        $cmd = Get-Command compass-go.exe -ErrorAction SilentlyContinue
+        if (-not $cmd) { $cmd = Get-Command compass-go -ErrorAction SilentlyContinue }
+        if ($cmd) { $compass = $cmd.Source }
     }
-    Write-Host "Publicado en $BaseUrl/latest.json" -ForegroundColor Green
+    if (-not $compass -or -not (Test-Path $compass)) {
+        throw 'No se encontró compass-go. Instálalo o define COMPASS_GO_BIN con la ruta al ejecutable.'
+    }
+    Write-Host 'Publicando release en Codeberg con Compass Go...' -ForegroundColor Cyan
+    & $compass --task publish-release --path $root
+    if ($LASTEXITCODE -ne 0) { throw 'Compass Go falló al publicar el release' }
+    Write-Host 'Publicado: https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json' -ForegroundColor Green
 } else {
-    Write-Host 'Sin -Upload: los archivos quedaron en build\release para subirlos a mano.' -ForegroundColor Yellow
+    Write-Host 'Sin -Upload: los archivos quedaron en build\release. Publícalos con la card Publicar de Compass Go o con -Upload.' -ForegroundColor Yellow
 }

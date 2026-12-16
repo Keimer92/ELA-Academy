@@ -467,7 +467,7 @@ en token o en parámetro del componente; nunca se copia el número.
 ## Actualizaciones (auto-update)
 
 - Manifiesto: `GET <UPDATE_MANIFEST_URL>` (`latest.json`). Por defecto
-  `https://ela-updates.pedroluisnfc.workers.dev/latest.json`;
+  `https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json`;
   se cambia con `--dart-define=UPDATE_MANIFEST_URL=...`. Toda la lógica está en
   `lib/services/update_service.dart`.
 - Formato: `version`, `build`, `min_supported`, `released_at`, `notes[]`,
@@ -488,15 +488,19 @@ en token o en parámetro del componente; nunca se copia el número.
   `android/app/key.properties` (ver `android/key.properties.example`).
 - Versión: única fuente `pubspec.yaml` (`1.2.3+45`); `AppVersion` expone
   nombre y build. El `+N` es el `versionCode` de Android.
-- Publicación: `tool/release.ps1` (Windows) compila, genera el instalador y el
-  APK, calcula SHA-256 y escribe `build/release/latest.json`.
-  `tool/release_linux.sh` (Linux) compila Linux **y Android** (APK release),
-  empaqueta el `.tar.gz`, calcula hashes y añade las entradas `linux`/`android`
-  al mismo manifiesto conservando `windows` (`--skip-linux`, `--skip-android`,
-  `--skip-build`). Con `-Upload`/`--upload` despliega `tool/updates/wrangler.jsonc`,
-  un Worker sin código que sirve `build/release` como estáticos (`npx wrangler
-  deploy`), así que manifiesto y paquetes se publican en un solo paso. Las notas
-  salen de `CHANGELOG.md`, sección de la versión publicada.
+- Publicación: el release se publica en **Codeberg** con el sistema universal
+  de Compass Go: card **Publicar** o `compass-go --task publish-release --path .`.
+  Compass Go detecta versión y notas del `CHANGELOG.md`, recoge/empaqueta los
+  artefactos en `build/release/` (`ELA-Academy-<ver>-setup.exe`,
+  `ELA-Academy-<ver>.apk`, `ELA-Academy-<ver>-linux-x64.tar.gz`), crea el
+  release con tag `v<ver>`, sube los assets y publica `latest.json` como asset
+  (el manifiesto usa las URLs de descarga del release).
+  `tool/release.ps1` (Windows) y `tool/release_linux.sh` (Linux) siguen
+  compilando/empaquetando y escribiendo `build/release/latest.json`; con
+  `-Upload`/`--upload` invocan a `compass-go --task publish-release` (requiere
+  el binario en el PATH o `COMPASS_GO_BIN` y la sesión de Codeberg iniciada en
+  Compass Go). El antiguo Worker de Cloudflare (`tool/updates/wrangler.jsonc`)
+  queda como legado y ya no se usa.
 - Nunca publicar un manifiesto cuyo `sha256` no corresponda al archivo subido, y
   nunca bajar `build` respecto al publicado.
 
