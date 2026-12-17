@@ -339,6 +339,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     int? teacherId = initial?.teacherId;
     int? cursoId = initial?.cursoId;
     String? level = initial?.level;
+    bool showAllTeachers = false;
     String gender = initial?.gender ?? 'Masculino';
     final formKey = GlobalKey<FormState>();
     final isEdit = initial != null;
@@ -347,9 +348,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final isAdminTeacher = currentUser != null &&
         currentUser.isAdmin &&
         currentUser.isTeacher;
-    if (!isEdit && (isStaff || isAdminTeacher)) {
-      final ownId = resolveOwnTeacherId(currentUser, _teachers);
-      if (ownId != null) teacherId = ownId;
+    int? ownTeacherId;
+    if (isStaff || isAdminTeacher) {
+      ownTeacherId = resolveOwnTeacherId(currentUser, _teachers);
+    }
+    if (!isEdit && ownTeacherId != null) {
+      teacherId = ownTeacherId;
     }
     if (!mounted) return null;
 
@@ -362,17 +366,24 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     // La modalidad se hereda del curso elegido.
     String? modality = modalityOf(cursoId) ?? initial?.modality;
 
-    /// Profesores que ya dan clase en el curso (según sus alumnos). Si el curso
+    /// Profesores disponibles para el curso: los que ya dan clase en él,
+    /// los que aún no tienen ningún alumno (para poder asignarles su primer
+    /// grupo) y el propio profesor si la cuenta es de profesor. Si el curso
     /// todavía no tiene alumnos se ofrece el catálogo completo.
-    List<TeacherWithCount> teachersIn(int? cId) {
-      if (cId == null) return _teachers;
+    List<TeacherWithCount> teachersIn(int? cId, {bool all = false}) {
+      if (cId == null || all) return _teachers;
       final ids = _allStudents
           .where((s) =>
               s.cursoId == cId && s.status != 'inactive' && s.teacherId != null)
           .map((s) => s.teacherId!)
           .toSet();
       if (ids.isEmpty) return _teachers;
-      return _teachers.where((t) => ids.contains(t.id)).toList()
+      return _teachers
+          .where((t) =>
+              ids.contains(t.id) ||
+              t.studentCount == 0 ||
+              (ownTeacherId != null && t.id == ownTeacherId))
+          .toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     }
 
@@ -387,6 +398,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       }
       if (counts.isEmpty) return null;
       return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    }
+
+    if (isEdit &&
+        teacherId != null &&
+        !teachersIn(cursoId).any((t) => t.id == teacherId)) {
+      showAllTeachers = true;
     }
 
     final staffLocked = isStaff && !isEdit;
@@ -505,8 +522,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       cursoId = v;
                       modality = modalityOf(v);
                       if (!staffLocked) {
-                        final allowed =
-                            teachersIn(v).map((t) => t.id).toSet();
+                        final allowed = teachersIn(v, all: showAllTeachers)
+                            .map((t) => t.id)
+                            .toSet();
                         if (teacherId == null || !allowed.contains(teacherId)) {
                           teacherId =
                               allowed.length == 1 ? allowed.first : null;
@@ -518,8 +536,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<int>(
-                    key: ValueKey('teacher_$cursoId$teacherId'),
-                    initialValue: teachersIn(cursoId)
+                    key: ValueKey(
+                        'teacher_$cursoId$teacherId$showAllTeachers'),
+                    initialValue: teachersIn(cursoId, all: showAllTeachers)
                             .any((t) => t.id == teacherId)
                         ? teacherId
                         : null,
@@ -528,11 +547,13 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       prefixIcon: const Icon(Icons.school_outlined, size: 20),
                       helperText: cursoId == null
                           ? 'Elige el curso para ver sus profesores'
-                          : 'Solo profesores con alumnos en este curso',
+                          : showAllTeachers
+                              ? 'Mostrando todos los profesores'
+                              : 'Profesores del curso o sin alumnos asignados',
                     ),
                     items: (staffLocked && teacherId != null
                             ? _teachers.where((t) => t.id == teacherId)
-                            : teachersIn(cursoId))
+                            : teachersIn(cursoId, all: showAllTeachers))
                         .map((t) => DropdownMenuItem(
                       value: t.id,
                       child: Text(t.name, overflow: TextOverflow.ellipsis),
@@ -545,6 +566,43 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                               if (auto != null) level = auto;
                             }),
                   ),
+                  if (!staffLocked && cursoId != null) ...[
+                    const SizedBox(height: 4),
+                    InkWell(
+                      borderRadius: AppRadius.inputBorder,
+                      onTap: () => setDState(() {
+                        showAllTeachers = !showAllTeachers;
+                        if (!showAllTeachers &&
+                            teacherId != null &&
+                            !teachersIn(cursoId).any((t) => t.id == teacherId)) {
+                          teacherId = null;
+                        }
+                      }),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              showAllTeachers
+                                  ? Icons.check_box_rounded
+                                  : Icons.check_box_outline_blank_rounded,
+                              size: 18,
+                              color: showAllTeachers
+                                  ? Theme.of(ctx).colorScheme.primary
+                                  : Theme.of(ctx).colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Mostrar todos los profesores',
+                                style: Theme.of(ctx).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     key: ValueKey('level_$level'),
