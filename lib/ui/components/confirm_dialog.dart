@@ -121,11 +121,37 @@ class _ConfirmDialogState extends State<ConfirmDialog> {
               ),
               decoration: BoxDecoration(
                 color: colors.dangerSurface,
-                borderRadius: AppRadius.inputBorder,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: colors.danger.withValues(alpha: 0.25),
+                ),
               ),
-              child: Text(
-                _error!,
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+              child: Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: colors.danger.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: colors.danger,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.danger,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

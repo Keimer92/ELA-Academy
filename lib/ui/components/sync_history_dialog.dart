@@ -6,12 +6,6 @@ import '../../utils/date_format.dart';
 import '../design/app_tokens.dart';
 
 Future<void> showSyncHistoryDialog(BuildContext context) {
-  final isMobile = MediaQuery.sizeOf(context).width < 600;
-  if (isMobile) {
-    return Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(builder: (_) => const _SyncHistoryPage(), fullscreenDialog: true),
-    );
-  }
   return showDialog(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.18),
@@ -19,11 +13,10 @@ Future<void> showSyncHistoryDialog(BuildContext context) {
   );
 }
 
-/// Cabecera degradada compartida por el diálogo y la página móvil.
+/// Cabecera degradada de la card de sincronización.
 Widget _syncHeader(
   BuildContext context, {
   required bool realtime,
-  bool showBack = false,
 }) {
   final cs = Theme.of(context).colorScheme;
   final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
@@ -35,32 +28,10 @@ Widget _syncHeader(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
-      borderRadius: showBack
-          ? const BorderRadius.vertical(bottom: Radius.circular(24))
-          : null,
     ),
-    child: SafeArea(
-      bottom: false,
-      top: showBack,
-      child: Row(
-        children: [
-          if (showBack) ...[
-            Material(
-              color: cs.onPrimary.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Padding(
-                  padding: const EdgeInsets.all(9),
-                  child: Icon(Icons.arrow_back_rounded,
-                      size: 20, color: cs.onPrimary),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
-          Container(
+    child: Row(
+      children: [
+        Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
@@ -113,102 +84,8 @@ Widget _syncHeader(
             ),
           ),
         ],
-      ),
     ),
   );
-}
-
-class _SyncHistoryPage extends ConsumerWidget {
-  const _SyncHistoryPage();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(syncStateProvider);
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Scaffold(
-      backgroundColor: cs.surfaceContainerLowest,
-      body: Column(
-        children: [
-          _syncHeader(context, realtime: state.realtime, showBack: true),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-              child: _body(context, Theme.of(context), state),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: cs.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                    color: cs.outlineVariant.withValues(alpha: 0.5)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black
-                        .withValues(alpha: isDark ? 0.35 : 0.08),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text('Cerrar'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton.icon(
-                        onPressed: state.syncing
-                            ? null
-                            : () => ref
-                                .read(syncStateProvider.notifier)
-                                .syncNow(),
-                        icon: state.syncing
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2))
-                            : const Icon(Icons.sync_rounded, size: 17),
-                        label: Text(state.syncing
-                            ? 'Sincronizando...'
-                            : 'Sincronizar ahora'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _SyncHistoryDialog extends ConsumerWidget {

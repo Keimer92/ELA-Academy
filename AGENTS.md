@@ -254,6 +254,7 @@ La tarjeta **Windows Build** ofrece tres subcards:
 - Tombstones: `sync_deletions` local se envía como `deletions[{tabla, pk:[sync_id]}]` y se limpia tras push exitoso
 - **Todos los timestamps (`now()`) van en UTC con sufijo `Z`.** El worker sella `updated_at` en UTC (`YYYY-MM-DD HH:MM:SS`); antes `now()` usaba hora local, así que los timestamps locales quedaban 6 h por detrás de los del servidor y, al mezclarse, el `push_cursor` saltaba al futuro y `_selectForPush` omitía cambios locales en silencio (usuario/avatar creados en Android no llegaban a la nube). No volver a usar hora local en `now()`. La migración única `sync_utc_timestamps_v1` convierte las filas heredadas (formato ISO con `T` y sin `Z`) a UTC, marca las filas sincronizadas editadas localmente en el setting local `sync_pending_push_v1` para que el próximo push las envíe aunque el cursor viejo las dejara fuera, y fija el `push_cursor` a la hora actual para no reenviar filas antiguas traídas del servidor
 - **No reenviar filas traídas del servidor.** Las filas del pull ya tienen `updated_at` en UTC del servidor; tras el push el cursor avanza a `now()` (no al `updated_at` máximo enviado) para evitar que un dispositivo reenvíe copias viejas y pise cambios más nuevos de otro dispositivo
+- **La sesión (`authStateProvider`) se refresca al cambiar los datos.** `AppShell` escucha `dataChangeCallbacks` (debounce 350 ms), relee la sesión con `checkAuth()` y actualiza `authStateProvider` + `storeAuth()` si cambió `username`, `role`, `teacherId` o permisos. Sin esto, si otro equipo renombra al usuario de la sesión, la barra superior sigue mostrando el username viejo y busca el avatar con esa clave vieja (aunque la BD y el servidor ya tengan la fila nueva). No quitar este refresco ni asumir que `authStateProvider` se actualiza solo tras un pull
 - **El pull descarta filas cuyo padre no existe localmente**: `_applyPulledRow` pone `teacher_id`/`curso_id` en `NULL` si el profesor o curso no se encuentra, y **omite** (no inserta) notas, asistencias, pagos e historial de un estudiante desconocido. Antes conservaba el `id` numérico del otro dispositivo y la fila quedaba colgada de un estudiante equivocado
 - **Notas duplicadas**: `grade` se identifica localmente por `(student_id, level)` pero viaja por `sync_id`. Si llega una nota duplicada se conserva la de `updated_at` más reciente y la otra se marca en `sync_deletions` para que el servidor también la elimine (`_dropDuplicateGrade`)
 - **`deleteStudent` arrastra en cascada** notas, asistencias, pagos, exenciones e historial (con sus tombstones). Antes solo borraba la fila del estudiante y dejaba huérfanos invisibles en la nube
@@ -396,15 +397,16 @@ class _XxxPageState extends ConsumerState<XxxPage> {
 
 ## Diálogos modernos (estilo de pagos y cuenta)
 
-- Los diálogos de pagos (registrar pago, pago rápido, editar pago, detalle del mes, gastos, exoneración masiva) usan el patrón de **card moderna** en lugar de `AppDialogFrame`: `Dialog(backgroundColor: Colors.transparent, elevation: 0)` → `ConstrainedBox(maxWidth: 420, maxHeight: 90% pantalla)` → `Container` con radio 24, borde `outlineVariant` al 50 %, sombra (`black` alpha 0.18 claro / 0.45 oscuro, blur 30, offset (0,12)), `clipBehavior: Clip.antiAlias`, `SingleChildScrollView`; **cabecera con degradado** `primary → lerp(primary, tertiary, 0.35)` con tile de icono 40×40 (`onPrimary` alpha 0.18, radio 13), eyebrow + título en `onPrimary`, chip opcional y fila opcional de total (`fontSize 28, w800`); cuerpo con `Padding(20, 18, 20, 20)`, inputs `OutlineInputBorder` compactos, banner de multa (`warningSurface` radio 12), selector de método con `ChoiceChip` (`selectedColor: primaryContainer`, `showCheckmark: false`, radio 10), botones Cancelar (`OutlinedButton`, alto 44, radio 12) + acción (`FilledButton.icon`, flex 2, con spinner).
-- `_ModernCardDialog` (en `payments_page.dart`) es el marco reutilizable: recibe `icon`, `eyebrow`, `title`, `chip`, `trailingLabel/trailingAmount` y `child`. Reutilizarlo para nuevos diálogos de pagos en vez de copiar el degradado.
+- Los diálogos de pagos (registrar pago, pago rápido, editar pago, detalle del mes, gastos, exoneración masiva) usan el patrón de **card moderna**: `Dialog(backgroundColor: Colors.transparent, elevation: 0)` → `ConstrainedBox(maxWidth: 420, maxHeight: 90% pantalla)` → `Container` con radio 24, borde `outlineVariant` al 50 %, sombra (`black` alpha 0.18 claro / 0.45 oscuro, blur 30, offset (0,12)), `clipBehavior: Clip.antiAlias`, `SingleChildScrollView`; **cabecera con degradado** `primary → lerp(primary, tertiary, 0.35)` con tile de icono 40×40 (`onPrimary` alpha 0.18, radio 13), eyebrow + título en `onPrimary`, chip opcional y fila opcional de total (`fontSize 28, w800`); cuerpo con `Padding(20, 18, 20, 20)`, inputs `OutlineInputBorder` compactos, banner de multa (`warningSurface` radio 12), selector de método con `ChoiceChip` (`selectedColor: primaryContainer`, `showCheckmark: false`, radio 10), botones Cancelar (`OutlinedButton`, alto 44, radio 12) + acción (`FilledButton.icon`, flex 2, con spinner).
+- **`AppDialogFrame` usa la misma card moderna en todas las plataformas** (incluido Android, donde antes < 600 px abría `Dialog.fullscreen` con `AppBar`): card radio 24, **cabecera con el acento actual de la app** (`primary` → `lerp(primary, tertiary, 0.35)`; nunca un color fijo de acento, ni siquiera en diálogos destructivos), `Material(type: MaterialType.transparency)` para que los `ListTile` internos (p. ej. `CountryPhoneField`) no fallen, cuerpo desplazable y acciones abajo. `destructive: true` solo pinta el botón de confirmar en `error`/peligro; no cambia el degradado de la cabecera. Acciones: 1 → ancho completo; 2 → fila `flex 1` / `flex 2`; >2 → apiladas a ancho completo. `ConfirmDialog` (eliminar pago, eliminar persona, etc.), `showAppDialog`, `showAppFormDialog` y los formularios que usan `AppDialogFrame` heredan este look automáticamente; no volver a añadir una variante fullscreen en móvil.
+- `_ModernCardDialog` (en `payments_page.dart`) es el marco reutilizable de pagos: recibe `icon`, `eyebrow`, `title`, `chip`, `trailingLabel/trailingAmount` y `child`. Reutilizarlo para nuevos diálogos de pagos en vez de copiar el degradado; para diálogos genéricos usar `AppDialogFrame` / `showAppDialog` / `ConfirmDialog`.
 - El **dropdown de cambio de cuenta del topbar** (`_openUserMenu` + `_buildUserMenuCard` en `app_router.dart`) y el **diálogo de contraseña al cambiar de cuenta** (`_SwitchUserDialog`) usan la misma estética (card radio 20/24, cabecera degradada, avatar, lista con `InkWell` radio 12, cerrar sesión en `dangerSurface`).
 - **Errores de contraseña inline:** en login, «Configura tu cuenta», «Recuperar acceso» y cambio de cuenta se muestra un banner `dangerSurface` radio 14 con borde `danger` alpha 0.25, tile de icono 30×30 `danger` alpha 0.14 y texto 12.5 w500 en `colors.danger` (`_InlineError` en `login_page.dart`; el diálogo de cambio de cuenta lo replica y no se cierra al fallar, manteniendo el foco en el campo).
-- El **modal de nube / historial de sincronización** (`sync_history_dialog.dart`, abierto desde el chip Cloudflare del topbar) usa la card moderna en escritorio y la misma cabecera degradada + barra inferior flotante en la página móvil.
+- El **modal de nube / historial de sincronización** (`sync_history_dialog.dart`, abierto desde el chip Cloudflare del topbar) usa la card moderna con cabecera degradada en **todas las plataformas**, incluido Android (`showDialog` siempre; ya no abre una página a pantalla completa en móvil).
 - El **selector de apariencia del topbar** (`_showThemePicker` en `app_router.dart`) también usa la card moderna: cabecera degradada con chip del modo actual, `SegmentedButton` de modo y grid de acentos en tarjetas redondeadas con el activo resaltado.
 - El **selector de avatar** (`showAvatarPicker` en `user_avatar.dart`) usa la misma estética de card moderna: cabecera degradada «Galería de avatares / Elegir avatar», grid circular de avatares con borde primario en el seleccionado, y acciones apiladas a ancho completo (`Tomar selfie` en Android, `Subir imagen`, `Quitar avatar`, `Cancelar`) para evitar botones truncados. La cámara usa el canal nativo `ela_academy/files` → `captureSelfie` (`ACTION_IMAGE_CAPTURE` + FileProvider a cache) y devuelve el avatar comprimido en base64 (`AvatarStore.captureSelfie`).
 - **`FilePicker.saveFile` en Android exige `bytes`.** Llamar `saveFile` sin `bytes` lanza `ArgumentError` en Android/iOS. Siempre pasar `bytes: Uint8List.fromList(...)`; el plugin escribe el archivo vía SAF y devuelve una ruta de documento que **no** debe reescribirse con `File()` (solo en escritorio se ajusta la extensión con `File.writeAsBytes`). Aplica a la plantilla de estudiantes.
-- El **visor de recibo** (`showReceiptViewer`) es una página completa moderna: cabecera degradada con botón atrás redondeado, tile de icono, título y chip «Pellizca para ampliar», recibo con sombra dentro de `InteractiveViewer`, y barra inferior flotante con acciones modernas. Mantener la firma `showReceiptViewer<T>(context, {title, receipt, actions})` porque la usan Pagos y Configuración.
+- El **visor de recibo** (`showReceiptViewer`) es una **card modal** en todas las plataformas (escritorio y Android): `showDialog` con card radio 24, cabecera degradada con el acento actual, tile de icono, título y chip «Pellizca para ampliar», recibo con sombra dentro de `InteractiveViewer` y acciones abajo. Mantener la firma `showReceiptViewer<T>(context, {title, receipt, actions})` porque la usan Pagos y Configuración; ya no abre una página completa con `PageRouteBuilder`.
 
 ## Sistema de diseño (UI)
 Todo lo visual sale de `lib/ui/design/` y del tema global; no inventar colores,
@@ -417,9 +419,9 @@ radios ni paddings sueltos en las páginas.
 - `app_card.dart`: `AppCard` (superficie + borde + radio 16 + sombra) y
   `SectionCard` (cabecera con icono/título/subtítulo/acciones + cuerpo).
 - `app_dialog.dart`: `showAppDialog` / `showAppFormDialog` / `AppDialogFrame`.
-  Responsive: < 600 px se abre a pantalla completa con `AppBar`; ≥ 600 px es
-  `AlertDialog` radio 20. `AppDialogFrame` es el reemplazo directo de
-  `AlertDialog` (título String, icono, subtítulo, acciones).
+  `AppDialogFrame` es el reemplazo directo de `AlertDialog` (título String,
+  icono, subtítulo, acciones) y renderiza la card moderna en todas las
+  plataformas, sin variante a pantalla completa.
 - `app_badge.dart`: `AppBadge.success/warning/info/danger/neutral`,
   `AppInfoChip` y `AppPill` (filtros seleccionables).
 - `app_page_header.dart`, `app_empty_state.dart`, `app_loader.dart`
@@ -439,8 +441,9 @@ radios ni paddings sueltos en las páginas.
   para que el modo oscuro funcione. Excepción: los diálogos de pagos/cuenta
   usan el patrón de card moderna (`_ModernCardDialog` / `Dialog` transparente,
   ver «Diálogos modernos»).
-- En móvil, `AppDialogFrame` apila las acciones a ancho completo cuando hay
-  más de dos (patrón de hoja de iOS); con una o dos las deja en fila.
+- `AppDialogFrame` reparte las acciones en todos los anchos: una ocupa todo
+  el ancho, dos van en fila (`flex 1` / `flex 2`) y más de dos se apilan a
+  ancho completo.
 - Los diálogos que necesitan estado propio (errores de validación, listas que
   se recargan) se envuelven en `StatefulBuilder` **dentro** de `content` o
   alrededor de `AppDialogFrame` cuando el título depende del estado.
@@ -458,7 +461,7 @@ radios ni paddings sueltos en las páginas.
 | Ancho del rail, altos de ítem, cuándo se ven las etiquetas, transparencias de la navegación | `AppNavStyle` en `ui/design/app_nav.dart` |
 | Logo del shell (tamaño, radio, sombra, icono) | `AppBrandMark` en `app_nav.dart` |
 | Nombre de la app en toda la UI y en la BD | `kAppName` en `database/database.dart` |
-| Tamaño del diálogo, cuándo pasa a pantalla completa, acciones apiladas | `kAppDialogBreakpoint` y `AppDialogFrame` en `app_dialog.dart` |
+| Ancho, cabecera, acciones y layout de los diálogos | `AppDialogFrame` en `app_dialog.dart` |
 | Estilo de tarjetas, badges, avisos, encabezados | su archivo en `ui/design/` (`app_card`, `app_badge`, `app_snack`, `app_page_header`) |
 
 Regla: si un valor visual aparece en más de una página, primero se convierte

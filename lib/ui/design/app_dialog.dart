@@ -3,14 +3,12 @@ import 'package:flutter/services.dart';
 
 import 'app_tokens.dart';
 
-/// A partir de este ancho los diálogos se muestran como ventana centrada.
-/// Por debajo se abren a pantalla completa, como en iOS/macOS.
-const double kAppDialogBreakpoint = 600;
-
 /// Marco visual de cualquier diálogo de la app.
 ///
-/// - Escritorio: `Dialog` con radio 20, ancho fijo y contenido flexible.
-/// - Móvil (< 600 px): página completa con `AppBar` y acciones abajo.
+/// Usa la misma card moderna en todas las plataformas (escritorio y móvil):
+/// `Dialog` transparente, card con radio 24, cabecera con degradado, cuerpo
+/// desplazable y acciones abajo. En pantallas pequeñas se mantiene como card
+/// centrada para que Android y escritorio se vean igual.
 class AppDialogFrame extends StatelessWidget {
   const AppDialogFrame({
     super.key,
@@ -34,122 +32,126 @@ class AppDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = AppColors.of(context);
-    final accent = destructive ? colors.danger : theme.colorScheme.primary;
-    final compact = MediaQuery.sizeOf(context).width < kAppDialogBreakpoint;
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    // Todos los diálogos usan el acento activo de la app (colorScheme.primary);
+    // `destructive` solo marca la acción de confirmar como peligrosa.
+    final accent = cs.primary;
+    final headerEnd = Color.lerp(accent, cs.tertiary, 0.35) ?? accent;
+    final foreground = cs.onPrimary;
 
-    final Widget frame;
-    if (compact) {
-      frame = Dialog.fullscreen(
-        child: Scaffold(
-          appBar: AppBar(
-            leading: const CloseButton(),
-            title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          body: content == null
-              ? const SizedBox.shrink()
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpace.lg,
-                    AppSpace.md,
-                    AppSpace.lg,
-                    AppSpace.xl,
-                  ),
-                  child: content,
-                ),
-          bottomNavigationBar: actions.isEmpty
-              ? null
-              : SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpace.lg,
-                      AppSpace.sm,
-                      AppSpace.lg,
-                      AppSpace.lg,
-                    ),
-                    // Con dos acciones caben en fila; con más se apilan a ancho
-                    // completo, como en las hojas de iOS.
-                    child: actions.length > 2
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = 0; i < actions.length; i++)
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    top: i == 0 ? 0 : AppSpace.sm,
-                                  ),
-                                  child: actions[i],
-                                ),
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              for (var i = 0; i < actions.length; i++) ...[
-                                if (i > 0) const SizedBox(width: AppSpace.sm),
-                                Expanded(child: actions[i]),
-                              ],
-                            ],
-                          ),
-                  ),
-                ),
+    final header = Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [accent, headerEnd],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-      );
-    } else {
-      // `AlertDialog` envuelve su contenido en `IntrinsicWidth`, y un viewport
-      // (ListView/GridView) no puede devolver dimensiones intrínsecas. Por eso
-      // el marco de escritorio se construye con `Dialog` y ancho fijo.
-      frame = Dialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogBorder),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: maxWidth + 48,
-            maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: foreground.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, size: 21, color: foreground),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                      color: foreground.withValues(alpha: 0.82),
+                    ),
+                  ),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: foreground,
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: SizedBox(
-            width: maxWidth + 48,
+        ],
+      ),
+    );
+
+    final frame = Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: maxWidth,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.5),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    24,
-                    24,
-                    subtitle == null ? 12 : 4,
-                  ),
-                  child: _DialogHeader(
-                    title: title,
-                    subtitle: subtitle,
-                    icon: icon,
-                    accent: accent,
-                  ),
-                ),
+                header,
                 if (content != null)
                   Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
                       child: content,
                     ),
                   ),
                 if (actions.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: OverflowBar(
-                      alignment: MainAxisAlignment.end,
-                      spacing: 8,
-                      overflowSpacing: 8,
-                      children: actions,
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      content == null ? 18 : 14,
+                      20,
+                      20,
                     ),
+                    child: _buildActions(actions),
                   ),
               ],
             ),
           ),
         ),
-      );
-    }
+      ),
+    );
 
     // Atajos comunes a todos los diálogos: Enter ejecuta la acción principal
     // y Escape cancela. Envolver el marco aquí evita repetirlo en cada modal.
@@ -180,6 +182,34 @@ class AppDialogFrame extends StatelessWidget {
         return KeyEventResult.ignored;
       },
       child: frame,
+    );
+  }
+
+  /// Con dos acciones se reparten en fila (la principal con más espacio); con
+  /// una sola ocupa todo el ancho y con más de dos se apilan.
+  static Widget _buildActions(List<Widget> actions) {
+    if (actions.length == 1) {
+      return SizedBox(width: double.infinity, child: actions.first);
+    }
+    if (actions.length == 2) {
+      return Row(
+        children: [
+          Expanded(child: actions[0]),
+          const SizedBox(width: 10),
+          Expanded(flex: 2, child: actions[1]),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < actions.length; i++)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+            child: actions[i],
+          ),
+      ],
     );
   }
 
@@ -274,65 +304,6 @@ Future<bool?> showAppFormDialog(
       cancelLabel: cancelLabel,
     ),
   );
-}
-
-class _DialogHeader extends StatelessWidget {
-  const _DialogHeader({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.accent,
-  });
-
-  final String title;
-  final String? subtitle;
-  final IconData? icon;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ],
-    );
-
-    if (icon == null) return text;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.12),
-            borderRadius: AppRadius.inputBorder,
-          ),
-          child: Icon(icon, size: 21, color: accent),
-        ),
-        const SizedBox(width: AppSpace.md),
-        Expanded(child: text),
-      ],
-    );
-  }
 }
 
 class _AppFormDialog extends StatefulWidget {
