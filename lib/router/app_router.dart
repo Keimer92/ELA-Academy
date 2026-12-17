@@ -168,6 +168,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   final _logoutSentinel = Object();
   List<Map<String, dynamic>> _allUsers = [];
   Timer? _updateTimer;
+  Timer? _authRefreshTimer;
 
   /// Etiqueta de versión (nombre + build) leída de `pubspec.yaml`.
   late final Future<String> _versionLabel = AppVersion.loadLabel();
@@ -181,6 +182,37 @@ class _AppShellState extends ConsumerState<AppShell> {
     // Comprobación silenciosa al arrancar: se retrasa para no competir con la
     // carga inicial ni interrumpir al usuario en el primer segundo.
     _updateTimer = Timer(const Duration(seconds: 4), _checkUpdatesOnStart);
+    dataChangeCallbacks.add(_onDataChanged);
+  }
+
+  /// Si la fila del usuario de la sesión cambia en la base (por ejemplo al
+  /// recibir del servidor un cambio de nombre de usuario hecho en otro equipo),
+  /// `authStateProvider` se queda con el valor cargado al iniciar sesión y la
+  /// barra superior seguiría mostrando el nombre y el avatar viejos. Se relee
+  /// la sesión cuando cambian los datos.
+  void _onDataChanged() {
+    _authRefreshTimer?.cancel();
+    _authRefreshTimer = Timer(const Duration(milliseconds: 350), _refreshAuthUser);
+  }
+
+  Future<void> _refreshAuthUser() async {
+    if (!mounted) return;
+    final current = ref.read(authStateProvider);
+    if (current == null) return;
+    final fresh = await checkAuth();
+    if (!mounted) return;
+    if (fresh == null) {
+      ref.read(authStateProvider.notifier).state = null;
+      return;
+    }
+    final changed = fresh.id != current.id ||
+        fresh.username != current.username ||
+        fresh.role != current.role ||
+        fresh.teacherId != current.teacherId ||
+        fresh.permissions.join(',') != current.permissions.join(',');
+    if (!changed) return;
+    ref.read(authStateProvider.notifier).state = fresh;
+    await storeAuth(fresh.id, fresh.username, fresh.role);
   }
 
   Future<void> _checkUpdatesOnStart() async {
@@ -195,6 +227,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void dispose() {
     _updateTimer?.cancel();
+    _authRefreshTimer?.cancel();
+    dataChangeCallbacks.remove(_onDataChanged);
     super.dispose();
   }
 
