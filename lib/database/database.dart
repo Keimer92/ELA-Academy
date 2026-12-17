@@ -154,16 +154,34 @@ Future<void> _migrateLegacyAppDir(Directory target, Directory legacy) async {
   try {
     await target.parent.create(recursive: true);
     await legacy.rename(target.path);
+    await _removeStaleShm(target);
     await _linkLegacyToTarget(legacy, target);
     return;
   } catch (_) {}
   try {
     await _copyDirectory(legacy, target);
     if (await target.exists()) {
+      await _removeStaleShm(target);
       try {
         await legacy.delete(recursive: true);
       } catch (_) {}
       await _linkLegacyToTarget(legacy, target);
+    }
+  } catch (_) {}
+}
+
+/// Elimina los `-shm` que quedaron de una carpeta antigua. El `-shm` es el
+/// índice mmap de SQLite para el WAL: si se mueve/copia con un tamaño o
+/// cabecera inconsistente, abrir la base puede provocar SIGBUS. SQLite lo
+/// reconstruye solo a partir del `.db` y del `-wal`.
+Future<void> _removeStaleShm(Directory dir) async {
+  try {
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is File && entity.path.endsWith('.db-shm')) {
+        try {
+          await entity.delete();
+        } catch (_) {}
+      }
     }
   } catch (_) {}
 }
@@ -232,7 +250,16 @@ Future<void> _migrateLegacyDb(String newPath) async {
   if (File(newPath).existsSync()) return;
   for (final legacyPath in await _legacyDbPaths()) {
     if (!File(legacyPath).existsSync()) continue;
-    for (final suffix in ['', '-wal', '-shm']) {
+    // El `-shm` no se migra: es un índice transitorio mmap que SQLite
+    // reconstruye desde el `-wal`; moverlo puede dejar un tamaño inconsistente
+    // y hacer que la primera apertura termine en SIGBUS.
+    final staleShm = File('$newPath-shm');
+    if (await staleShm.exists()) {
+      try {
+        await staleShm.delete();
+      } catch (_) {}
+    }
+    for (final suffix in ['', '-wal']) {
       final src = File('$legacyPath$suffix');
       if (!src.existsSync()) continue;
       try {
