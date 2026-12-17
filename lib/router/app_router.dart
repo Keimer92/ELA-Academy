@@ -86,6 +86,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
 
   return GoRouter(
+    navigatorKey: appNavigatorKey,
     refreshListenable: notifier,
     initialLocation: '/welcome',
     redirect: (context, state) {
@@ -189,8 +190,12 @@ class _AppShellState extends ConsumerState<AppShell> {
         .read(whatsAppStateProvider.notifier)
         .receiptSentStream
         .listen((studentName) {
-      if (!mounted) return;
-      AppSnack.success(context, 'Recibo enviado por WhatsApp a $studentName');
+      final snackCtx = appNavigatorKey.currentContext;
+      if (snackCtx == null || !snackCtx.mounted) return;
+      AppSnack.success(
+        snackCtx,
+        'Recibo enviado por WhatsApp a $studentName',
+      );
     });
   }
 

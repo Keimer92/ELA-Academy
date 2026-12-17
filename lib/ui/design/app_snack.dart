@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
 
+/// Navigator raíz de la app: permite mostrar toasts desde lugares sin
+/// `BuildContext` propio (p. ej. eventos de servicios) usando este contexto.
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 enum _SnackTone { success, error, info, warning }
 
 /// Notificaciones flotantes unificadas de la app.

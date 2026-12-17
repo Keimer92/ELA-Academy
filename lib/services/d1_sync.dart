@@ -501,14 +501,22 @@ class D1SyncEngine {
       pushedByTable[spec.name] = payload.length;
     }
 
-    final deletionRows = d.select('SELECT table_name, sync_id FROM sync_deletions');
+    final deletionRows = d.select(
+      'SELECT table_name, sync_id, deleted_at FROM sync_deletions',
+    );
     final deletions = <Map<String, dynamic>>[];
+    final sentDeletions = <Map<String, dynamic>>[];
     for (final row in deletionRows) {
       final table = row['table_name'] as String?;
       final sid = row['sync_id'] as String?;
       if (table == null || sid == null || sid.isEmpty) continue;
       if (!d1Tables.any((t) => t.name == table)) continue;
       deletions.add({'tabla': table, 'pk': [sid]});
+      sentDeletions.add({
+        'table': table,
+        'sync_id': sid,
+        'deleted_at': row['deleted_at'],
+      });
     }
 
     if (data.isNotEmpty || deletions.isNotEmpty) {
@@ -518,8 +526,22 @@ class D1SyncEngine {
         'data': data,
         'deletions': deletions,
       });
-      if (deletions.isNotEmpty) {
-        d.execute('DELETE FROM sync_deletions');
+      if (sentDeletions.isNotEmpty) {
+        // Borra solo las tumbas enviadas: si el usuario eliminó algo mientras
+        // el push estaba en vuelo, esa tumba nueva debe subir en el próximo
+        // sync (antes se hacía DELETE FROM sync_deletions y se perdía).
+        final delStmt = d.prepare(
+          'DELETE FROM sync_deletions '
+          'WHERE table_name = ? AND sync_id = ? AND deleted_at = ?',
+        );
+        for (final sent in sentDeletions) {
+          delStmt.execute([
+            sent['table'],
+            sent['sync_id'],
+            sent['deleted_at'],
+          ]);
+        }
+        delStmt.close();
       }
       await D1Config.setPushCursor(now());
     } else if (firstSync) {
@@ -780,6 +802,13 @@ class D1SyncEngine {
 
     final sid = row['sync_id'] as String?;
     if (sid == null || sid.isEmpty) return false;
+    // Si hay una eliminación local pendiente de subir, no reinsertar la fila
+    // que un pull anterior trajo de vuelta (p. ej. un pago recién borrado).
+    final pendingDeletion = d.select(
+      'SELECT 1 FROM sync_deletions WHERE table_name = ? AND sync_id = ? LIMIT 1',
+      [spec.name, sid],
+    );
+    if (pendingDeletion.isNotEmpty) return false;
     row.remove('id');
     _adoptRemoteSyncId(d, spec, row, sid);
     if (spec.name == 'grade' && !_dropDuplicateGrade(d, row, sid)) return false;

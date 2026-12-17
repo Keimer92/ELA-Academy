@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
@@ -53,6 +54,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   int _minYear = DateTime.now().year;
   int _maxYear = DateTime.now().year;
   bool _initialYearApplied = false;
+  int _loadSeq = 0;
   int? _savedYear;
   int? _filterTeacher;
   bool _defaultTeacherApplied = false;
@@ -209,6 +211,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   // ═══════════════════════════════════════════════════════
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     try {
       final results = await Future.wait([
@@ -224,7 +227,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         getSetting(BillingConfig.excludedMonthsKey),
         getSetting(BillingConfig.selectedYearKey),
       ]);
-      if (mounted) {
+      // Si mientras se consultaba se lanzó otra carga (p. ej. tras eliminar un
+      // pago), descartar esta respuesta vieja para no resucitar filas en la UI.
+      if (!mounted || seq != _loadSeq) return;
+      {
         final teachers = results[1] as List<TeacherWithCount>;
         final user = ref.read(authStateProvider);
         final ownTeacherId = user != null &&
@@ -276,7 +282,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         if (reloadForYear) await _load();
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _loading = false;
         });
@@ -1033,6 +1039,38 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         '¡Gracias!';
   }
 
+  /// En Android envía el recibo como imagen (mismo PNG que el escritorio)
+  /// compartiéndolo con WhatsApp; si falla el render cae al texto prellenado.
+  Future<bool> _sendAndroidReceipt(
+    List<PaymentWithStudent> payments,
+    String phone,
+  ) async {
+    final msg = await _receiptMessage(payments);
+    try {
+      final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
+      final receivedBy = (await getSetting('received_by')) ?? '';
+      final fineAmount =
+          double.tryParse(((await getSetting('fine_per_week')) ?? '').trim()) ??
+              0;
+      final pngBytes = await ReceiptRenderer.renderToPng(
+        payments: payments,
+        schoolName: schoolName,
+        receivedBy: receivedBy,
+        fineAmount: fineAmount,
+      );
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await file.writeAsBytes(pngBytes);
+      final ok = await shareWhatsappImage(file.path, msg, phone: phone);
+      if (ok) return true;
+    } catch (e) {
+      debugPrint('[WA_ANDROID] No se pudo compartir la imagen: $e');
+    }
+    return openWhatsappChat(phone, msg);
+  }
+
   /// En Android, tras registrar un pago pregunta si se abre WhatsApp (la app
   /// del teléfono) con el recibo prellenado.
   Future<void> _promptAndroidReceipt(List<int> ids) async {
@@ -1058,8 +1096,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       icon: Icons.chat_outlined,
     );
     if (ok != true) return;
-    final msg = await _receiptMessage(payments);
-    final opened = await openWhatsappChat(phone, msg);
+    final opened = await _sendAndroidReceipt(payments, phone);
     if (mounted) {
       _showSnack(opened
           ? 'Abriendo WhatsApp para ${payments.first.studentName}…'
@@ -1073,12 +1110,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       if (mounted) _showSnack('El estudiante no tiene teléfono registrado');
       return;
     }
-    final msg = await _receiptMessage([p]);
     try {
       final service = ref.read(whatsAppServiceProvider);
       if (!service.supported) {
-        // Android: abre WhatsApp con el mensaje prellenado.
-        final ok = await openWhatsappChat(phone, msg);
+        // Android: comparte la imagen del recibo con WhatsApp.
+        final ok = await _sendAndroidReceipt([p], phone);
         if (mounted) {
           _showSnack(ok
               ? 'Abriendo WhatsApp para ${p.studentName}…'

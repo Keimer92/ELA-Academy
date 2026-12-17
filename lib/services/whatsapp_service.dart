@@ -500,3 +500,20 @@ Future<bool> openWhatsappChat(String phone, String message) async {
     return false;
   }
 }
+
+
+/// Comparte una imagen de recibo con WhatsApp en Android (imagen + caption).
+Future<bool> shareWhatsappImage(String imagePath, String message, {String? phone}) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    const channel = MethodChannel('ela_academy/files');
+    final ok = await channel.invokeMethod<bool>('shareWhatsappImage', {
+      'path': imagePath,
+      'text': message,
+      'number': phone == null ? '' : phone.replaceAll(RegExp(r'[^0-9]'), ''),
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}

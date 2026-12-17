@@ -1,5 +1,6 @@
 package com.keimerlabs.ela_academy
 
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -64,6 +65,20 @@ class MainActivity : FlutterActivity() {
                             result.success(openWhatsapp(number, text))
                         } catch (e: Exception) {
                             result.error("open_failed", e.message, null)
+                        }
+                    }
+                    "shareWhatsappImage" -> {
+                        val path = call.argument<String>("path")
+                        val text = call.argument<String>("text") ?: ""
+                        val number = call.argument<String>("number") ?: ""
+                        if (path.isNullOrEmpty()) {
+                            result.error("bad_args", "path es obligatorio", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            result.success(shareWhatsappImage(File(path), text, number))
+                        } catch (e: Exception) {
+                            result.error("share_failed", e.message, null)
                         }
                     }
                     "saveToDownloads" -> {
@@ -194,6 +209,38 @@ class MainActivity : FlutterActivity() {
         }
         startActivity(intent)
         return true
+    }
+
+    /// Comparte la imagen del recibo con WhatsApp (imagen + caption).
+    private fun shareWhatsappImage(file: File, text: String, number: String): Boolean {
+        if (!file.exists()) return false
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val pkg = packages.firstOrNull { p ->
+            try {
+                packageManager.getPackageInfo(p, 0)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } ?: return false
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, text)
+            val clean = number.replace(Regex("[^0-9]"), "")
+            if (clean.isNotEmpty()) putExtra("jid", "$clean@s.whatsapp.net")
+            clipData = ClipData.newUri(contentResolver, "recibo", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            setPackage(pkg)
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /// Abre WhatsApp con el chat del número y el mensaje prellenado.

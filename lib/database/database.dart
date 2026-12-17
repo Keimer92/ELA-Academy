@@ -1783,8 +1783,8 @@ Future<List<PaymentWithStudent>> getPayments() async {
   final d = await getDb();
   return d
       .select(
-        'SELECT p.*, s.name as student_name FROM payment p '
-        'JOIN student s ON s.id = p.student_id '
+        'SELECT p.*, s.name as student_name, s.phone as student_phone '
+        'FROM payment p JOIN student s ON s.id = p.student_id '
         'ORDER BY p.year DESC, p.payment_date DESC',
       )
       .map(
@@ -1807,6 +1807,7 @@ Future<List<PaymentWithStudent>> getPayments() async {
           deletedAt: r['deleted_at'] as String?,
           whatsappPending: (r['whatsapp_pending'] as num?)?.toInt() ?? 0,
           studentName: r['student_name'] as String,
+          studentPhone: r['student_phone'] as String?,
         ),
       )
       .toList();
