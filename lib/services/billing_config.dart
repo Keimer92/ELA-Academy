@@ -8,6 +8,8 @@ import 'dart:convert';
 class BillingConfig {
   static const String priceOverridesKey = 'monthly_price_overrides';
   static const String excludedMonthsKey = 'billing_excluded_months';
+  /// Último año elegido manualmente en el selector de Pagos.
+  static const String selectedYearKey = 'payments_year';
 
   static Map<int, double> parsePriceOverrides(String? raw) {
     if (raw == null || raw.trim().isEmpty) return {};

@@ -50,6 +50,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   int _minYear = DateTime.now().year;
   int _maxYear = DateTime.now().year;
   bool _initialYearApplied = false;
+  int? _savedYear;
   int? _filterTeacher;
   bool _defaultTeacherApplied = false;
   GoRouter? _router;
@@ -218,6 +219,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         loadAllExpenses(),
         getSetting(BillingConfig.priceOverridesKey),
         getSetting(BillingConfig.excludedMonthsKey),
+        getSetting(BillingConfig.selectedYearKey),
       ]);
       if (mounted) {
         final teachers = results[1] as List<TeacherWithCount>;
@@ -248,6 +250,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           _expensesMap = results[7] as Map<int, List<MonthlyExpenseRecord>>;
           _priceOverrides = BillingConfig.parsePriceOverrides(results[8] as String?);
           _excludedMonths = BillingConfig.parseExcludedMonths(results[9] as String?);
+          _savedYear = int.tryParse((results[10] as String?)?.trim() ?? '');
           if (_selectedStudentId != null &&
               !_activeStudents.any((s) => s.id == _selectedStudentId)) {
             _selectedStudentId = null;
@@ -375,19 +378,57 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     if (_year > _maxYear) _year = _maxYear;
   }
 
-  /// Año con el que abre Pagos: el actual, salvo que no haya alumnos
-  /// facturables ese año y sí los haya en un año futuro (inscripciones del
-  /// próximo ciclo). En ese caso abre en el año de inscripción más cercano.
+  /// Indica si al año le quedan meses cobrables desde el mes actual en
+  /// adelante (descontando los meses excluidos de cobro, p. ej. diciembre
+  /// cuando se configura como mes no lectivo).
+  bool _hasBillableMonthsLeft(int year) {
+    final now = DateTime.now();
+    if (year < now.year) return false;
+    if (year > now.year) {
+      for (var i = 0; i < 12; i++) {
+        if (!_isMonthExcluded(i)) return true;
+      }
+      return false;
+    }
+    for (var i = now.month - 1; i < 12; i++) {
+      if (!_isMonthExcluded(i)) return true;
+    }
+    return false;
+  }
+
+  /// Año con el que abre Pagos:
+  /// 1. El último año elegido manualmente (`payments_year`) si sigue vigente
+  ///    (≥ año actual y dentro de `_maxYear`), salvo que sea el año actual y
+  ///    ya no le queden meses cobrables.
+  /// 2. Si al año actual ya no le quedan meses cobrables (todos los meses que
+  ///    faltan están excluidos o ya pasaron), se avanza al siguiente año con
+  ///    datos (inscripciones futuras o `_maxYear`).
+  /// 3. Si no hay año futuro con datos: el año actual, o si todos los alumnos
+  ///    son de un año futuro, el año de inscripción más antiguo.
   int _initialBillingYear() {
     final nowYear = DateTime.now().year;
     final enrollYears = _activeStudents
         .map((s) => DateTime.tryParse(s.enrollmentDate ?? '')?.year)
         .whereType<int>()
-        .toList();
+        .toList()
+      ..sort();
+
+    final saved = _savedYear;
+    if (saved != null && saved >= nowYear && saved <= _maxYear) {
+      if (saved > nowYear || _hasBillableMonthsLeft(nowYear)) return saved;
+    }
+
+    if (!_hasBillableMonthsLeft(nowYear) && _maxYear > nowYear) {
+      final nextEnroll = enrollYears.where((y) => y > nowYear);
+      if (nextEnroll.isNotEmpty) {
+        return nextEnroll.first.clamp(nowYear, _maxYear);
+      }
+      return (nowYear + 1).clamp(nowYear, _maxYear);
+    }
+
     if (enrollYears.isEmpty) return nowYear;
     final billableNow = enrollYears.any((y) => y <= nowYear);
     if (billableNow) return nowYear;
-    enrollYears.sort();
     return enrollYears.first.clamp(nowYear, _maxYear);
   }
 
@@ -1962,6 +2003,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       _year = next;
       _selectedStudentId = null;
     });
+    setSetting(BillingConfig.selectedYearKey, '$next').catchError((_) {});
     _load();
   }
 
