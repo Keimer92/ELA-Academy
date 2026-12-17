@@ -10,6 +10,13 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.2.5] - 2026-12-16
+
+### 🔧 Maintenance
+- Update AGENTS.md
+- Update `lib/database/database.dart`
+- Update repository files: `Contraseñas Teachers.txt`, `Plantilla/Planillas Alder 2026.xlsx`, and the `Plantillas/` directory
+
 ## [1.2.4] - 2026-12-16
 
 ### 🐛 Corregido
