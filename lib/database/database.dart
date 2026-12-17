@@ -1828,7 +1828,7 @@ String _normalizePaymentMethod(String method) {
   }
 }
 
-Future<void> createPayment({
+Future<int> createPayment({
   required int studentId,
   required double amount,
   required String date,
@@ -1868,10 +1868,12 @@ Future<void> createPayment({
       whatsappPending ? 1 : 0,
     ],
   );
+  final paymentId = d.lastInsertRowId;
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
   }
+  return paymentId;
 }
 
 Future<void> updatePayment(

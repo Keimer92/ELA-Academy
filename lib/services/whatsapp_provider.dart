@@ -32,12 +32,14 @@ class _QueueItem {
   final String? text;
   final String? imagePath;
   final String? caption;
+  final String? studentName;
   _QueueItem({
     required this.paymentIds,
     required this.number,
     this.text,
     this.imagePath,
     this.caption,
+    this.studentName,
   });
 }
 
@@ -46,6 +48,11 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   StreamSubscription<WhatsappStatus>? _sub;
   final List<_QueueItem> _queue = [];
   Timer? _processTimer;
+  final _receiptSentController = StreamController<String>.broadcast();
+
+  /// Emite el nombre del estudiante cada vez que un recibo se envía con éxito,
+  /// para que la UI muestre una notificación (toast).
+  Stream<String> get receiptSentStream => _receiptSentController.stream;
 
   // Rate limit state
   int _burstCount = 0;
@@ -130,6 +137,24 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
     _processTimer?.cancel();
     _processTimer = null;
     await _service.logout();
+  }
+
+  /// Aviso tras registrar pagos: si el envío automático está activo y hay
+  /// sesión conectada, encola los recibos pendientes sin esperar a reconectar.
+  Future<void> notifyPaymentsCreated(List<int> paymentIds) async {
+    if (!_service.supported) return;
+    try {
+      final auto = await getSetting('whatsapp_auto_send');
+      if (auto == 'false') {
+        if (paymentIds.isNotEmpty) {
+          await markWhatsappSentBatch(paymentIds);
+        }
+        return;
+      }
+    } catch (_) {}
+    if (state.status != 'connected') return;
+    await _processPendingPayments();
+    _ensureProcessing();
   }
 
   bool get supported => _service.supported;
@@ -243,6 +268,10 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
       if (item.paymentIds.isNotEmpty) {
         await markWhatsappSentBatch(item.paymentIds);
+        final name = item.studentName?.trim() ?? '';
+        if (!_receiptSentController.isClosed) {
+          _receiptSentController.add(name.isEmpty ? 'el estudiante' : name);
+        }
       }
     } catch (e) {
       debugPrint('[WA_QUEUE] Error enviando: $e');
@@ -253,8 +282,14 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
   // ── Cargar pagos pendientes ──
 
+  bool _loadingPending = false;
+
   Future<void> _processPendingPayments() async {
+    if (_loadingPending) return;
+    _loadingPending = true;
     try {
+      final auto = await getSetting('whatsapp_auto_send');
+      if (auto == 'false') return;
       final groups = await getPendingWhatsappPaymentsGrouped();
       if (groups.isEmpty) return;
       final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
@@ -283,7 +318,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
               );
               final tempDir = Directory.systemTemp;
               final tempFile = File(
-                '${tempDir.path}\\receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
+                '${tempDir.path}${Platform.pathSeparator}receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
               );
               await tempFile.writeAsBytes(pngBytes);
               _queue.add(_QueueItem(
@@ -291,6 +326,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
                 number: phone,
                 imagePath: tempFile.path,
                 caption: 'Recibo de pago - $schoolName',
+                studentName: first.studentName,
               ));
               sent = true;
             } catch (e) {
@@ -302,6 +338,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
               paymentIds: ids,
               number: phone,
               text: _buildMultiText(group, schoolName),
+              studentName: first.studentName,
             ));
           }
         } else {
@@ -311,11 +348,15 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
               paymentIds: [p.id],
               number: phone,
               text: _buildText(p, schoolName, _warmupCount),
+              studentName: p.studentName,
             ));
           }
         }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _loadingPending = false;
+    }
   }
 
   /// Un solo mensaje para el pago de varios meses.
@@ -370,6 +411,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   void dispose() {
     _sub?.cancel();
     _processTimer?.cancel();
+    _receiptSentController.close();
     super.dispose();
   }
 }

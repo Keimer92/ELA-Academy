@@ -651,11 +651,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         lockMonth: single,
         getFineForMonth: _getFineForMonth,
         onSubmit: (amount, discount, date, method, selectedMonths, monthAmounts) async {
+          final createdIds = <int>[];
           for (var i = 0; i < selectedMonths.length; i++) {
             final m = selectedMonths[i];
             final idx = _months.indexOf(m);
             final fine = _getFineForMonth(idx, _year);
-            await createPayment(
+            createdIds.add(await createPayment(
               studentId: student.id,
               amount: monthAmounts[m] ?? _priceForMonth(idx),
               date: date,
@@ -666,7 +667,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               discount: i == 0 ? discount : 0,
               fine: fine,
               whatsappPending: true,
-            );
+            ));
+          }
+          if (createdIds.isNotEmpty) {
+            ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated(createdIds);
           }
           if (mounted) _showSnack('Pago registrado');
           await _load();
@@ -721,7 +725,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         basePrice: basePrice,
         fine: fine,
         onSubmit: (amount, discount, date, method) async {
-          await createPayment(
+          final id = await createPayment(
             studentId: student.id,
             amount: amount,
             date: date,
@@ -733,6 +737,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             fine: fine,
             whatsappPending: true,
           );
+          ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated([id]);
           if (mounted) _showSnack('Pago registrado');
           await _load();
         },

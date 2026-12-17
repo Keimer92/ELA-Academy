@@ -92,7 +92,7 @@
 
 - Dart parses stdout lines and emits state via Riverpod
 - Engine session auth is stored in `{app_data_dir}/whatsapp_auth/`
-- Auto-send pending receipts: `WhatsAppStateNotifier._processPendingPayments()` runs on `status == 'connected'`
+- Auto-send pending receipts: `WhatsAppStateNotifier._processPendingPayments()` corre al conectar (`status == 'connected'`) **y** al registrar pagos: `createPayment()` devuelve el id y `payments_page.dart` (modal normal, pago rápido) y la importación en `students_page.dart` llaman `notifyPaymentsCreated(ids)`, que respeta el toggle `whatsapp_auto_send` (si está en `'false'` limpia `whatsapp_pending`), encola los recibos sin esperar reconexión y está protegido contra ejecuciones simultáneas con `_loadingPending`. Al enviarse un recibo con éxito, el notifier emite el nombre del estudiante por `receiptSentStream` y `_AppShellState` (en `app_router.dart`) muestra el toast `AppSnack.success('Recibo enviado por WhatsApp a …')`
 - UI: no hay página de WhatsApp; todo se gestiona desde el dropdown del botón del topbar (`whatsapp_topbar_button.dart`). El QR del motor es texto plano (`QR:2@...`), así que se renderiza con `QrImageView` (fallback) y solo usa `Image.memory` si viene como `data:image/`. El archivo `whatsapp_page.dart` fue eliminado.
 
 ### WhatsApp — motor canónico y cómo lo integra Compass

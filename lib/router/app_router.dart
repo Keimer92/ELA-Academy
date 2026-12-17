@@ -12,6 +12,7 @@ import '../services/auth_service.dart';
 import '../services/avatar_store.dart';
 import '../services/sync_provider.dart';
 import '../services/update_service.dart';
+import '../services/whatsapp_provider.dart';
 import '../services/welcome_store.dart';
 import '../ui/components/brand_icons.dart';
 import '../ui/components/receipt_template.dart';
@@ -169,6 +170,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   List<Map<String, dynamic>> _allUsers = [];
   Timer? _updateTimer;
   Timer? _authRefreshTimer;
+  StreamSubscription<String>? _waReceiptSub;
 
   /// Etiqueta de versión (nombre + build) leída de `pubspec.yaml`.
   late final Future<String> _versionLabel = AppVersion.loadLabel();
@@ -183,6 +185,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     // carga inicial ni interrumpir al usuario en el primer segundo.
     _updateTimer = Timer(const Duration(seconds: 4), _checkUpdatesOnStart);
     dataChangeCallbacks.add(_onDataChanged);
+    _waReceiptSub = ref
+        .read(whatsAppStateProvider.notifier)
+        .receiptSentStream
+        .listen((studentName) {
+      if (!mounted) return;
+      AppSnack.success(context, 'Recibo enviado por WhatsApp a $studentName');
+    });
   }
 
   /// Si la fila del usuario de la sesión cambia en la base (por ejemplo al
@@ -228,6 +237,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   void dispose() {
     _updateTimer?.cancel();
     _authRefreshTimer?.cancel();
+    _waReceiptSub?.cancel();
     dataChangeCallbacks.remove(_onDataChanged);
     super.dispose();
   }

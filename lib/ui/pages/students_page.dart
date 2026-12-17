@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/whatsapp_provider.dart';
 import '../components/country_phone_field.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_badge.dart';
@@ -2150,6 +2151,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final existingPayments = await getPayments();
     final paymentSeen = existingPayments.map((p) => '${p.studentId}|${p.month}|${p.year}').toSet();
 
+    final waCreatedIds = <int>[];
     for (final item in _importRows) {
       if (item.studentErrors.isNotEmpty) continue;
       if (!item.hasPayment) continue;
@@ -2170,7 +2172,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       paymentSeen.add(payKey);
 
       try {
-        await createPayment(
+        final payId = await createPayment(
           studentId: studentId,
           amount: double.parse((d['amount'] ?? '').replaceAll(',', '.')),
           date: DateTime.now().toIso8601String().split('T')[0],
@@ -2179,6 +2181,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           year: int.parse(d['year'] ?? ''),
           whatsappPending: true,
         );
+        waCreatedIds.add(payId);
         paymentSuccess++;
       } catch (e) {
         paymentErrorsCount++;
@@ -2186,6 +2189,11 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       }
     }
 
+    if (waCreatedIds.isNotEmpty) {
+      ref
+          .read(whatsAppStateProvider.notifier)
+          .notifyPaymentsCreated(waCreatedIds);
+    }
     _importProcessing = false;
     _importResult = {
       'success': studentSuccess,
