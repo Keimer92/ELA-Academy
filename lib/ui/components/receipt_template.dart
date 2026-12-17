@@ -394,31 +394,40 @@ class _ReceiptCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: cardWidth,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: Colors.black, width: 3),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 14),
-            _buildField('Recibí de:', student),
-            const SizedBox(height: 14),
-            _buildAmountField(),
-            const SizedBox(height: 14),
-            _buildField('Por concepto de:', concept),
-            const SizedBox(height: 32),
-            _buildSignatures(),
-            const SizedBox(height: 18),
-            _buildNotice(),
-          ],
+    // DefaultTextStyle explícito: el recibo también se renderiza en un
+    // OverlayEntry aislado (para el PNG de WhatsApp), donde el estilo de
+    // respaldo de Flutter pinta subrayado amarillo doble en los textos.
+    return DefaultTextStyle(
+      style: const TextStyle(
+        color: Colors.black,
+        decoration: TextDecoration.none,
+      ),
+      child: SizedBox(
+        width: cardWidth,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: Colors.black, width: 3),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(),
+              const SizedBox(height: 14),
+              _buildField('Recibí de:', student),
+              const SizedBox(height: 14),
+              _buildAmountField(),
+              const SizedBox(height: 14),
+              _buildField('Por concepto de:', concept),
+              const SizedBox(height: 32),
+              _buildSignatures(),
+              const SizedBox(height: 18),
+              _buildNotice(),
+            ],
+          ),
         ),
       ),
     );
@@ -622,7 +631,11 @@ class _ReceiptCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black54),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: Colors.black,
+                height: 1.1,
+              ),
             ),
             const SizedBox(height: 2),
             Container(height: 2, color: Colors.black87),

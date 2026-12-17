@@ -185,8 +185,8 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _logoUrl = logo;
           _unlimitedPrepay = prepay == 'true';
           _dailyLimitCtrl.text = waLimit ?? '100';
-          _hourStartCtrl.text = waHStart ?? '8';
-          _hourEndCtrl.text = waHEnd ?? '20';
+          _hourStartCtrl.text = waHStart ?? '0';
+          _hourEndCtrl.text = waHEnd ?? '24';
           _imageReceipts = waImg != 'false';
           _hideSyncIcon = hideSync == 'true';
           _loading = false;

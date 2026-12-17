@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,8 @@ import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/billing_config.dart';
 import '../../services/whatsapp_provider.dart';
+import '../../services/whatsapp_service.dart';
+import '../components/brand_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
 import '../components/receipt_viewer.dart';
@@ -707,14 +710,15 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               year: _year,
               discount: i == 0 ? discount : 0,
               fine: fine,
-              whatsappPending: true,
+              whatsappPending: !Platform.isAndroid,
             ));
           }
-          if (createdIds.isNotEmpty) {
+          if (!Platform.isAndroid && createdIds.isNotEmpty) {
             ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated(createdIds);
           }
           if (mounted) _showSnack('Pago registrado');
           await _load();
+          if (Platform.isAndroid) await _promptAndroidReceipt(createdIds);
         },
       ),
     );
@@ -776,11 +780,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             year: _year,
             discount: discount,
             fine: fine,
-            whatsappPending: true,
+            whatsappPending: !Platform.isAndroid,
           );
-          ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated([id]);
+          if (!Platform.isAndroid) {
+            ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated([id]);
+          }
           if (mounted) _showSnack('Pago registrado');
           await _load();
+          if (Platform.isAndroid) await _promptAndroidReceipt([id]);
         },
       ),
     );
@@ -1002,25 +1009,93 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
+  /// Texto del recibo para WhatsApp (el mismo estilo que el envío automático).
+  Future<String> _receiptMessage(List<PaymentWithStudent> payments) async {
+    final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
+    final first = payments.first;
+    final amount = payments.fold<double>(0, (s, p) => s + p.amount);
+    final discount = payments.fold<double>(0, (s, p) => s + p.discount);
+    final fine = payments.fold<double>(0, (s, p) => s + p.fine);
+    final total = amount - discount + fine;
+    final months = payments
+        .map((p) => '${p.month ?? ''} ${p.year ?? ''}'.trim())
+        .where((m) => m.isNotEmpty)
+        .join(', ');
+    return '💳 *$schoolName*\n\n'
+        'Su pago ha sido registrado con éxito\n\n'
+        'Alumno: ${first.studentName}\n'
+        'Importe: C\$${amount.toStringAsFixed(2)}\n'
+        'Dcto: C\$${discount.toStringAsFixed(2)}\n'
+        'Recargo: C\$${fine.toStringAsFixed(2)}\n'
+        'Total: C\$${total.toStringAsFixed(2)}\n'
+        'Periodo: $months\n'
+        'Fecha: ${formatDate(first.paymentDate)}\n\n'
+        '¡Gracias!';
+  }
+
+  /// En Android, tras registrar un pago pregunta si se abre WhatsApp (la app
+  /// del teléfono) con el recibo prellenado.
+  Future<void> _promptAndroidReceipt(List<int> ids) async {
+    if (!Platform.isAndroid || ids.isEmpty) return;
+    if (!mounted) return;
+    await _load();
+    if (!mounted) return;
+    final payments = ids
+        .map((id) => _allPayments.firstWhereOrNull((p) => p.id == id))
+        .whereType<PaymentWithStudent>()
+        .toList();
+    if (payments.isEmpty) return;
+    final phone = payments.first.studentPhone;
+    if (phone == null || phone.trim().isEmpty) return;
+    final ok = await ConfirmDialog.show(
+      context,
+      title: '¿Enviar recibo por WhatsApp?',
+      message:
+          'Se abrirá WhatsApp en este teléfono con el recibo de ${payments.first.studentName} listo para enviar.',
+      confirmText: 'Enviar',
+      cancelText: 'No enviar',
+      isDestructive: false,
+      icon: Icons.chat_outlined,
+    );
+    if (ok != true) return;
+    final msg = await _receiptMessage(payments);
+    final opened = await openWhatsappChat(phone, msg);
+    if (mounted) {
+      _showSnack(opened
+          ? 'Abriendo WhatsApp para ${payments.first.studentName}…'
+          : 'No se pudo abrir WhatsApp');
+    }
+  }
+
   Future<void> _resendReceipt(PaymentWithStudent p) async {
     final phone = p.studentPhone;
-    if (phone == null || phone.trim().isEmpty) return;
-    final schoolName = await getSetting('school_name');
-    final name = schoolName ?? 'ELA Academy';
-    final msg = '📌 *$name*\n\n'
-        '✅ *Pago registrado*\n\n'
-        'Estudiante: ${p.studentName}\n'
-        'Monto: C\$${p.amount.toStringAsFixed(2)}\n'
-        'Descuento: C\$${p.discount.toStringAsFixed(2)}\n'
-        'Recargo: C\$${p.fine.toStringAsFixed(2)}\n'
-        'Total: C\$${(p.amount - p.discount + p.fine).toStringAsFixed(2)}\n'
-        'Mes: ${p.month ?? ''}\n'
-        'Fecha: ${formatDate(p.paymentDate)}\n\n'
-        'Gracias.';
+    if (phone == null || phone.trim().isEmpty) {
+      if (mounted) _showSnack('El estudiante no tiene teléfono registrado');
+      return;
+    }
+    final msg = await _receiptMessage([p]);
     try {
       final service = ref.read(whatsAppServiceProvider);
-      await service.sendMessage(phone, msg);
-      if (mounted) _showSnack('Comprobante reenviado a ${p.studentName}');
+      if (!service.supported) {
+        // Android: abre WhatsApp con el mensaje prellenado.
+        final ok = await openWhatsappChat(phone, msg);
+        if (mounted) {
+          _showSnack(ok
+              ? 'Abriendo WhatsApp para ${p.studentName}…'
+              : 'No se pudo abrir WhatsApp');
+        }
+        return;
+      }
+      final wa = ref.read(whatsAppStateProvider);
+      if (wa.status != 'connected') {
+        if (mounted) _showSnack('WhatsApp no está conectado');
+        return;
+      }
+      // Escritorio: reenvía por la misma cola que el envío automático para
+      // mandar el recibo en imagen con el texto de caption.
+      await markWhatsappPending(p.id);
+      await ref.read(whatsAppStateProvider.notifier).resendPayment(p.id);
+      if (mounted) _showSnack('Recibo en cola para ${p.studentName}');
     } catch (e) {
       if (mounted) _showSnack('Error: $e');
     }
@@ -1054,37 +1129,39 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: sending
-                      ? null
-                      : () async {
-                          setPageState(() => sending = true);
-                          final ok = await ReceiptTemplate.printReceipt(
-                            payment: p,
-                            schoolName: name,
-                            receivedBy: receivedBy,
-                            fineAmount: fineAmount,
-                          );
-                          setPageState(() => sending = false);
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                          if (mounted) {
-                            _showSnack(ok
-                                ? 'Recibo enviado a la impresora'
-                                : 'Error: No se pudo imprimir');
-                          }
-                        },
-                  icon: const Icon(Icons.print_outlined, size: 17),
-                  label: Text(sending ? 'Enviando...' : 'Imprimir'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              if (!Platform.isAndroid) ...[
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: sending
+                        ? null
+                        : () async {
+                            setPageState(() => sending = true);
+                            final ok = await ReceiptTemplate.printReceipt(
+                              payment: p,
+                              schoolName: name,
+                              receivedBy: receivedBy,
+                              fineAmount: fineAmount,
+                            );
+                            setPageState(() => sending = false);
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (mounted) {
+                              _showSnack(ok
+                                  ? 'Recibo enviado a la impresora'
+                                  : 'Error: No se pudo imprimir');
+                            }
+                          },
+                    icon: const Icon(Icons.print_outlined, size: 17),
+                    label: Text(sending ? 'Enviando...' : 'Imprimir'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: FilledButton.icon(
                   onPressed: sending
@@ -1094,7 +1171,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           await _resendReceipt(p);
                           setPageState(() => sending = false);
                         },
-                  icon: const Icon(Icons.chat_outlined, size: 17),
+                  icon: WhatsAppIcon(size: 17, color: Colors.white),
                   label: Text(sending ? 'Enviando...' : 'WhatsApp'),
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.green.shade700,
@@ -1339,7 +1416,28 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                if (status == 'paid') ...[
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _resendReceipt(payment!);
+                    },
+                    icon: WhatsAppIcon(size: 16, color: Colors.white),
+                    label: Text(Platform.isAndroid
+                        ? 'Enviar por WhatsApp'
+                        : 'Reenviar recibo'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(42),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 4),
                 TextButton.icon(
                   onPressed: () {
                     Navigator.of(ctx).pop();
@@ -3337,7 +3435,7 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
   double _amount = 0;
   double _discount = 0;
   String _date = '';
-  String _method = 'cash';
+  final String _method = 'cash';
   bool _submitting = false;
 
   static String _fmtAmount(double v) =>
@@ -3597,27 +3695,6 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
                           }
                         },
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Método de pago',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          _methodChip('cash', 'Efectivo', Icons.payments_outlined),
-                          _methodChip('card', 'Tarjeta', Icons.credit_card),
-                          _methodChip('transfer', 'Transferencia',
-                              Icons.account_balance_outlined),
-                          _methodChip('other', 'Otro', Icons.more_horiz),
-                        ],
-                      ),
                       const SizedBox(height: 18),
                       Row(
                         children: [
@@ -3684,27 +3761,6 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
     );
   }
 
-  Widget _methodChip(String value, String label, IconData icon) {
-    final cs = Theme.of(context).colorScheme;
-    final selected = _method == value;
-    return ChoiceChip(
-      selected: selected,
-      onSelected: (_) => setState(() => _method = value),
-      avatar: Icon(
-        icon,
-        size: 16,
-        color: selected ? cs.primary : cs.onSurfaceVariant,
-      ),
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      showCheckmark: false,
-      selectedColor: cs.primaryContainer,
-      side: BorderSide(
-        color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      visualDensity: VisualDensity.compact,
-    );
-  }
 }
 
 class _PaymentFormDialog extends StatefulWidget {
@@ -3785,9 +3841,8 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
     _discount = widget.editDiscount ?? 0;
     _discountCtrl.text = '${_discount.round()}';
     _date = widget.editDate ?? '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}';
-    _method = const {'cash', 'card', 'transfer', 'other'}.contains(widget.editMethod)
-        ? widget.editMethod!
-        : 'cash';
+    // Solo efectivo por ahora (aunque se edite un pago antiguo con otro método).
+    _method = 'cash';
     if (!widget.isEditing) {
       _selectedMonths = widget.initialMonths
           .where(widget.availableMonths.contains)
@@ -4185,27 +4240,6 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                             }
                           },
                         ),
-                        const SizedBox(height: 14),
-                        Text(
-                          'Método de pago',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _methodChip('cash', 'Efectivo', Icons.payments_outlined),
-                            _methodChip('card', 'Tarjeta', Icons.credit_card),
-                            _methodChip('transfer', 'Transferencia',
-                                Icons.account_balance_outlined),
-                            _methodChip('other', 'Otro', Icons.more_horiz),
-                          ],
-                        ),
                         const SizedBox(height: 18),
                         Row(
                           children: [
@@ -4297,27 +4331,6 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
     );
   }
 
-  Widget _methodChip(String value, String label, IconData icon) {
-    final cs = Theme.of(context).colorScheme;
-    final selected = _method == value;
-    return ChoiceChip(
-      selected: selected,
-      onSelected: (_) => setState(() => _method = value),
-      avatar: Icon(
-        icon,
-        size: 16,
-        color: selected ? cs.primary : cs.onSurfaceVariant,
-      ),
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      showCheckmark: false,
-      selectedColor: cs.primaryContainer,
-      side: BorderSide(
-        color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      visualDensity: VisualDensity.compact,
-    );
-  }
 }
 
 class _BulkExemptionDialog extends StatefulWidget {

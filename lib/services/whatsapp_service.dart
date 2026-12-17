@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../database/database.dart';
@@ -479,5 +480,23 @@ class WhatsappService {
     _process?.kill();
     _process = null;
     _statusController.close();
+  }
+}
+
+
+/// En Android no hay motor nativo: abre la app de WhatsApp con el mensaje del
+/// recibo prellenado (el usuario solo pulsa Enviar). Devuelve false si no se
+/// pudo abrir.
+Future<bool> openWhatsappChat(String phone, String message) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    const channel = MethodChannel('ela_academy/files');
+    final ok = await channel.invokeMethod<bool>('openWhatsapp', {
+      'number': phone.replaceAll(RegExp(r'[^0-9]'), ''),
+      'text': message,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
   }
 }

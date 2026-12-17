@@ -48,6 +48,8 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   StreamSubscription<WhatsappStatus>? _sub;
   final List<_QueueItem> _queue = [];
   Timer? _processTimer;
+  Timer? _dataChangeTimer;
+  final Set<int> _queuedPaymentIds = {};
   final _receiptSentController = StreamController<String>.broadcast();
 
   /// Emite el nombre del estudiante cada vez que un recibo se envía con éxito,
@@ -62,23 +64,17 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   int _dailyCount = 0;
   bool _configLoaded = false;
   int _dailyLimit = 100;
-  int _hourStart = 8;
-  int _hourEnd = 20;
+  int _hourStart = 0;
+  int _hourEnd = 24;
   bool _imageReceipts = true;
 
-  // Plantillas de mensaje para variación
+  // Plantilla del mensaje de pago (la misma que se usa como caption del
+  // recibo en imagen).
   static const _templates = [
-    '\u{1F4CC} *{school}*\n\n\u{2705} *Pago registrado*\n\n'
-        'Estudiante: {student}\nMonto: C\${amount}\n'
-        'Descuento: C\${discount}\nRecargo: C\${fine}\n'
-        'Total: C\${total}\nMes: {month}\nFecha: {date}\n\nGracias.',
     '\u{1F4B3} *{school}*\n\nSu pago ha sido registrado con \u00e9xito\n\n'
         'Alumno: {student}\nImporte: C\${amount}\n'
         'Dcto: C\${discount}\nRecargo: C\${fine}\n'
         'Total: C\${total}\nPeriodo: {month}\nFecha: {date}\n\n\u00a1Gracias!',
-    '*{school}*\n\n\u2705 Recibo de pago\n'
-        '{student}\nMonto: C\${amount} | Total: C\${total}\n'
-        '{month} - {date}\n\nSaludos.',
   ];
 
   WhatsAppStateNotifier(this._service) : super(const WhatsappStatus());
@@ -86,6 +82,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   Future<void> init() async {
     await _service.init();
     if (!_service.supported) return;
+    dataChangeCallbacks.add(_onDataChanged);
     _sub = _service.statusStream.listen((s) {
       if (mounted) {
         final prev = state.status;
@@ -96,6 +93,19 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
       }
     });
     state = _service.lastStatus;
+  }
+
+  /// Tras cualquier cambio local o recibido por sync (p. ej. un pago
+  /// registrado en otra máquina o en Android con `whatsapp_pending = 1`),
+  /// se revisan los pendientes para enviarlos desde esta máquina.
+  void _onDataChanged() {
+    if (!mounted || !_service.supported) return;
+    _dataChangeTimer?.cancel();
+    _dataChangeTimer = Timer(const Duration(milliseconds: 600), () async {
+      if (!mounted || !_service.supported || state.status != 'connected') return;
+      await _processPendingPayments();
+      _ensureProcessing();
+    });
   }
 
   Future<void> start() async {
@@ -134,6 +144,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
   Future<void> logout() async {
     _queue.clear();
+    _queuedPaymentIds.clear();
     _processTimer?.cancel();
     _processTimer = null;
     await _service.logout();
@@ -268,6 +279,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
       if (item.paymentIds.isNotEmpty) {
         await markWhatsappSentBatch(item.paymentIds);
+        _queuedPaymentIds.removeAll(item.paymentIds);
         final name = item.studentName?.trim() ?? '';
         if (!_receiptSentController.isClosed) {
           _receiptSentController.add(name.isEmpty ? 'el estudiante' : name);
@@ -284,12 +296,23 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
   bool _loadingPending = false;
 
-  Future<void> _processPendingPayments() async {
+  /// Reenvía manualmente el recibo de un pago ya marcado como pendiente
+  /// (`markWhatsappPending`), aunque el envío automático esté desactivado.
+  Future<void> resendPayment(int paymentId) async {
+    if (!_service.supported) return;
+    if (state.status != 'connected') return;
+    await _processPendingPayments(force: true);
+    _ensureProcessing();
+  }
+
+  Future<void> _processPendingPayments({bool force = false}) async {
     if (_loadingPending) return;
     _loadingPending = true;
     try {
-      final auto = await getSetting('whatsapp_auto_send');
-      if (auto == 'false') return;
+      if (!force) {
+        final auto = await getSetting('whatsapp_auto_send');
+        if (auto == 'false') return;
+      }
       final groups = await getPendingWhatsappPaymentsGrouped();
       if (groups.isEmpty) return;
       final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
@@ -297,60 +320,59 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
       final fineAmount =
           double.tryParse(((await getSetting('fine_per_week')) ?? '').trim()) ?? 0;
 
-      for (final group in groups) {
+      for (final rawGroup in groups) {
+        // Evita encolar dos veces el mismo pago si coinciden dos disparadores
+        // (registro local, cambio de datos o reconexión).
+        final group = rawGroup
+            .where((p) => !_queuedPaymentIds.contains(p.id))
+            .toList();
+        if (group.isEmpty) continue;
         final first = group.first;
         final phone = first.studentPhone;
         if (phone == null || phone.trim().isEmpty) continue;
 
         final ids = group.map((p) => p.id).toList();
+        _queuedPaymentIds.addAll(ids);
 
-        if (group.length >= 2) {
-          // Varios meses: un solo recibo (imagen o un único texto). Nunca se
-          // manda un mensaje por mes para no saturar WhatsApp.
-          var sent = false;
-          if (_imageReceipts) {
-            try {
-              final pngBytes = await ReceiptRenderer.renderToPng(
-                payments: group,
-                schoolName: schoolName,
-                receivedBy: receivedBy,
-                fineAmount: fineAmount,
-              );
-              final tempDir = Directory.systemTemp;
-              final tempFile = File(
-                '${tempDir.path}${Platform.pathSeparator}receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
-              );
-              await tempFile.writeAsBytes(pngBytes);
-              _queue.add(_QueueItem(
-                paymentIds: ids,
-                number: phone,
-                imagePath: tempFile.path,
-                caption: 'Recibo de pago - $schoolName',
-                studentName: first.studentName,
-              ));
-              sent = true;
-            } catch (e) {
-              debugPrint('[WA_IMAGE] Error generando imagen: $e');
-            }
-          }
-          if (!sent) {
+        // Un solo recibo por grupo (uno o varios meses): imagen del recibo
+        // (como en la vista previa) con el mensaje de pago como caption. Si
+        // la imagen falla o está desactivada, se envía solo el texto.
+        final text = group.length >= 2
+            ? _buildMultiText(group, schoolName)
+            : _buildText(first, schoolName, _warmupCount);
+        var queued = false;
+        if (_imageReceipts) {
+          try {
+            final pngBytes = await ReceiptRenderer.renderToPng(
+              payments: group,
+              schoolName: schoolName,
+              receivedBy: receivedBy,
+              fineAmount: fineAmount,
+            );
+            final tempDir = Directory.systemTemp;
+            final tempFile = File(
+              '${tempDir.path}${Platform.pathSeparator}receipt_wa_${DateTime.now().millisecondsSinceEpoch}.png',
+            );
+            await tempFile.writeAsBytes(pngBytes);
             _queue.add(_QueueItem(
               paymentIds: ids,
               number: phone,
-              text: _buildMultiText(group, schoolName),
+              imagePath: tempFile.path,
+              caption: text,
               studentName: first.studentName,
             ));
+            queued = true;
+          } catch (e) {
+            debugPrint('[WA_IMAGE] Error generando imagen: $e');
           }
-        } else {
-          // Un solo mes: texto
-          for (final p in group) {
-            _queue.add(_QueueItem(
-              paymentIds: [p.id],
-              number: phone,
-              text: _buildText(p, schoolName, _warmupCount),
-              studentName: p.studentName,
-            ));
-          }
+        }
+        if (!queued) {
+          _queue.add(_QueueItem(
+            paymentIds: ids,
+            number: phone,
+            text: text,
+            studentName: first.studentName,
+          ));
         }
       }
     } catch (_) {
@@ -372,24 +394,24 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
     final total = amount - discount + fine;
 
     final buffer = StringBuffer()
-      ..writeln('📌 *$schoolName*')
+      ..writeln('💳 *$schoolName*')
       ..writeln()
-      ..writeln('✅ *Pago registrado*')
+      ..writeln('Su pago ha sido registrado con éxito')
       ..writeln()
-      ..writeln('Estudiante: ${first.studentName}')
-      ..writeln('Meses: $months')
-      ..writeln('Monto: C\$${amount.toStringAsFixed(2)}');
+      ..writeln('Alumno: ${first.studentName}')
+      ..writeln('Importe: C\$${amount.toStringAsFixed(2)}');
     if (discount > 0) {
-      buffer.writeln('Descuento: C\$${discount.toStringAsFixed(2)}');
+      buffer.writeln('Dcto: C\$${discount.toStringAsFixed(2)}');
     }
     if (fine > 0) {
       buffer.writeln('Recargo: C\$${fine.toStringAsFixed(2)}');
     }
     buffer
       ..writeln('Total: C\$${total.toStringAsFixed(2)}')
+      ..writeln('Periodo: $months')
       ..writeln('Fecha: ${formatDate(first.paymentDate)}')
       ..writeln()
-      ..write('Gracias.');
+      ..write('¡Gracias!');
     return buffer.toString();
   }
 
@@ -409,6 +431,8 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
 
   @override
   void dispose() {
+    dataChangeCallbacks.remove(_onDataChanged);
+    _dataChangeTimer?.cancel();
     _sub?.cancel();
     _processTimer?.cancel();
     _receiptSentController.close();

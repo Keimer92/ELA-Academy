@@ -2,6 +2,7 @@ package com.keimerlabs.ela_academy
 
 import android.content.ContentValues
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -50,6 +51,19 @@ class MainActivity : FlutterActivity() {
                             } else {
                                 result.error("open_failed", e.message, null)
                             }
+                        }
+                    }
+                    "openWhatsapp" -> {
+                        val number = call.argument<String>("number")
+                        val text = call.argument<String>("text") ?: ""
+                        if (number.isNullOrEmpty()) {
+                            result.error("bad_args", "number es obligatorio", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            result.success(openWhatsapp(number, text))
+                        } catch (e: Exception) {
+                            result.error("open_failed", e.message, null)
                         }
                     }
                     "saveToDownloads" -> {
@@ -180,6 +194,41 @@ class MainActivity : FlutterActivity() {
         }
         startActivity(intent)
         return true
+    }
+
+    /// Abre WhatsApp con el chat del número y el mensaje prellenado.
+    private fun openWhatsapp(number: String, text: String): Boolean {
+        val clean = number.replace(Regex("[^0-9]"), "")
+        val url = "https://wa.me/$clean?text=" + Uri.encode(text)
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val pkg = packages.firstOrNull { p ->
+            try {
+                packageManager.getPackageInfo(p, 0)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (pkg != null) {
+            val direct = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(direct)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(fallback)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun saveToDownloads(fileName: String, bytes: ByteArray): String {
