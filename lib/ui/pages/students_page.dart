@@ -500,6 +500,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   // el curso, así que no se elige aparte.
                   DropdownButtonFormField<int>(
                     key: ValueKey('curso_$cursoId'),
+                    isExpanded: true,
                     initialValue: _cursos.any((c) => c.id == cursoId) ? cursoId : null,
                     decoration: InputDecoration(
                       labelText: 'Curso',
@@ -538,6 +539,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   DropdownButtonFormField<int>(
                     key: ValueKey(
                         'teacher_$cursoId$teacherId$showAllTeachers'),
+                    isExpanded: true,
                     initialValue: teachersIn(cursoId, all: showAllTeachers)
                             .any((t) => t.id == teacherId)
                         ? teacherId
@@ -606,6 +608,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     key: ValueKey('level_$level'),
+                    isExpanded: true,
                     initialValue: _levels.any((l) => l.name == level) ? level : null,
                     decoration: const InputDecoration(
                       labelText: 'Nivel *',
@@ -622,6 +625,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: ['Masculino', 'Femenino'].contains(gender) ? gender : null,
                     decoration: const InputDecoration(
                       labelText: 'Género',
