@@ -10,6 +10,26 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.3.0] - 2026-12-20
+
+### ✨ Added
+- Show the connected WhatsApp profile in the topbar button
+- Send image receipts and enable Android WhatsApp handoff, with auto-send and notifications after payment creation
+- Persist the billing year and skip non-billable year-end entries
+- Add a student search dashboard and profile dialog to the home page
+
+### 🐛 Fixed
+- Show course modality in course names and fit dropdown labels
+- Show only Saturdays in the attendance date picker
+- Share Android receipt images while keeping sync deletions
+- Make student form dropdowns fill the available width
+- Keep the teacher selectable when changing course
+- Refresh session state when user data changes
+- Skip stale SQLite SHM files during database migration
+
+### ♻️ Changed
+- Standardize dialogs on modern modal cards
+
 ## [1.2.5] - 2026-12-16
 
 ### 🔧 Maintenance
