@@ -110,11 +110,127 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
     }
   }
 
+  /// `client_info` viene como `nombre||teléfono||foto`.
+  ({String name, String phone, String photo}) _parseClientInfo(String? raw) {
+    if (raw == null || raw.isEmpty) return (name: '', phone: '', photo: '');
+    final parts = raw.split('||');
+    return (
+      name: parts.isNotEmpty ? parts[0].trim() : '',
+      phone: parts.length > 1 ? parts[1].trim() : '',
+      photo: parts.length > 2 ? parts[2].trim() : '',
+    );
+  }
+
+  Widget _buildConnectedButton(
+    BuildContext context,
+    ThemeData theme,
+    WhatsappStatus waState,
+    Color color,
+    String name,
+    String photo,
+  ) {
+    final cs = theme.colorScheme;
+    final initial = name.isNotEmpty ? name.characters.first.toUpperCase() : '';
+    final avatar = ClipOval(
+      child: SizedBox(
+        width: 26,
+        height: 26,
+        child: photo.isNotEmpty
+            ? Image.network(
+                photo,
+                width: 26,
+                height: 26,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _avatarFallback(cs, initial, 26),
+              )
+            : _avatarFallback(cs, initial, 26),
+      ),
+    );
+
+    return GestureDetector(
+      key: _buttonKey,
+      onTap: _toggleOverlay,
+      child: Tooltip(
+        message: name.isNotEmpty ? 'WhatsApp · $name' : _statusLabel(waState.status),
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.only(left: 4, right: 10),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: theme.dividerColor),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  avatar,
+                  Positioned(
+                    bottom: -1,
+                    right: -1,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cs.surfaceContainerLow, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (name.isNotEmpty) ...[
+                const SizedBox(width: 7),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _avatarFallback(ColorScheme cs, String initial, double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: kWhatsAppGreen.withValues(alpha: 0.16), shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: initial.isNotEmpty
+          ? Text(
+              initial,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kWhatsAppGreen),
+            )
+          : WhatsAppIcon(size: 16, color: kWhatsAppGreen),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final waState = ref.watch(whatsAppStateProvider);
     final theme = Theme.of(context);
     final color = _statusColor(waState.status);
+    final info = _parseClientInfo(waState.clientInfo);
+
+    if (waState.status == 'connected' && (info.name.isNotEmpty || info.photo.isNotEmpty)) {
+      return _buildConnectedButton(context, theme, waState, color, info.name, info.photo);
+    }
 
     return GestureDetector(
       key: _buttonKey,
