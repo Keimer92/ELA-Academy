@@ -672,17 +672,19 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     );
   }
 
+  Future<DateTime?> _pickSaturday() {
+    return showDialog<DateTime>(
+      context: context,
+      builder: (_) => _SaturdayPickerDialog(
+        initialDate: DateTime.parse(_selectedDate),
+      ),
+    );
+  }
+
   Widget _datePicker(ThemeData theme) {
     return InkWell(
       onTap: () async {
-        final date = await showDatePicker(
-          context: context,
-          initialDate: DateTime.parse(_selectedDate),
-          firstDate: DateTime(2020),
-          lastDate: DateTime(2030),
-          selectableDayPredicate: (d) => d.weekday == DateTime.saturday,
-          helpText: 'Selecciona un sábado',
-        );
+        final date = await _pickSaturday();
         if (date != null) {
           setState(() {
             _selectedDate = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
@@ -1405,5 +1407,123 @@ Future<void> _printReport() async {
                   ),
                 ),
               );
+  }
+}
+
+/// Selector de fecha limitado a sábados: muestra únicamente los sábados del
+/// mes elegido, porque la asistencia solo se registra los sábados.
+class _SaturdayPickerDialog extends StatefulWidget {
+  final DateTime initialDate;
+
+  const _SaturdayPickerDialog({required this.initialDate});
+
+  @override
+  State<_SaturdayPickerDialog> createState() => _SaturdayPickerDialogState();
+}
+
+class _SaturdayPickerDialogState extends State<_SaturdayPickerDialog> {
+  static final DateTime _firstMonth = DateTime(2020, 1);
+  static final DateTime _lastMonth = DateTime(2030, 12);
+
+  late DateTime _month =
+      DateTime(widget.initialDate.year, widget.initialDate.month);
+
+  List<DateTime> get _saturdays {
+    final out = <DateTime>[];
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    for (var day = 1; day <= daysInMonth; day++) {
+      final d = DateTime(_month.year, _month.month, day);
+      if (d.weekday == DateTime.saturday) out.add(d);
+    }
+    return out;
+  }
+
+  void _moveMonth(int delta) {
+    final next = DateTime(_month.year, _month.month + delta);
+    if (next.isBefore(_firstMonth) || next.isAfter(_lastMonth)) return;
+    setState(() => _month = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final selected = widget.initialDate;
+    final saturdays = _saturdays;
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.dialogBorder),
+      titlePadding: const EdgeInsets.fromLTRB(
+          AppSpace.lg, AppSpace.lg, AppSpace.sm, 0),
+      contentPadding: const EdgeInsets.fromLTRB(
+          AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.md),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Seleccionar sábado',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Mes anterior',
+            onPressed: _month.isAfter(_firstMonth) ? () => _moveMonth(-1) : null,
+            icon: const Icon(Icons.chevron_left),
+            visualDensity: VisualDensity.compact,
+          ),
+          IconButton(
+            tooltip: 'Mes siguiente',
+            onPressed: _month.isBefore(_lastMonth) ? () => _moveMonth(1) : null,
+            icon: const Icon(Icons.chevron_right),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 280,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${_monthNames[_month.month - 1]} ${_month.year}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: AppSpace.md),
+            if (saturdays.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
+                child: Text('Este mes no tiene sábados', textAlign: TextAlign.center),
+              )
+            else
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final d in saturdays)
+                    ChoiceChip(
+                      label: Text('Sáb ${d.day}'),
+                      selected: d.year == selected.year &&
+                          d.month == selected.month &&
+                          d.day == selected.day,
+                      showCheckmark: false,
+                      onSelected: (_) => Navigator.of(context).pop(d),
+                    ),
+                ],
+              ),
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancelar'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
