@@ -567,8 +567,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                   ),
                 ],
                 const SizedBox(height: 8),
-                // Filtros en rejilla 2x2
+                // Filtros en una columna para que los nombres largos se vean completos
                 AppControlGrid(
+                  columns: 1,
                   children: _buildFilterDropdowns(theme, isMobile),
                 ),
               ],
@@ -724,6 +725,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       width: 90,
       child: DropdownButtonFormField<String>(
         initialValue: _reportYear,
+        isExpanded: true,
         menuMaxHeight: 220,
         decoration: InputDecoration(
           labelText: 'Año',
@@ -745,6 +747,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       width: 130,
       child: DropdownButtonFormField<String>(
         initialValue: _reportMonth,
+        isExpanded: true,
         menuMaxHeight: 260,
         decoration: InputDecoration(
           labelText: 'Mes',
@@ -827,6 +830,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
     // lugar de lanzar la aserción de DropdownButton.
     final hasValue = value != null && items.any((item) => item.value == value);
     final T? effectiveValue = hasValue ? value : null;
+    final labels = <String>[
+      'Todos',
+      for (final item in items)
+        if (item.child is Text) (item.child as Text).data ?? '',
+    ];
     final field = DropdownButtonFormField<T>(
       key: ValueKey('$label:$effectiveValue'),
       initialValue: effectiveValue,
@@ -840,9 +848,13 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
       onChanged: disabled ? null : onChanged,
     );
-    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho.
+    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho. Si no,
+    // se acota al ancho de la opción más larga para que no trunque.
     if (expanded) return field;
-    return SizedBox(width: 140, child: field);
+    return SizedBox(
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      child: field,
+    );
   }
 
   Widget _statChip(
@@ -1497,19 +1509,23 @@ class _SaturdayPickerDialogState extends State<_SaturdayPickerDialog> {
                 child: Text('Este mes no tiene sábados', textAlign: TextAlign.center),
               )
             else
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.sm,
-                alignment: WrapAlignment.center,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final d in saturdays)
-                    ChoiceChip(
-                      label: Text('Sáb ${d.day}'),
-                      selected: d.year == selected.year &&
-                          d.month == selected.month &&
-                          d.day == selected.day,
-                      showCheckmark: false,
-                      onSelected: (_) => Navigator.of(context).pop(d),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: d.year == selected.year &&
+                              d.month == selected.month &&
+                              d.day == selected.day
+                          ? FilledButton(
+                              onPressed: () => Navigator.of(context).pop(d),
+                              child: Text('Sábado ${d.day}'),
+                            )
+                          : OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(d),
+                              child: Text('Sábado ${d.day}'),
+                            ),
                     ),
                 ],
               ),

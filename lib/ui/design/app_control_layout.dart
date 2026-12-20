@@ -29,6 +29,37 @@ abstract final class AppControlMetrics {
   static double get pillHeight => compact ? 36 : 40;
 }
 
+/// Ancho suficiente para que un desplegable muestre completa su opción más
+/// larga (texto + padding del InputDecoration + icono de flecha). Un
+/// `DropdownButtonFormField` siempre necesita un ancho finito: en `Wrap`/`Row`
+/// sin ancho fijo se envuelve en `SizedBox(width: appDropdownWidth(...))` con
+/// `isExpanded: true` en vez de dejar la restricción sin acotar.
+double appDropdownWidth(
+  BuildContext context,
+  Iterable<String> labels, {
+  TextStyle? style,
+  double extra = 64,
+}) {
+  final effectiveStyle = style ??
+      Theme.of(context).textTheme.bodyMedium ??
+      const TextStyle(fontSize: 14);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  var maxWidth = 0.0;
+  for (final label in labels) {
+    if (label.isEmpty) continue;
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: effectiveStyle),
+      textDirection: direction,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    if (painter.width > maxWidth) maxWidth = painter.width;
+    painter.dispose();
+  }
+  return maxWidth + extra;
+}
+
 /// Rejilla de controles de igual ancho: [columns] por fila.
 ///
 /// - Cada hijo recibe `Expanded`, así que todos miden lo mismo.

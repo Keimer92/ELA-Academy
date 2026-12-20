@@ -577,6 +577,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     initialValue: selectedRole,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Rol', prefixIcon: Icon(Icons.badge_outlined)),
                     items: const [
                       DropdownMenuItem(value: 'Administrador', child: Text('Administrador')),
@@ -852,6 +853,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   ],
                   DropdownButtonFormField<String>(
                     initialValue: selectedRole,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Rol', prefixIcon: Icon(Icons.badge_outlined)),
                     items: const [
                       DropdownMenuItem(value: 'Administrador', child: Text('Administrador')),

@@ -690,6 +690,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                   const SizedBox(height: AppSpace.md),
                   DropdownButtonFormField<String>(
                     initialValue: selectedLevel,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Nivel'),
                     items: [
                       const DropdownMenuItem(value: '', child: Text('Seleccionar nivel...')),
@@ -752,6 +753,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     initialValue: format,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Formato'),
                     items: const [
                       DropdownMenuItem(value: 'pdf', child: Text('PDF (.pdf)')),
@@ -1131,6 +1133,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         ],
         const SizedBox(height: 8),
         AppControlGrid(
+          columns: 1,
           children: _buildFilterDropdowns(theme, true),
         ),
       ],
@@ -1241,6 +1244,11 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         value != null && items.any((item) => item.value == value)
             ? value
             : null;
+    final labels = <String>[
+      'Todos',
+      for (final item in items)
+        if (item.child is Text) (item.child as Text).data ?? '',
+    ];
     final field = DropdownButtonFormField<T>(
       key: ValueKey('$label:$effectiveValue'),
       initialValue: effectiveValue,
@@ -1254,9 +1262,13 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
       onChanged: disabled ? null : onChanged,
     );
-    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho.
+    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho. Si no,
+    // se acota al ancho de la opción más larga para que no trunque.
     if (expanded) return field;
-    return SizedBox(width: 140, child: field);
+    return SizedBox(
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      child: field,
+    );
   }
 
   Widget _buildLevelTabs(ThemeData theme, List<String> levels) {

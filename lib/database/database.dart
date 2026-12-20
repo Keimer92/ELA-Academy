@@ -325,6 +325,36 @@ Future<void> _ensureSchema(Database d) async {
   _backfillSyncIds(d);
   _backfillEnrollmentDates(d);
   _backfillLevelStartedAt(d);
+  _backfillCursoNames(d);
+}
+
+/// El nombre del curso ahora incluye la modalidad («Curso Adolescentes 2026 -
+/// 2028»). Los cursos con el formato viejo («Curso 2026 - 2028») se renombran
+/// al arrancar y se re-sella `updated_at` para que el cambio viaje a la nube.
+/// Es idempotente: si el nombre ya es el esperado no toca la fila.
+void _backfillCursoNames(Database d) {
+  try {
+    final rows = d.select(
+      'SELECT id, name, modality, start_year, end_year FROM curso '
+      "WHERE modality IS NOT NULL AND modality != '' "
+      'AND start_year IS NOT NULL AND end_year IS NOT NULL',
+    );
+    if (rows.isEmpty) return;
+    final ts = now();
+    final stmt = d.prepare(
+      'UPDATE curso SET name = ?, updated_at = ? WHERE id = ?',
+    );
+    var changed = false;
+    for (final r in rows) {
+      final modality = (r['modality'] as String).trim();
+      final desired = 'Curso $modality ${r['start_year']} - ${r['end_year']}';
+      if ((r['name'] as String?) == desired) continue;
+      stmt.execute([desired, ts, r['id']]);
+      changed = true;
+    }
+    stmt.close();
+    if (changed) afterMutation();
+  } catch (_) {}
 }
 
 /// `level_started_at` marca cuándo empezó el nivel actual del alumno y es lo que

@@ -515,7 +515,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         .map((c) => DropdownMenuItem(
                               value: c.id,
                               child: Text(
-                                '${c.name} · ${c.modality ?? ''}',
+                                c.name,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ))
@@ -1666,6 +1666,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   const SizedBox(height: AppSpace.xs),
                   DropdownButtonFormField<int>(
                     initialValue: _tentativeTeacherMap[name],
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       hintText: 'Seleccionar profesor',
                       isDense: true,
@@ -1833,7 +1834,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                               ...activeCursos.map((c) => DropdownMenuItem<int>(
                                     value: c.id,
                                     child: Text(
-                                      '${c.name} · ${c.modality ?? ''}',
+                                      c.name,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   )),
@@ -2437,7 +2438,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                                 visualDensity: VisualDensity.compact,
                               ),
                             ),
-                            ..._buildFilterDropdowns(theme, true),
+                            ..._buildFilterDropdowns(theme, false),
                           ],
                         ),
                       ],
@@ -2656,6 +2657,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         ),
         const SizedBox(height: 8),
         AppControlGrid(
+          columns: 1,
           children: _buildFilterDropdowns(theme, true),
         ),
       ],
@@ -2713,21 +2715,27 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     bool disabled = false,
     bool expanded = false,
   }) {
-    final width = expanded ? 165.0 : 140.0;
     final T? effectiveValue =
         value != null && items.any((item) => item.value == value)
             ? value
             : null;
+    final labels = <String>[
+      'Todos',
+      for (final item in items)
+        if (item.child is Text) (item.child as Text).data ?? '',
+    ];
+    final field = DropdownButtonFormField<T>(
+      key: ValueKey('$label:$effectiveValue'),
+      initialValue: effectiveValue,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+      onChanged: disabled ? null : onChanged,
+    );
+    if (expanded) return field;
     return SizedBox(
-      width: width,
-      child: DropdownButtonFormField<T>(
-        key: ValueKey('$label:$effectiveValue'),
-        initialValue: effectiveValue,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: label),
-        items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
-        onChanged: disabled ? null : onChanged,
-      ),
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      child: field,
     );
   }
 

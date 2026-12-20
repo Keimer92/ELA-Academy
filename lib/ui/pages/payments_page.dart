@@ -2196,6 +2196,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     bool disabled = false,
     bool expanded = false,
   }) {
+    final labels = <String>[
+      'Todos',
+      for (final item in items)
+        if (item.child is Text) (item.child as Text).data ?? '',
+    ];
     final field = DropdownButtonFormField<T>(
       key: ValueKey('$label:$value'),
       initialValue: value,
@@ -2209,9 +2214,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
       onChanged: disabled ? null : onChanged,
     );
-    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho.
+    // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho. Si no,
+    // se acota al ancho de la opción más larga para que no trunque.
     if (expanded) return field;
-    return SizedBox(width: 140, child: field);
+    return SizedBox(
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      child: field,
+    );
   }
 
   Widget _filterTeacherDropdown({bool expanded = false}) {

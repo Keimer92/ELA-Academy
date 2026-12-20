@@ -231,8 +231,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
 
   // ── Formulario ──
 
-  /// El nombre del curso no se escribe: se deriva de los años.
-  String get _autoName => 'Curso ${_formStartYear ?? '?'} - ${_formEndYear ?? '?'}';
+  /// El nombre del curso no se escribe: se deriva de la modalidad y los años.
+  String get _autoName =>
+      'Curso ${_formModality ?? '?'} ${_formStartYear ?? '?'} - ${_formEndYear ?? '?'}';
 
   void _startNewCurso() {
     final year = DateTime.now().year;
@@ -484,6 +485,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   if (teacherIds.length > 1) ...[
                     DropdownButtonFormField<int>(
                       initialValue: teacherSel,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Profesor',
                         isDense: true,
@@ -509,6 +511,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     // clave fuerza a reflejar el valor nuevo en el desplegable.
                     key: ValueKey('nivel_$target'),
                     initialValue: _levels.any((l) => l.name == target) ? target : null,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Nivel destino',
                       isDense: true,
@@ -686,7 +689,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                   .map((o) => DropdownMenuItem(
                         value: o.id,
                         child: Text(
-                          '${o.name}${o.modality == null ? '' : ' · ${o.modality}'}'
+                          '${o.name}'
                           '${o.status == 'active' ? '' : ' (cerrado)'}',
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1517,6 +1520,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final modality = DropdownButtonFormField<String>(
       initialValue:
           _modalities.any((m) => m.name == _formModality) ? _formModality : null,
+      isExpanded: true,
       decoration: deco('Modalidad'),
       items: _modalities
           .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
@@ -1603,7 +1607,15 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(width: 160, child: modality),
+          SizedBox(
+            width: appDropdownWidth(
+              context,
+              _modalities.map((m) => m.name),
+              style: theme.textTheme.titleMedium,
+              extra: 72,
+            ),
+            child: modality,
+          ),
           SizedBox(width: 88, child: startField),
           SizedBox(width: 88, child: endField),
           AppBadge.neutral(_autoName, dense: true),
@@ -1639,8 +1651,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final cs = theme.colorScheme;
     final colors = AppColors.of(context);
     final meta = [
-      levels.isEmpty ? 'Sin estudiantes' : levels.join(', '),
-      if (c.modality != null) c.modality!,
+      if (levels.isNotEmpty) levels.join(', '),
       '${c.startYear ?? '?'} - ${c.endYear ?? '?'}',
       '$enrolled estudiante${enrolled == 1 ? '' : 's'}',
     ].join('  ·  ');
