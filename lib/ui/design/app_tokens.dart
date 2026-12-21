@@ -90,19 +90,19 @@ class AppColors extends ThemeExtension<AppColors> {
   });
 
   static const AppColors light = AppColors(
-    success: Color(0xFF1E9E54),
+    success: Color(0xFF157A3C),
     onSuccess: Color(0xFFFFFFFF),
     successSurface: Color(0xFFE7F7ED),
     warning: Color(0xFFB45309),
     onWarning: Color(0xFFFFFFFF),
     warningSurface: Color(0xFFFFF3E0),
-    info: Color(0xFF007AFF),
+    info: Color(0xFF0066CC),
     onInfo: Color(0xFFFFFFFF),
     infoSurface: Color(0xFFE7F1FF),
-    danger: Color(0xFFD92D20),
+    danger: Color(0xFFC81E14),
     onDanger: Color(0xFFFFFFFF),
     dangerSurface: Color(0xFFFFEBE9),
-    neutral: Color(0xFF6E6E73),
+    neutral: Color(0xFF5F5F66),
     onNeutral: Color(0xFFFFFFFF),
     neutralSurface: Color(0xFFF2F2F7),
   );

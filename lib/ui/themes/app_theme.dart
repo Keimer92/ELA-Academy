@@ -35,16 +35,61 @@ class AppTheme {
         ? const EdgeInsets.symmetric(horizontal: 12, vertical: 11)
         : const EdgeInsets.symmetric(horizontal: 14, vertical: 16);
 
-    final surface = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
-    final background = isDark ? const Color(0xFF111113) : const Color(0xFFF5F5F7);
+    final surfaceBase = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
+    final backgroundBase = isDark ? const Color(0xFF111113) : const Color(0xFFF4F4F8);
     final onSurface = isDark ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F);
-    final onBackground = isDark ? const Color(0xFF98989D) : const Color(0xFF6E6E73);
+    final onBackground = isDark ? const Color(0xFFB9B9C0) : const Color(0xFF4B4B52);
     final outline = isDark ? const Color(0xFF3A3A3C) : const Color(0xFFD2D2D7);
-    final subtle = isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7);
+    final outlineVariant = isDark ? const Color(0xFF3A3A40) : const Color(0xFFD8D8E0);
 
-    final onPrimary = primary.computeLuminance() > 0.4
-        ? const Color(0xFF1D1D1F)
-        : Colors.white;
+    // Superficies con un tinte suave del acento: en claro, las tarjetas y los
+    // chips dejaban de verse "de color" porque todo era blanco/gris plano.
+    Color tint(Color base, double alpha) =>
+        Color.alphaBlend(primary.withValues(alpha: alpha), base);
+
+    final surface = tint(surfaceBase, isDark ? 0.05 : 0.02);
+    final background = tint(backgroundBase, isDark ? 0.04 : 0.025);
+    final subtle = tint(
+      isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7),
+      isDark ? 0.12 : 0.08,
+    );
+
+    final onPrimary = _onColor(primary);
+    final tertiary = _tertiaryFor(primary);
+    final onTertiary = _onColor(tertiary);
+    final error = isDark ? const Color(0xFFFF6961) : const Color(0xFFC81E14);
+
+    final surfaceContainerLowest =
+        isDark ? const Color(0xFF171719) : const Color(0xFFFFFFFF);
+    final surfaceContainerLow = tint(
+      isDark ? const Color(0xFF1F1F22) : const Color(0xFFFCFCFE),
+      isDark ? 0.07 : 0.04,
+    );
+    final surfaceContainer = tint(
+      isDark ? const Color(0xFF242428) : const Color(0xFFF5F5F8),
+      isDark ? 0.10 : 0.07,
+    );
+    final surfaceContainerHigh = tint(
+      isDark ? const Color(0xFF2A2A2E) : const Color(0xFFFFFFFF),
+      isDark ? 0.12 : 0.03,
+    );
+    final surfaceContainerHighest = tint(
+      isDark ? const Color(0xFF2E2E33) : const Color(0xFFF0F0F5),
+      isDark ? 0.15 : 0.10,
+    );
+
+    final primaryContainer = tint(
+      isDark ? const Color(0xFF242428) : const Color(0xFFFFFFFF),
+      isDark ? 0.30 : 0.16,
+    );
+    final secondaryContainer = tint(
+      isDark ? const Color(0xFF242428) : const Color(0xFFFFFFFF),
+      isDark ? 0.22 : 0.11,
+    );
+    final tertiaryContainer = Color.alphaBlend(
+      tertiary.withValues(alpha: isDark ? 0.28 : 0.14),
+      isDark ? const Color(0xFF242428) : const Color(0xFFFFFFFF),
+    );
 
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primary,
@@ -53,24 +98,37 @@ class AppTheme {
     ).copyWith(
       primary: primary,
       onPrimary: onPrimary,
+      primaryContainer: primaryContainer,
+      onPrimaryContainer: onSurface,
+      secondary: tertiary,
+      onSecondary: onTertiary,
+      secondaryContainer: secondaryContainer,
+      onSecondaryContainer: onSurface,
+      tertiary: tertiary,
+      onTertiary: onTertiary,
+      tertiaryContainer: tertiaryContainer,
+      onTertiaryContainer: onSurface,
+      error: error,
+      onError: _onColor(error),
       surface: surface,
       onSurface: onSurface,
+      onSurfaceVariant: onBackground,
       outline: outline,
-      // Superficies tonales M3 en clave neutra: `fromSeed` las tiñe del color
-      // primario y las tarjetas/diálogos se verían violetas.
-      surfaceContainerLow:
-          isDark ? const Color(0xFF1F1F22) : const Color(0xFFFAFAFC),
-      surfaceContainer:
-          isDark ? const Color(0xFF242428) : const Color(0xFFF2F2F5),
-      surfaceContainerHigh:
-          isDark ? const Color(0xFF2A2A2E) : const Color(0xFFFFFFFF),
-      surfaceContainerHighest: subtle,
+      outlineVariant: outlineVariant,
+      surfaceContainerLowest: surfaceContainerLowest,
+      surfaceContainerLow: surfaceContainerLow,
+      surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: surfaceContainerHigh,
+      surfaceContainerHighest: surfaceContainerHighest,
+      surfaceTint: primary,
     );
 
     final borderSide = BorderSide(color: outline, width: 1);
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button));
-    final inputFill = isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF5F5F7);
-    final inputLine = isDark ? const Color(0xFF3A3A3C) : const Color(0xFFE3E3E8);
+    final inputFill = isDark
+        ? tint(const Color(0xFF2C2C2E), 0.08)
+        : tint(const Color(0xFFF5F5F7), 0.04);
+    final inputLine = isDark ? const Color(0xFF3A3A3C) : const Color(0xFFD5D5DE);
 
     final inputDecoration = InputDecorationTheme(
       filled: true,
@@ -78,7 +136,7 @@ class AppTheme {
       isDense: compact,
       labelStyle: TextStyle(color: onBackground, fontSize: 13.5),
       floatingLabelStyle: TextStyle(color: primary, fontSize: 12.5),
-      hintStyle: TextStyle(color: onBackground.withValues(alpha: 0.7), fontSize: 13),
+      hintStyle: TextStyle(color: onBackground.withValues(alpha: 0.82), fontSize: 13),
       prefixIconColor: onBackground,
       suffixIconColor: onBackground,
       border: OutlineInputBorder(
@@ -148,6 +206,9 @@ class AppTheme {
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(
+            color: outlineVariant.withValues(alpha: isDark ? 0.55 : 0.75),
+          ),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -228,14 +289,24 @@ class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
-            if (states.contains(WidgetState.selected)) return isDark ? const Color(0xFF3A3A3C) : const Color(0xFFE5E5EA);
+            if (states.contains(WidgetState.selected)) {
+              return Color.alphaBlend(
+                primary.withValues(alpha: isDark ? 0.30 : 0.16),
+                surface,
+              );
+            }
             return null;
           }),
           foregroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
-            if (states.contains(WidgetState.selected)) return onSurface;
+            if (states.contains(WidgetState.selected)) return primary;
             return onBackground;
           }),
-          side: WidgetStateProperty.all(borderSide),
+          side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+            if (states.contains(WidgetState.selected)) {
+              return BorderSide(color: primary.withValues(alpha: 0.55));
+            }
+            return borderSide;
+          }),
           shape: WidgetStateProperty.all(shape),
           padding: WidgetStateProperty.all(
             compact
@@ -294,7 +365,9 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark ? const Color(0xFF2C2C2E) : const Color(0xFF1D1D1F),
         contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
-        actionTextColor: primary,
+        actionTextColor: isDark
+            ? primary
+            : Color.lerp(primary, const Color(0xFFFFFFFF), 0.55)!,
         insetPadding: const EdgeInsets.all(16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.input)),
       ),
@@ -307,10 +380,22 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: subtle,
-        selectedColor: primary.withValues(alpha: 0.16),
-        labelStyle: textTheme.labelMedium,
-        secondaryLabelStyle: textTheme.labelMedium,
-        side: BorderSide(color: outline.withValues(alpha: 0.7)),
+        selectedColor: Color.alphaBlend(
+          primary.withValues(alpha: isDark ? 0.30 : 0.20),
+          surface,
+        ),
+        disabledColor: subtle.withValues(alpha: 0.55),
+        labelStyle: textTheme.labelMedium?.copyWith(color: onSurface),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: isDark
+              ? primary
+              : Color.lerp(primary, const Color(0xFF000000), 0.12)!,
+          fontWeight: FontWeight.w600,
+        ),
+        checkmarkColor: primary,
+        side: BorderSide(
+          color: outlineVariant.withValues(alpha: isDark ? 0.7 : 0.9),
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
         padding: compact
             ? const EdgeInsets.symmetric(horizontal: 8, vertical: 2)
@@ -326,7 +411,7 @@ class AppTheme {
         indicatorSize: TabBarIndicatorSize.label,
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: surface,
+        color: colorScheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
         elevation: 8,
         shape: RoundedRectangleBorder(
@@ -338,7 +423,7 @@ class AppTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surface,
         selectedIconTheme: IconThemeData(
-          color: colorScheme.onSecondaryContainer,
+          color: primary,
           size: 22,
         ),
         unselectedIconTheme: IconThemeData(
@@ -401,16 +486,45 @@ class AppTheme {
     );
   }
 
+  static double _contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /// Texto sobre el acento: blanco o tinta oscura según cuál contraste más.
+  static Color _onColor(Color background) {
+    const light = Color(0xFFFFFFFF);
+    const dark = Color(0xFF141416);
+    return _contrast(background, light) >= _contrast(background, dark)
+        ? light
+        : dark;
+  }
+
+  /// Tono terciario armonizado (mismo brillo, hue girado) para degradados.
+  static Color _tertiaryFor(Color primary) {
+    final hsl = HSLColor.fromColor(primary);
+    return hsl.withHue((hsl.hue + 26) % 360).toColor();
+  }
+
   static const List<AppTheme> allThemes = [
-    AppTheme(id: 'blue', label: 'Azul', light: Color(0xFF007AFF), dark: Color(0xFF0A84FF)),
-    AppTheme(id: 'purple', label: 'Púrpura', light: Color(0xFFAF52DE), dark: Color(0xFFBF5AF2)),
-    AppTheme(id: 'pink', label: 'Rosa', light: Color(0xFFFF2D55), dark: Color(0xFFFF375F)),
-    AppTheme(id: 'red', label: 'Rojo', light: Color(0xFFFF3B30), dark: Color(0xFFFF453A)),
-    AppTheme(id: 'orange', label: 'Naranja', light: Color(0xFFFF9500), dark: Color(0xFFFF9F0A)),
-    AppTheme(id: 'yellow', label: 'Ámbar', light: Color(0xFFE6A700), dark: Color(0xFFFFD60A)),
-    AppTheme(id: 'green', label: 'Verde', light: Color(0xFF34C759), dark: Color(0xFF30D158)),
-    AppTheme(id: 'graphite', label: 'Grafito', light: Color(0xFF48484A), dark: Color(0xFF98989D)),
-    AppTheme(id: 'slate', label: 'Pizarra', light: Color(0xFF64748B), dark: Color(0xFF94A3B8)),
+    AppTheme(id: 'blue', label: 'Azul', light: Color(0xFF0062CC), dark: Color(0xFF0A84FF)),
+    AppTheme(id: 'purple', label: 'Púrpura', light: Color(0xFF8E3BB8), dark: Color(0xFFBF5AF2)),
+    AppTheme(id: 'pink', label: 'Rosa', light: Color(0xFFC2185B), dark: Color(0xFFFF375F)),
+    AppTheme(id: 'red', label: 'Rojo', light: Color(0xFFD92D20), dark: Color(0xFFFF453A)),
+    AppTheme(id: 'orange', label: 'Naranja', light: Color(0xFFC2410C), dark: Color(0xFFFF9F0A)),
+    AppTheme(id: 'yellow', label: 'Ámbar', light: Color(0xFF9A6700), dark: Color(0xFFFFD60A)),
+    AppTheme(id: 'green', label: 'Verde', light: Color(0xFF157A3C), dark: Color(0xFF30D158)),
+    AppTheme(id: 'teal', label: 'Turquesa', light: Color(0xFF0F766E), dark: Color(0xFF2DD4BF)),
+    AppTheme(id: 'indigo', label: 'Índigo', light: Color(0xFF4338CA), dark: Color(0xFF818CF8)),
+    AppTheme(id: 'cyan', label: 'Cian', light: Color(0xFF0E7490), dark: Color(0xFF22D3EE)),
+    AppTheme(id: 'fuchsia', label: 'Fucsia', light: Color(0xFFA21CAF), dark: Color(0xFFE879F9)),
+    AppTheme(id: 'brown', label: 'Marrón', light: Color(0xFF8D5524), dark: Color(0xFFD4A373)),
+    AppTheme(id: 'lime', label: 'Lima', light: Color(0xFF4D7C0F), dark: Color(0xFFA3E635)),
+    AppTheme(id: 'graphite', label: 'Grafito', light: Color(0xFF3F3F46), dark: Color(0xFF98989D)),
+    AppTheme(id: 'slate', label: 'Pizarra', light: Color(0xFF475569), dark: Color(0xFF94A3B8)),
   ];
 
   static AppTheme fromId(String? id) {
@@ -420,7 +534,6 @@ class AppTheme {
     const legacy = <String, String>{
       'indigo': 'blue',
       'ocean': 'blue',
-      'teal': 'green',
       'forest': 'green',
       'sunset': 'orange',
       'amber': 'yellow',
