@@ -49,12 +49,17 @@ class ReceiptTemplate extends StatelessWidget {
   final String receivedBy;
   final double? fineAmount;
 
+  /// Logo personalizado (data URI) para los recibos. Si está vacío se usa el
+  /// escudo por defecto (`assets/receipt/ela_emblem.png`).
+  final String? logoDataUrl;
+
   const ReceiptTemplate({
     super.key,
     required this.payment,
     this.schoolName = 'ELA Academy',
     this.receivedBy = '',
     this.fineAmount,
+    this.logoDataUrl,
   });
 
   double get _total => payment.amount - payment.discount + payment.fine;
@@ -82,6 +87,7 @@ class ReceiptTemplate extends StatelessWidget {
       receivedBy: receivedBy,
       deliveredBy: payment.studentName,
       fineAmount: fineAmount,
+      logoDataUrl: logoDataUrl,
     );
   }
 
@@ -316,6 +322,7 @@ class ReceiptTemplateMulti extends StatelessWidget {
   final String schoolName;
   final String receivedBy;
   final double? fineAmount;
+  final String? logoDataUrl;
 
   const ReceiptTemplateMulti({
     super.key,
@@ -323,6 +330,7 @@ class ReceiptTemplateMulti extends StatelessWidget {
     this.schoolName = 'ELA Academy',
     this.receivedBy = '',
     this.fineAmount,
+    this.logoDataUrl,
   });
 
   double get totalNet => payments.fold(0.0, (s, p) => s + p.amount - p.discount + p.fine);
@@ -357,6 +365,7 @@ class ReceiptTemplateMulti extends StatelessWidget {
       receivedBy: receivedBy,
       deliveredBy: first.studentName,
       fineAmount: fineAmount,
+      logoDataUrl: logoDataUrl,
     );
   }
 }
@@ -377,6 +386,7 @@ class _ReceiptCard extends StatelessWidget {
   final String receivedBy;
   final String deliveredBy;
   final double? fineAmount;
+  final String? logoDataUrl;
 
   const _ReceiptCard({
     required this.schoolName,
@@ -390,6 +400,7 @@ class _ReceiptCard extends StatelessWidget {
     required this.receivedBy,
     required this.deliveredBy,
     this.fineAmount,
+    this.logoDataUrl,
   });
 
   @override
@@ -546,12 +557,32 @@ class _ReceiptCard extends StatelessWidget {
   }
 
   Widget _buildLogo() {
-    return Image.asset(
+    Uint8List? custom;
+    final raw = logoDataUrl?.trim() ?? '';
+    if (raw.isNotEmpty) {
+      final comma = raw.indexOf(',');
+      if (comma != -1) {
+        try {
+          custom = base64Decode(raw.substring(comma + 1));
+        } catch (_) {
+          custom = null;
+        }
+      }
+    }
+    final fallback = Image.asset(
       'assets/receipt/ela_emblem.png',
       width: 76,
       height: 76,
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) => const Icon(Icons.school, size: 46, color: _navy),
+    );
+    if (custom == null) return fallback;
+    return Image.memory(
+      custom,
+      width: 76,
+      height: 76,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 
@@ -699,14 +730,21 @@ class ReceiptRenderer {
     double? fineAmount,
   }) async {
     if (_overlay == null) throw Exception('ReceiptRenderer no inicializado');
+    final overlay = _overlay!;
+    final overlayContext = overlay.context;
     final key = GlobalKey();
     final completer = Completer<Uint8List>();
 
     try {
       await precacheImage(
         const AssetImage('assets/receipt/ela_emblem.png'),
-        _overlay!.context,
+        overlayContext,
       );
+    } catch (_) {}
+
+    String? receiptLogo;
+    try {
+      receiptLogo = await getSetting('receipt_logo');
     } catch (_) {}
 
     final entry = OverlayEntry(
@@ -722,6 +760,7 @@ class ReceiptRenderer {
               schoolName: schoolName,
               receivedBy: receivedBy,
               fineAmount: fineAmount,
+              logoDataUrl: receiptLogo,
             ),
           ),
         ),

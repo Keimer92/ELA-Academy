@@ -1163,6 +1163,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final schoolName = await getSetting('school_name');
     final receivedByVal = await getSetting('received_by');
     final fineVal = await getSetting('fine_per_week');
+    final receiptLogo = await getSetting('receipt_logo');
     final name = schoolName ?? 'ELA Academy';
     final receivedBy = receivedByVal ?? '';
     final fineAmount = double.tryParse((fineVal ?? '').trim()) ?? 0;
@@ -1177,6 +1178,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         schoolName: name,
         receivedBy: receivedBy,
         fineAmount: fineAmount,
+        logoDataUrl: receiptLogo,
       ),
       actions: (ctx, setPageState) => Column(
         mainAxisSize: MainAxisSize.min,

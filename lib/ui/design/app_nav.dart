@@ -171,21 +171,39 @@ class AppDrawerItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final fg = selected ? cs.onSecondaryContainer : cs.onSurface;
-    final pill = BorderRadius.circular(AppRadius.pill);
+    final fg = selected ? cs.primary : cs.onSurface;
+    final radius = BorderRadius.circular(12);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Material(
-        color: selected ? cs.secondaryContainer : Colors.transparent,
-        borderRadius: pill,
+        color: Colors.transparent,
+        borderRadius: radius,
         child: InkWell(
           onTap: onTap,
-          borderRadius: pill,
-          child: Padding(
+          borderRadius: radius,
+          child: AnimatedContainer(
+            duration: AppDurations.fast,
+            curve: Curves.easeOut,
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpace.md,
-              vertical: AppSpace.md,
+              vertical: 11,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: selected
+                  ? LinearGradient(
+                      colors: [
+                        cs.primary.withValues(alpha: 0.16),
+                        cs.primary.withValues(alpha: 0.06),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : null,
+              border: selected
+                  ? Border.all(color: cs.primary.withValues(alpha: 0.22))
+                  : null,
             ),
             child: Row(
               children: [
@@ -203,6 +221,8 @@ class AppDrawerItem extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (selected)
+                  Icon(Icons.chevron_right_rounded, size: 17, color: cs.primary),
               ],
             ),
           ),

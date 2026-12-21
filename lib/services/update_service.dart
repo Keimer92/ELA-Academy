@@ -189,6 +189,15 @@ class UpdateService {
         await setSetting(_keyLastCheck, DateTime.now().toIso8601String());
         return await _evaluate(cachedBody, currentVersion, currentBuild);
       }
+      // 404 = todavía no hay ningún release/manifiesto publicado: no es un
+      // error de red, simplemente no hay actualización disponible.
+      if (response.statusCode == HttpStatus.notFound) {
+        return UpdateCheckResult(
+          status: UpdateStatus.upToDate,
+          currentVersion: currentVersion,
+          currentBuild: currentBuild,
+        );
+      }
       if (response.statusCode != HttpStatus.ok) {
         return UpdateCheckResult(
           status: UpdateStatus.error,

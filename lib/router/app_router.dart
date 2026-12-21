@@ -171,6 +171,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   List<Map<String, dynamic>> _allUsers = [];
   Timer? _updateTimer;
   Timer? _authRefreshTimer;
+  bool _checkingUpdate = false;
   StreamSubscription<String>? _waReceiptSub;
 
   /// Etiqueta de versión (nombre + build) leída de `pubspec.yaml`.
@@ -236,6 +237,26 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (result.status == UpdateStatus.available) {
       await showUpdateDialog(context, result);
     }
+  }
+
+  Future<void> _checkUpdatesManually() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    final result = await UpdateService.check(force: true);
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+    if (result.status == UpdateStatus.error) {
+      AppSnack.error(context, result.error ?? 'No se pudo comprobar la actualización.');
+      return;
+    }
+    if (result.status == UpdateStatus.upToDate) {
+      AppSnack.success(
+        context,
+        'Ya tienes la última versión (${result.currentVersion} (${result.currentBuild})).',
+      );
+      return;
+    }
+    await showUpdateDialog(context, result);
   }
 
   @override
@@ -387,62 +408,169 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
       drawer: Drawer(
         width: AppNavStyle.standard.drawerWidth,
-        backgroundColor: cs.surfaceContainerLow,
+        backgroundColor: cs.surface,
+        elevation: 0,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.horizontal(right: Radius.circular(16)),
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(26)),
         ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
-                child: Row(
-                  children: [
-                    const AppBrandMark(
-                      size: 34,
-                      iconSize: 18,
-                      radius: BorderRadius.all(Radius.circular(10)),
-                      withShadow: false,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.horizontal(right: Radius.circular(26)),
+          child: SafeArea(
+            child: Column(
+              children: [
+                _buildDrawerHeader(theme),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm,
+                      vertical: AppSpace.sm,
                     ),
-                    const SizedBox(width: AppSpace.md),
-                    Text(
-                      kAppName,
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, color: theme.dividerColor),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.sm,
-                    vertical: AppSpace.sm,
+                    children: navDests.map((d) {
+                      final selected =
+                          widget.navigationShell.currentIndex == d.branchIndex;
+                      return AppDrawerItem(
+                        icon: d.icon,
+                        selectedIcon: d.selectedIcon,
+                        label: d.label,
+                        selected: selected,
+                        onTap: () {
+                          Navigator.pop(context);
+                          widget.navigationShell.goBranch(d.branchIndex);
+                        },
+                      );
+                    }).toList(),
                   ),
-                  children: navDests.map((d) {
-                    final selected = widget.navigationShell.currentIndex == d.branchIndex;
-                    return AppDrawerItem(
-                      icon: d.icon,
-                      selectedIcon: d.selectedIcon,
-                      label: d.label,
-                      selected: selected,
-                      onTap: () {
-                        Navigator.pop(context);
-                        widget.navigationShell.goBranch(d.branchIndex);
-                      },
-                    );
-                  }).toList(),
                 ),
-              ),
-              Divider(height: 1, color: theme.dividerColor),
-              _buildDrawerFooter(theme),
-            ],
+                Divider(height: 1, color: theme.dividerColor),
+                _buildDrawerFooter(theme),
+              ],
+            ),
           ),
         ),
       ),
       body: SafeArea(
         top: false,
         child: widget.navigationShell,
+      ),
+    );
+  }
+
+  Widget _buildDrawerHeader(ThemeData theme) {
+    final cs = theme.colorScheme;
+    final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.42) ?? cs.primary;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [cs.primary, headerEnd],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -34,
+            top: -44,
+            child: IgnorePointer(
+              child: Container(
+                width: 130,
+                height: 130,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cs.onPrimary.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 56,
+            bottom: -52,
+            child: IgnorePointer(
+              child: Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cs.onPrimary.withValues(alpha: 0.06),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 10, 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: cs.onPrimary.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: cs.onPrimary.withValues(alpha: 0.24),
+                    ),
+                  ),
+                  child: Center(
+                    child: AppBrandMark(
+                      size: 26,
+                      iconSize: 14,
+                      radius: const BorderRadius.all(Radius.circular(8)),
+                      withShadow: false,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'MENÚ PRINCIPAL',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                          color: cs.onPrimary.withValues(alpha: 0.82),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        kAppName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: cs.onPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Material(
+                  color: cs.onPrimary.withValues(alpha: 0.14),
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: cs.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -456,35 +584,52 @@ class _AppShellState extends ConsumerState<AppShell> {
           final version = snap.data ?? '';
           if (version.isEmpty) return const SizedBox.shrink();
           return Tooltip(
-            message: 'Versión $version',
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-              decoration: BoxDecoration(
-                color: cs.primaryContainer,
+            message: 'Buscar actualizaciones',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.verified_outlined, size: 11, color: cs.primary),
-                  const SizedBox(width: 3),
-                  Flexible(
-                    child: Text(
-                      'v$version',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.1,
-                        color: cs.onPrimaryContainer,
-                      ),
-                    ),
+                onTap: _checkingUpdate ? null : _checkUpdatesManually,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
                   ),
-                ],
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_checkingUpdate)
+                        SizedBox(
+                          width: 10,
+                          height: 10,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.6,
+                            color: cs.primary,
+                          ),
+                        )
+                      else
+                        Icon(Icons.verified_outlined, size: 11, color: cs.primary),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          'v$version',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.1,
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           );
@@ -509,54 +654,101 @@ class _AppShellState extends ConsumerState<AppShell> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      cs.primaryContainer,
-                      cs.primaryContainer.withValues(alpha: 0.55),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
+              Tooltip(
+                message: 'Buscar actualizaciones',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _checkingUpdate
+                        ? null
+                        : () {
+                            // Cerrar el drawer primero para que el aviso/diálogo
+                            // aparezca delante y no detrás del menú.
+                            Navigator.of(context).pop();
+                            _checkUpdatesManually();
+                          },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
-                        color: cs.primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.verified_outlined,
-                        size: 14,
-                        color: cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        version.isEmpty ? 'Versión' : 'Versión $version',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
-                          color: cs.onPrimaryContainer,
+                        gradient: LinearGradient(
+                          colors: [
+                            cs.primaryContainer,
+                            cs.primaryContainer.withValues(alpha: 0.55),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.verified_outlined,
+                              size: 14,
+                              color: cs.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  version.isEmpty ? 'Versión' : 'Versión $version',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                    color: cs.onPrimaryContainer,
+                                  ),
+                                ),
+                                Text(
+                                  'Buscar actualizaciones',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (_checkingUpdate)
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.8,
+                                color: cs.primary,
+                              ),
+                            )
+                          else
+                            Icon(
+                              Icons.refresh_rounded,
+                              size: 16,
+                              color: cs.primary,
+                            ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(height: 6),

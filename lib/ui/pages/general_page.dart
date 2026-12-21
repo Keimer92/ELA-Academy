@@ -7,16 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
-import '../../services/app_version.dart';
 import '../../services/auth_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/billing_config.dart';
 import '../../services/factory_reset.dart';
 import '../../services/sync_provider.dart';
-import '../../services/update_service.dart';
 import '../components/confirm_dialog.dart';
 import '../components/receipt_template.dart';
-import '../components/update_dialog.dart';
 import '../design/app_card.dart';
 import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
@@ -24,8 +21,6 @@ import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
-import '../themes/app_theme.dart';
-import '../themes/theme_provider.dart';
 import '../../utils/date_format.dart';
 import '../components/receipt_viewer.dart';
 
@@ -94,9 +89,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
   String? _logoUrl;
 
-  String _versionLabel = '';
-  bool _checkingUpdate = false;
-
   List<File> _backups = [];
   String _backupPath = '';
   bool _backupBusy = false;
@@ -105,7 +97,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   void initState() {
     super.initState();
     _load();
-    _loadVersion();
     _loadAutoStart();
     if (_isWindows) _loadPrinters();
     _loadBackups();
@@ -153,7 +144,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       final price = await getSetting('monthly_price') ?? '';
       final fine = await getSetting('fine_per_week') ?? '';
       final received = await getSetting('received_by') ?? '';
-      final logo = await getSetting('logo');
+      final logo = await getSetting('receipt_logo');
       final prepay = await getSetting('unlimited_prepay');
       final waLimit = await getSetting('whatsapp_daily_limit');
       final waHStart = await getSetting('whatsapp_hour_start');
@@ -364,7 +355,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final dataUrl = 'data:$mime;base64,${base64Encode(bytes)}';
     setState(() { _logoUrl = dataUrl; _logoSaving = true; _logoSaved = false; });
     try {
-      await setSetting('logo', dataUrl);
+      await setSetting('receipt_logo', dataUrl);
       _logoSaved = true;
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) setState(() => _logoSaved = false);
@@ -397,7 +388,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     );
     if (ok == true) {
       try {
-        await setSetting('logo', '');
+        await setSetting('receipt_logo', '');
         if (mounted) setState(() => _logoUrl = null);
       } catch (e) { _showError(e); }
     }
@@ -563,7 +554,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     final isWindows = _isWindows;
     final tabs = <Widget>[
       const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
-      const Tab(icon: Icon(Icons.tune_outlined, size: 20), text: 'Sistema'),
       if (isWindows)
         const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
       const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
@@ -573,7 +563,6 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     ];
     final views = <Widget>[
       _buildGeneralTab(theme),
-      _buildBehaviorTab(theme),
       if (isWindows) _buildPrinterTab(theme),
       _buildWhatsAppTab(theme),
       _buildBackupTab(theme),
@@ -596,7 +585,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     ),
                     child: AppPageHeader(
                       title: 'Configuración',
-                      subtitle: 'Apariencia, respaldos, impresora y WhatsApp',
+                      subtitle: 'Academia, respaldos, impresora y WhatsApp',
                       icon: Icons.settings_outlined,
                       padding: const EdgeInsets.only(bottom: AppSpace.md),
                     ),
@@ -664,13 +653,13 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               _buildRow(
                 icon: Icons.image_outlined,
                 title: 'Logo de la Academia',
-                desc: 'Aparece en el Topbar',
+                desc: 'Se usa en los recibos (por defecto, el escudo de la academia)',
                 child: _Column(
                   children: [
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _LogoPreview(logoUrl: _logoUrl),
+                        _LogoPreview(logoUrl: _logoUrl, onTap: _showLogoPreview),
                         const SizedBox(width: 10),
                         _SmallButton(
                           onPressed: _logoSaving ? null : _handleLogoUpload,
@@ -774,68 +763,95 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               ),
               _buildRow(
                 icon: Icons.calendar_month_outlined,
-                title: 'Precio por mes',
+                title: 'Precio especial',
                 desc: 'Precio distinto para un mes específico (vacío = precio normal)',
                 child: _Column(
                   children: [
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 150,
-                          child: DropdownButtonFormField<int>(
-                            key: ValueKey('overrideMonth:$_overrideMonth'),
-                            initialValue: _overrideMonth,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    _fieldWithAction(
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 150,
+                            child: DropdownButtonFormField<int>(
+                              key: ValueKey('overrideMonth:$_overrideMonth'),
+                              initialValue: _overrideMonth,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              ),
+                              items: List.generate(12, (i) {
+                                final hasOverride = _priceOverrides.containsKey(i);
+                                return DropdownMenuItem<int>(
+                                  value: i,
+                                  child: Text(
+                                    hasOverride
+                                        ? '${_monthNames[i]} · C\$${_formatPriceValue(_priceOverrides[i]!)}'
+                                        : _monthNames[i],
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                );
+                              }),
+                              onChanged: (i) {
+                                if (i == null) return;
+                                setState(() {
+                                  _overrideMonth = i;
+                                  final existing = _priceOverrides[i];
+                                  _overridePriceCtrl.text = existing != null
+                                      ? _formatPriceValue(existing)
+                                      : '';
+                                });
+                              },
                             ),
-                            items: List.generate(12, (i) {
-                              final hasOverride = _priceOverrides.containsKey(i);
-                              return DropdownMenuItem<int>(
-                                value: i,
-                                child: Text(
-                                  hasOverride
-                                      ? '${_monthNames[i]} · C\$${_formatPriceValue(_priceOverrides[i]!)}'
-                                      : _monthNames[i],
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              );
-                            }),
-                            onChanged: (i) {
-                              if (i == null) return;
-                              setState(() {
-                                _overrideMonth = i;
-                                final existing = _priceOverrides[i];
-                                _overridePriceCtrl.text = existing != null
-                                    ? _formatPriceValue(existing)
-                                    : '';
-                              });
-                            },
                           ),
-                        ),
-                        _PriceInput(
-                          controller: _overridePriceCtrl,
-                          hintText: 'Precio normal',
-                        ),
-                        _SaveButton(
-                          saving: _overrideSaving,
-                          saved: _overrideSaved,
-                          onPressed: _savePriceOverride,
-                        ),
-                      ],
-                    ),
-                    if (_priceOverrides.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Precios especiales: ${(_priceOverrides.keys.toList()..sort()).map((i) => '${_monthNames[i]} C\$${_formatPriceValue(_priceOverrides[i]!)}').join(' · ')}',
-                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                          _PriceInput(
+                            controller: _overridePriceCtrl,
+                            hintText: 'Precio normal',
+                          ),
+                        ],
                       ),
-                    ],
+                      _SaveButton(
+                        saving: _overrideSaving,
+                        saved: _overrideSaved,
+                        onPressed: _savePriceOverride,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: List.generate(12, (i) {
+                        final override = _priceOverrides[i];
+                        final hasOverride = override != null;
+                        return FilterChip(
+                          label: Text(
+                            hasOverride
+                                ? '${_monthNames[i]} · C\$${_formatPriceValue(override)}'
+                                : _monthNames[i],
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          selected: hasOverride,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (_) {
+                            setState(() {
+                              _overrideMonth = i;
+                              _overridePriceCtrl.text =
+                                  override != null ? _formatPriceValue(override) : '';
+                            });
+                          },
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Los meses resaltados ya tienen precio especial. Toca un mes para editarlo.',
+                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                    ),
                   ],
                 ),
               ),
@@ -950,6 +966,25 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                   child: const Text('Ver recibo', style: TextStyle(fontSize: 12)),
                 ),
               ),
+              _buildRow(
+                icon: Icons.sync_outlined,
+                title: 'Ocultar chip de sincronización',
+                desc: 'No mostrar el icono de sync en la barra superior',
+                child: Switch(
+                  value: _hideSyncIcon,
+                  onChanged: (_) => _handleToggleHideSyncIcon(),
+                ),
+              ),
+              if (_autoStartSupported)
+                _buildRow(
+                  icon: Icons.computer_outlined,
+                  title: Platform.isWindows ? 'Inicio con Windows' : 'Inicio con el sistema',
+                  desc: 'Abrir automáticamente al iniciar sesión',
+                  child: Switch(
+                    value: _autoStart,
+                    onChanged: (_) => _handleToggleAutoStart(),
+                  ),
+                ),
             ],
           ),
         ],
@@ -957,236 +992,14 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     );
   }
 
-  Future<void> _loadVersion() async {
-    final label = await AppVersion.loadLabel();
-    if (mounted) setState(() => _versionLabel = label);
-  }
-
-  Future<void> _checkUpdates() async {
-    setState(() => _checkingUpdate = true);
-    final result = await UpdateService.check(force: true);
-    if (!mounted) return;
-    setState(() => _checkingUpdate = false);
-
-    if (result.status == UpdateStatus.error) {
-      AppSnack.error(context, result.error ?? 'No se pudo comprobar la actualización.');
-      return;
-    }
-    if (result.status == UpdateStatus.upToDate) {
-      AppSnack.success(
-        context,
-        'Ya tienes la última versión (${result.currentVersion} (${result.currentBuild})).',
-      );
-      return;
-    }
-    await showUpdateDialog(context, result);
-  }
-
   Widget _fieldWithAction(Widget field, Widget action) {
-    return Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [field, action],
-    );
-  }
-
-  Widget _buildBehaviorTab(ThemeData theme) {
-    return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(horizontal: _isNarrow ? 0 : 40, vertical: _isNarrow ? 8 : 32),
-      child: _SettingsCard(
-        flat: _isNarrow,
-        children: [
-          _buildRow(
-            icon: Icons.palette_outlined,
-            title: 'Apariencia',
-            desc: 'Modo de color y acento de la aplicación',
-            child: _SmallOutlinedButton(
-              onPressed: _showAppearanceDialog,
-              child: const Text('Cambiar tema', style: TextStyle(fontSize: 12)),
-            ),
-          ),
-          _buildRow(
-            icon: Icons.sync_outlined,
-            title: 'Ocultar chip de sincronización',
-            desc: 'No mostrar el icono de sync en la barra superior',
-            child: Switch(
-              value: _hideSyncIcon,
-              onChanged: (_) => _handleToggleHideSyncIcon(),
-            ),
-          ),
-          if (_autoStartSupported)
-            _buildRow(
-              icon: Icons.computer_outlined,
-              title: Platform.isWindows ? 'Inicio con Windows' : 'Inicio con el sistema',
-              desc: 'Abrir automáticamente al iniciar sesión',
-              child: Switch(
-                value: _autoStart,
-                onChanged: (_) => _handleToggleAutoStart(),
-              ),
-            ),
-          _buildRow(
-            icon: Icons.system_update_alt_rounded,
-            title: 'Actualizaciones',
-            desc: _versionLabel.isEmpty
-                ? 'Comprueba si hay una versión nueva'
-                : 'Versión $_versionLabel · se revisa sola cada 6 horas',
-            child: SizedBox(
-              height: 32,
-              child: FilledButton.tonal(
-                onPressed: _checkingUpdate ? null : _checkUpdates,
-                child: _checkingUpdate
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Buscar actualizaciones',
-                        style: TextStyle(fontSize: 12)),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showAppearanceDialog() {
-    final cs = Theme.of(context).colorScheme;
-    ThemeMode currentMode = ref.read(themeModeProvider);
-    AppTheme currentTheme = ref.read(activeThemeProvider);
-
-    showAppDialog<void>(
-      context,
-      title: 'Apariencia',
-      subtitle: 'Modo de color y acento de la aplicación',
-      icon: Icons.palette_outlined,
-      content: StatefulBuilder(
-        builder: (ctx, setDState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'MODO',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    label: Text('Sistema'),
-                    icon: Icon(Icons.brightness_auto_outlined, size: 16),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    label: Text('Claro'),
-                    icon: Icon(Icons.light_mode_outlined, size: 16),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    label: Text('Oscuro'),
-                    icon: Icon(Icons.dark_mode_outlined, size: 16),
-                  ),
-                ],
-                selected: {currentMode},
-                onSelectionChanged: (sel) async {
-                  final mode = sel.first;
-                  setDState(() => currentMode = mode);
-                  ref.read(themeModeProvider.notifier).state = mode;
-                  final value = mode == ThemeMode.system
-                      ? 'system'
-                      : mode == ThemeMode.dark
-                          ? 'dark'
-                          : 'light';
-                  await setSetting('theme_mode', value);
-                },
-              ),
-            ),
-            const SizedBox(height: AppSpace.xl),
-            Text(
-              'COLOR DE ACENTO',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              mainAxisSpacing: AppSpace.sm,
-              crossAxisSpacing: AppSpace.sm,
-              childAspectRatio: 2.2,
-              physics: const NeverScrollableScrollPhysics(),
-              children: AppTheme.allThemes.map((t) {
-                final isActive = t.id == currentTheme.id;
-                return InkWell(
-                  onTap: () async {
-                    setDState(() => currentTheme = t);
-                    ref.read(activeThemeProvider.notifier).state = t;
-                    await setSetting('theme', t.id);
-                  },
-                  borderRadius: AppRadius.inputBorder,
-                  child: AnimatedContainer(
-                    duration: AppDurations.fast,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.inputBorder,
-                      border: Border.all(
-                        color: isActive ? cs.primary : cs.outlineVariant.withValues(alpha: 0.7),
-                        width: isActive ? 1.6 : 1,
-                      ),
-                      color: isActive ? cs.primary.withValues(alpha: 0.10) : null,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 15,
-                          height: 15,
-                          decoration: BoxDecoration(
-                            color: t.light,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: cs.outlineVariant),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpace.sm),
-                        Expanded(
-                          child: Text(
-                            t.label,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                              color: isActive ? cs.primary : cs.onSurface,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isActive)
-                          Icon(Icons.check_rounded, size: 15, color: cs.primary),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
+    return Row(
+      children: [
+        Expanded(
+          child: Align(alignment: Alignment.centerLeft, child: field),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => closeAppDialog(context),
-          child: const Text('Cerrar'),
-        ),
+        const SizedBox(width: 10),
+        action,
       ],
     );
   }
@@ -1217,7 +1030,40 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
         schoolName: schoolName,
         receivedBy: receivedBy,
         fineAmount: fineAmount,
+        logoDataUrl: _logoUrl,
       ),
+    );
+  }
+
+  Future<void> _showLogoPreview() async {
+    final hasLogo = _logoUrl != null && _logoUrl!.isNotEmpty;
+    Widget fallback() => Image.asset(
+          'assets/receipt/ela_emblem.png',
+          fit: BoxFit.contain,
+          width: 340,
+          height: 340,
+        );
+    final logo = Container(
+      width: 340,
+      height: 340,
+      color: Colors.white,
+      padding: const EdgeInsets.all(18),
+      child: hasLogo
+          ? Image.memory(
+              base64Decode(_logoUrl!.split(',').last),
+              fit: BoxFit.contain,
+              width: 340,
+              height: 340,
+              errorBuilder: (_, _, _) => fallback(),
+            )
+          : fallback(),
+    );
+    await showReceiptViewer(
+      context,
+      title: 'Logo de la Academia',
+      eyebrow: 'LOGO PARA RECIBOS',
+      hint: 'Pellizca para ampliar',
+      receipt: logo,
     );
   }
 
@@ -1956,11 +1802,16 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                       ),
                     ),
                     const SizedBox(width: 20),
-                    child,
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: child,
+                      ),
+                    ),
                   ],
                 )
               : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
@@ -2211,12 +2062,13 @@ class _CheckIcon extends StatelessWidget {
 
 class _LogoPreview extends StatelessWidget {
   final String? logoUrl;
-  const _LogoPreview({required this.logoUrl});
+  final VoidCallback? onTap;
+  const _LogoPreview({required this.logoUrl, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
+    final preview = Container(
       width: 80, height: 44,
       decoration: BoxDecoration(
         border: Border.all(color: theme.colorScheme.outlineVariant),
@@ -2230,10 +2082,35 @@ class _LogoPreview extends StatelessWidget {
                 base64Decode(logoUrl!.split(',').last),
                 fit: BoxFit.contain,
                 width: 80, height: 44,
-                errorBuilder: (_, _, _) => const Icon(Icons.image, size: 24),
+                errorBuilder: (_, _, _) => Image.asset(
+                  'assets/receipt/ela_emblem.png',
+                  fit: BoxFit.contain,
+                  width: 80,
+                  height: 44,
+                ),
               ),
             )
-          : const Center(child: Icon(Icons.image_outlined, size: 28)),
+          : Padding(
+              padding: const EdgeInsets.all(3),
+              child: Image.asset(
+                'assets/receipt/ela_emblem.png',
+                fit: BoxFit.contain,
+                width: 80,
+                height: 44,
+              ),
+            ),
+    );
+    if (onTap == null) return preview;
+    return Tooltip(
+      message: 'Ver logo más grande',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: preview,
+        ),
+      ),
     );
   }
 }
