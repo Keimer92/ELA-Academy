@@ -10,6 +10,20 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.4.0] - 2026-12-21
+
+### ✨ Added
+- Added custom receipt logo support and simplified settings navigation.
+- Compacted home quick actions and attendance chips on mobile.
+- Added payment exemption removal and detailed sync history.
+
+### 🐛 Fixed
+- Applied release signing configuration to Android release builds.
+
+### ♻️ Changed
+- Compacted mobile toolbars into single-row layouts.
+- Added `AppDropdownField` for horizontal mobile filter rows.
+
 ## [1.3.0] - 2026-12-20
 
 ### ✨ Added
