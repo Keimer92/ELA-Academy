@@ -567,9 +567,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                   ),
                 ],
                 const SizedBox(height: 8),
-                // Filtros en una columna para que los nombres largos se vean completos
-                AppControlGrid(
-                  columns: 1,
+                // Filtros en una sola fila horizontal (en móvil el valor
+                // seleccionado puede truncarse; el menú muestra el texto completo).
+                AppControlRow(
                   children: _buildFilterDropdowns(theme, isMobile),
                 ),
               ],
@@ -803,7 +803,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         label: 'Curso',
         disabled: _filterTeacherLocked,
         expanded: isMobile,
-        items: _availableCursos.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name, style: const TextStyle(fontSize: 13)))).toList(),
+        items: _availableCursos.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)))).toList(),
         onChanged: (v) => setState(() => _filterCurso = v),
       ),
       _filterDropdown<String>(
@@ -835,24 +835,27 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       for (final item in items)
         if (item.child is Text) (item.child as Text).data ?? '',
     ];
-    final field = DropdownButtonFormField<T>(
-      key: ValueKey('$label:$effectiveValue'),
-      initialValue: effectiveValue,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        isDense: true,
-      ),
-      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+    final allItems = <DropdownMenuItem<T>>[
+      DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))),
+      ...items,
+    ];
+    final field = AppDropdownField<T>(
+      value: effectiveValue,
+      label: label,
+      items: allItems,
       onChanged: disabled ? null : onChanged,
+      // El botón puede truncar el valor seleccionado, pero el menú se abre
+      // con el ancho de la opción más larga para mostrar el texto completo.
+      menuWidth: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13))
+          .clamp(120.0, MediaQuery.sizeOf(context).width - 24)
+          .toDouble(),
     );
     // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho. Si no,
     // se acota al ancho de la opción más larga para que no trunque.
     if (expanded) return field;
+    final maxWidth = MediaQuery.sizeOf(context).width - 48;
     return SizedBox(
-      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)).clamp(0.0, maxWidth).toDouble(),
       child: field,
     );
   }

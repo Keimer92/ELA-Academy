@@ -2656,8 +2656,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ),
         ),
         const SizedBox(height: 8),
-        AppControlGrid(
-          columns: 1,
+        AppControlRow(
           children: _buildFilterDropdowns(theme, true),
         ),
       ],
@@ -2700,7 +2699,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         expanded: isMobile,
         items: _levels.map((l) => DropdownMenuItem(
           value: l.name,
-          child: Text(l.name, style: const TextStyle(fontSize: 13)),
+          child: Text(l.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
         )).toList(),
         onChanged: (v) => setState(() => _filterLevel = v),
       ),
@@ -2724,17 +2723,26 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       for (final item in items)
         if (item.child is Text) (item.child as Text).data ?? '',
     ];
-    final field = DropdownButtonFormField<T>(
-      key: ValueKey('$label:$effectiveValue'),
-      initialValue: effectiveValue,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+    final allItems = <DropdownMenuItem<T>>[
+      DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))),
+      ...items,
+    ];
+    final field = AppDropdownField<T>(
+      value: effectiveValue,
+      label: label,
+      items: allItems,
       onChanged: disabled ? null : onChanged,
+      decoration: InputDecoration(labelText: label),
+      // El botón puede truncar el valor seleccionado, pero el menú se abre
+      // con el ancho de la opción más larga para mostrar el texto completo.
+      menuWidth: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13))
+          .clamp(120.0, MediaQuery.sizeOf(context).width - 24)
+          .toDouble(),
     );
     if (expanded) return field;
+    final maxWidth = MediaQuery.sizeOf(context).width - 48;
     return SizedBox(
-      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)).clamp(0.0, maxWidth).toDouble(),
       child: field,
     );
   }

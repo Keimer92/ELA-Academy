@@ -162,6 +162,71 @@ class AppControlRow extends StatelessWidget {
   }
 }
 
+/// Desplegable con etiqueta que imita a `DropdownButtonFormField`, pero permite
+/// abrir el menú con un ancho propio (`menuWidth`) distinto al del botón: así el
+/// botón puede truncar el valor seleccionado (p. ej. en una fila angosta de
+/// móvil) mientras que el menú muestra el texto completo de cada opción.
+class AppDropdownField<T> extends StatelessWidget {
+  const AppDropdownField({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.items,
+    required this.onChanged,
+    this.menuWidth,
+    this.decoration,
+  });
+
+  final T? value;
+  final String label;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+  final double? menuWidth;
+  final InputDecoration? decoration;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = <String>[
+      for (final item in items)
+        if (item.child is Text) (item.child as Text).data ?? '',
+    ];
+    final deco = (decoration ??
+            InputDecoration(
+              labelText: label,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              isDense: true,
+            ))
+        .copyWith(enabled: onChanged != null);
+    return InputDecorator(
+      decoration: deco,
+      isEmpty: false,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          isDense: true,
+          items: items,
+          onChanged: onChanged,
+          menuWidth: menuWidth,
+          selectedItemBuilder: (context) => [
+            for (final l in labels)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  l,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Columna de controles a ancho completo.
 class AppControlStack extends StatelessWidget {
   const AppControlStack({

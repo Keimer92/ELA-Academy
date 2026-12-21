@@ -1897,12 +1897,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       label: '$studentCount',
       tooltip: '$studentCount estudiante${studentCount == 1 ? '' : 's'} en la lista',
     );
-    final exonerarBtn = _toolbarPill(
-      icon: Icons.bolt,
-      label: 'Exonerar meses',
-      tooltip: 'Exoneración masiva',
-      onTap: _openBulkExemption,
-    );
+    final exonerarBtn = _exonerateButton();
 
     final tabs = Container(
       padding: const EdgeInsets.all(4),
@@ -1960,7 +1955,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     child: tabs,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
+                _yearSelector(compact: true),
+                const SizedBox(width: 4),
                 SearchOverlayButton(
                   hintText: 'Buscar estudiante...',
                   initialQuery: _query,
@@ -1971,18 +1968,57 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _yearSelector(),
-                const SizedBox(width: 6),
                 Expanded(child: _filterTeacherDropdown(expanded: true)),
+                const SizedBox(width: 6),
+                countLabel,
+                const SizedBox(width: 6),
+                exonerarBtn,
               ],
             ),
             if (_viewMode == 'grid') ...[
               const SizedBox(height: 8),
-              AppControlRow(children: [countLabel, exonerarBtn]),
-              const SizedBox(height: 8),
-              AppControlGrid(
-                columns: 2,
-                children: badges,
+              Row(
+                children: [
+                  Expanded(
+                    child: _compactStatBadge(
+                      theme,
+                      icon: Icons.payments_outlined,
+                      label: 'Total pagos',
+                      value: _money(paymentsTotal),
+                      color: AppColors.of(context).success,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _compactStatBadge(
+                      theme,
+                      icon: Icons.warning_amber_rounded,
+                      label: 'Multas cobradas',
+                      value: _money(finesTotal),
+                      color: AppColors.of(context).warning,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _compactStatBadge(
+                      theme,
+                      icon: Icons.calculate_outlined,
+                      label: 'Total general',
+                      value: _money(paymentsTotal + finesTotal),
+                      color: AppColors.of(context).info,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _compactStatBadge(
+                      theme,
+                      icon: Icons.schedule,
+                      label: 'Deuda pendiente',
+                      value: _money(moraTotal),
+                      color: AppColors.of(context).danger,
+                    ),
+                  ),
+                ],
               ),
             ],
           ] else
@@ -2057,6 +2093,105 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Chip compacto para la fila única de estadísticas en móvil.
+  Widget _compactStatBadge(
+    ThemeData theme, {
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Tooltip(
+      message: '$label: $value',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 13, color: color),
+                const SizedBox(width: 3),
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 8.5,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Botón de exoneración masiva con acento del tema.
+  Widget _exonerateButton() {
+    final cs = Theme.of(context).colorScheme;
+    final end = Color.lerp(cs.primary, cs.tertiary, 0.6) ?? cs.primary;
+    return Tooltip(
+      message: 'Exoneración masiva',
+      child: InkWell(
+        onTap: _openBulkExemption,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          height: AppControlMetrics.pillHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [cs.primary, end],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: [
+              BoxShadow(
+                color: cs.primary.withValues(alpha: 0.28),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
+              const SizedBox(width: 5),
+              Text(
+                'Exonerar meses',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2141,7 +2276,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     _load();
   }
 
-  Widget _yearSelector() {
+  Widget _yearSelector({bool compact = false}) {
     final canGoBack = _year > _minYear;
     final canGoForward = _year < _maxYear;
     return Container(
@@ -2156,12 +2291,18 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             icon: const Icon(Icons.chevron_left, size: 18),
             onPressed: canGoBack ? () => _changeYear(-1) : null,
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: compact ? const BoxConstraints(minWidth: 28, minHeight: 28) : null,
+            style: compact ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null,
           ),
-          Text('$_year', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text('$_year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: compact ? 13 : null)),
           IconButton(
             icon: const Icon(Icons.chevron_right, size: 18),
             onPressed: canGoForward ? () => _changeYear(1) : null,
             visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: compact ? const BoxConstraints(minWidth: 28, minHeight: 28) : null,
+            style: compact ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null,
           ),
         ],
       ),
@@ -2196,29 +2337,36 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     bool disabled = false,
     bool expanded = false,
   }) {
+    final T? effectiveValue =
+        value != null && items.any((item) => item.value == value)
+            ? value
+            : null;
     final labels = <String>[
       'Todos',
       for (final item in items)
         if (item.child is Text) (item.child as Text).data ?? '',
     ];
-    final field = DropdownButtonFormField<T>(
-      key: ValueKey('$label:$value'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        isDense: true,
-      ),
-      items: [DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))), ...items],
+    final allItems = <DropdownMenuItem<T>>[
+      DropdownMenuItem<T>(value: null, child: const Text('Todos', style: TextStyle(fontSize: 13))),
+      ...items,
+    ];
+    final field = AppDropdownField<T>(
+      value: effectiveValue,
+      label: label,
+      items: allItems,
       onChanged: disabled ? null : onChanged,
+      // El botón puede truncar el valor seleccionado, pero el menú se abre
+      // con el ancho de la opción más larga para mostrar el texto completo.
+      menuWidth: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13))
+          .clamp(120.0, MediaQuery.sizeOf(context).width - 24)
+          .toDouble(),
     );
     // `expanded`: el padre (Expanded/AppControlGrid) decide el ancho. Si no,
     // se acota al ancho de la opción más larga para que no trunque.
     if (expanded) return field;
+    final maxWidth = MediaQuery.sizeOf(context).width - 48;
     return SizedBox(
-      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)),
+      width: appDropdownWidth(context, labels, style: const TextStyle(fontSize: 13)).clamp(0.0, maxWidth).toDouble(),
       child: field,
     );
   }
