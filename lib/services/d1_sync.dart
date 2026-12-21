@@ -266,6 +266,22 @@ class D1Config {
   }
 }
 
+/// Un cambio concreto que viajó en el sync, con texto legible para la UI
+/// (p. ej. «Ramón Vargas · Pago Enero 2026»).
+class D1SyncChange {
+  final String table;
+  final String description;
+
+  /// `push`, `pull` o `delete`.
+  final String action;
+
+  const D1SyncChange({
+    required this.table,
+    required this.description,
+    required this.action,
+  });
+}
+
 class D1SyncResult {
   final int pushed;
   final int pulled;
@@ -280,6 +296,9 @@ class D1SyncResult {
   final Map<String, int> pulledByTable;
   final Map<String, int> deletedByTable;
 
+  /// Detalle legible de cada fila enviada, recibida o eliminada.
+  final List<D1SyncChange> changes;
+
   const D1SyncResult({
     this.pushed = 0,
     this.pulled = 0,
@@ -288,6 +307,7 @@ class D1SyncResult {
     this.pushedByTable = const {},
     this.pulledByTable = const {},
     this.deletedByTable = const {},
+    this.changes = const [],
   });
 }
 
@@ -443,12 +463,151 @@ DateTime? _parseTs(String? raw) {
 }
 
 class D1SyncEngine {
+  static const _maxChanges = 500;
+  final Map<int, String> _studentNames = {};
+  final Map<String, String> _studentNamesBySync = {};
+
+  void _loadStudentNames(Database d) {
+    _studentNames.clear();
+    _studentNamesBySync.clear();
+    for (final r in d.select('SELECT id, sync_id, name FROM student')) {
+      final name = (r['name'] as String?) ?? '';
+      final id = r['id'];
+      if (id is int) _studentNames[id] = name;
+      final sid = r['sync_id'] as String?;
+      if (sid != null && sid.isNotEmpty) _studentNamesBySync[sid] = name;
+    }
+  }
+
+  String _studentLabel(Database d, Map<String, dynamic> row) {
+    final sid = row['student_id'];
+    if (sid is int) {
+      final cached = _studentNames[sid];
+      if (cached != null) return cached;
+      final r = d.select('SELECT name FROM student WHERE id = ? LIMIT 1', [sid]);
+      if (r.isNotEmpty) {
+        final name = (r.first['name'] as String?) ?? '';
+        _studentNames[sid] = name;
+        return name;
+      }
+    }
+    final ssid = row['student_sync_id'] as String?;
+    if (ssid != null && ssid.isNotEmpty) {
+      return _studentNamesBySync[ssid] ?? '';
+    }
+    return '';
+  }
+
+  static String _monthName(Object? raw) {
+    if (raw is String && raw.trim().isNotEmpty) {
+      final v = raw.trim();
+      final n = int.tryParse(v);
+      if (n == null) return v;
+      if (n >= 1 && n <= 12) return _monthNames[n - 1];
+      return v;
+    }
+    if (raw is int && raw >= 0 && raw < 12) return _monthNames[raw];
+    return '';
+  }
+
+  String _describeRow(Database d, String table, Map<String, dynamic> row) {
+    final student = _studentLabel(d, row);
+    String withStudent(String what) => student.isEmpty ? what : '$student · $what';
+    String str(String col) => (row[col] ?? '').toString().trim();
+    switch (table) {
+      case 'users':
+        final name = str('name').isNotEmpty ? str('name') : str('username');
+        return 'Usuario $name';
+      case 'student':
+        return 'Estudiante ${str('name')}';
+      case 'curso':
+        return 'Curso ${str('name')}';
+      case 'level':
+        return 'Nivel ${str('name')}';
+      case 'modality':
+        return 'Modalidad ${str('name')}';
+      case 'payment':
+        final month = _monthName(row['month']);
+        final year = str('year');
+        final amount = row['amount'];
+        final status = str('status');
+        final base = 'Pago $month${year.isEmpty ? '' : ' $year'}';
+        if (status == 'pending') return withStudent('$base (pendiente)');
+        if (amount is num) return withStudent('$base (C\$${amount.toStringAsFixed(2)})');
+        return withStudent(base);
+      case 'payment_exemption':
+        final month = _monthName(row['month']);
+        final year = str('year');
+        return withStudent('Exoneración $month${year.isEmpty ? '' : ' $year'}');
+      case 'attendance':
+        return withStudent('Asistencia ${str('date')}');
+      case 'grade':
+        return withStudent('Nota ${str('level')}');
+      case 'student_curso_history':
+        final cn = str('curso_name');
+        return withStudent('Historial de curso${cn.isEmpty ? '' : ' $cn'}');
+      case 'student_teacher_history':
+        final tn = str('teacher_name');
+        return withStudent('Historial de profesor${tn.isEmpty ? '' : ' $tn'}');
+      case 'settings':
+        return 'Configuración: ${str('key')}';
+      default:
+        return _tableLabel(table);
+    }
+  }
+
+  static String _tableLabel(String table) {
+    switch (table) {
+      case 'users':
+        return 'Usuario';
+      case 'curso':
+        return 'Curso';
+      case 'level':
+        return 'Nivel';
+      case 'modality':
+        return 'Modalidad';
+      case 'student':
+        return 'Estudiante';
+      case 'student_curso_history':
+        return 'Historial de curso';
+      case 'student_teacher_history':
+        return 'Historial de profesor';
+      case 'attendance':
+        return 'Asistencia';
+      case 'payment':
+        return 'Pago';
+      case 'grade':
+        return 'Nota';
+      case 'payment_exemption':
+        return 'Exoneración';
+      case 'settings':
+        return 'Configuración';
+      default:
+        return table;
+    }
+  }
+
+  static const _monthNames = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+  ];
+
   Future<D1SyncResult> syncNow() async {
     final url = await D1Config.workerUrl;
     final key = await D1Config.schoolKey;
     final deviceId = await D1Config.deviceId;
     final client = D1Client(url, key);
     final d = await getDb();
+    _loadStudentNames(d);
+    final changes = <D1SyncChange>[];
+    void addChange(String table, String description, String action) {
+      if (changes.length >= _maxChanges) return;
+      changes.add(D1SyncChange(
+        table: table,
+        description: description,
+        action: action,
+      ));
+    }
 
     if (await getSetting(_utcTsMigrationKey) != '1') {
       _migrateLocalTimestampsToUtc(d);
@@ -499,6 +658,9 @@ class D1SyncEngine {
       data[spec.name] = payload;
       pushed += payload.length;
       pushedByTable[spec.name] = payload.length;
+      for (final row in rows) {
+        addChange(spec.name, _describeRow(d, spec.name, row), 'push');
+      }
     }
 
     final deletionRows = d.select(
@@ -512,6 +674,7 @@ class D1SyncEngine {
       if (table == null || sid == null || sid.isEmpty) continue;
       if (!d1Tables.any((t) => t.name == table)) continue;
       deletions.add({'tabla': table, 'pk': [sid]});
+      addChange(table, '${_tableLabel(table)} eliminado', 'delete');
       sentDeletions.add({
         'table': table,
         'sync_id': sid,
@@ -567,10 +730,12 @@ class D1SyncEngine {
         // Una fila que choca con un UNIQUE local (niveles sembrados, dos
         // usuarios para el mismo profesor…) no puede tumbar el pull entero:
         // los settings, que van al final, nunca llegarían.
+        final rowMap = Map<String, dynamic>.from(raw);
         try {
-          if (_applyPulledRow(d, spec, Map<String, dynamic>.from(raw))) {
+          if (_applyPulledRow(d, spec, rowMap)) {
             pulled++;
             pulledByTable[spec.name] = (pulledByTable[spec.name] ?? 0) + 1;
+            addChange(spec.name, _describeRow(d, spec.name, rowMap), 'pull');
           }
         } catch (e) {
           failed++;
@@ -586,9 +751,22 @@ class D1SyncEngine {
         final table = raw['tabla'] as String?;
         final pk = raw['pk'];
         if (table == null || pk is! List || pk.isEmpty) continue;
+        var desc = '${_tableLabel(table)} eliminado';
+        if (table != 'settings' && pk.first != null) {
+          try {
+            final local = d.select(
+              'SELECT * FROM $table WHERE sync_id = ? LIMIT 1',
+              [pk.first],
+            );
+            if (local.isNotEmpty) {
+              desc = _describeRow(d, table, Map<String, dynamic>.from(local.first));
+            }
+          } catch (_) {}
+        }
         if (_applyTombstone(d, table, pk)) {
           deleted++;
           deletedByTable[table] = (deletedByTable[table] ?? 0) + 1;
+          addChange(table, desc, 'delete');
         }
       }
     }
@@ -620,6 +798,7 @@ class D1SyncEngine {
       pushedByTable: pushedByTable,
       pulledByTable: pulledByTable,
       deletedByTable: deletedByTable,
+      changes: changes,
     );
   }
 

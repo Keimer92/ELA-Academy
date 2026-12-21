@@ -885,7 +885,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   Future<void> _openBulkExemption() async {
-    final selectedMonths = await showDialog<List<String>>(
+    final result = await showDialog<_BulkExemptionResult>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _BulkExemptionDialog(
@@ -901,8 +901,26 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         },
       ),
     );
-    if (selectedMonths != null && selectedMonths.isNotEmpty) {
-      await _executeBulkExemption(selectedMonths);
+    if (result == null || result.months.isEmpty) return;
+    if (result.remove) {
+      await _executeBulkRemoveExemption(result.months);
+    } else {
+      await _executeBulkExemption(result.months);
+    }
+  }
+
+  Future<void> _executeBulkRemoveExemption(List<String> selectedMonths) async {
+    if (selectedMonths.isEmpty) return;
+    final students = _filteredStudents;
+    if (students.isEmpty) return;
+    await bulkRemoveExemptions(
+      students.map((s) => s.id).toList(),
+      selectedMonths,
+      _year,
+    );
+    if (mounted) {
+      await Future.delayed(const Duration(milliseconds: 150));
+      if (mounted) _load();
     }
   }
 
@@ -2098,6 +2116,59 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
+  /// Chip extra compacto para meter 6 estadísticas en una sola fila en móvil.
+  /// El valor y la etiqueta se escalan hacia abajo para mostrarse completos.
+  Widget _miniStatBadge(
+    ThemeData theme, {
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Tooltip(
+      message: '$label: $value',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(icon, size: 12, color: color),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: color),
+              ),
+            ),
+            const SizedBox(height: 1),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 7.5,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Chip compacto para la fila única de estadísticas en móvil.
   Widget _compactStatBadge(
     ThemeData theme, {
@@ -2279,31 +2350,45 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   Widget _yearSelector({bool compact = false}) {
     final canGoBack = _year > _minYear;
     final canGoForward = _year < _maxYear;
+    final cs = Theme.of(context).colorScheme;
+    final side = compact ? 38.0 : 44.0;
+    Widget arrow(IconData icon, bool enabled, VoidCallback onTap) {
+      return InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: side,
+          height: side,
+          child: Icon(
+            icon,
+            size: 20,
+            color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.3),
+          ),
+        ),
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: Theme.of(context).dividerColor),
         borderRadius: BorderRadius.circular(8),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left, size: 18),
-            onPressed: canGoBack ? () => _changeYear(-1) : null,
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: compact ? const BoxConstraints(minWidth: 28, minHeight: 28) : null,
-            style: compact ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null,
+          arrow(Icons.chevron_left, canGoBack, () => _changeYear(-1)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 6),
+            child: Text(
+              '$_year',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: compact ? 13 : null,
+              ),
+            ),
           ),
-          Text('$_year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: compact ? 13 : null)),
-          IconButton(
-            icon: const Icon(Icons.chevron_right, size: 18),
-            onPressed: canGoForward ? () => _changeYear(1) : null,
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: compact ? const BoxConstraints(minWidth: 28, minHeight: 28) : null,
-            style: compact ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null,
-          ),
+          arrow(Icons.chevron_right, canGoForward, () => _changeYear(1)),
         ],
       ),
     );
@@ -2769,42 +2854,71 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             child: LayoutBuilder(
               builder: (_, constraints) {
                 final colors = AppColors.of(context);
-                final badges = <Widget>[
-                  _statBadge(theme,
-                      icon: Icons.payments_outlined,
-                      label: 'Total pagos',
-                      value: _money(totals.collected),
-                      color: colors.success),
-                  _statBadge(theme,
-                      icon: Icons.warning_amber_rounded,
-                      label: 'Multas cobradas',
-                      value: _money(totals.fines),
-                      color: colors.warning),
-                  _statBadge(theme,
-                      icon: Icons.calculate_outlined,
-                      label: 'Total general',
-                      value: _money(totals.total),
-                      color: colors.info),
-                  _statBadge(theme,
-                      icon: Icons.schedule,
-                      label: 'Deuda pendiente',
-                      value: _money(mora),
-                      color: colors.danger),
-                  _statBadge(theme,
-                      icon: Icons.shopping_cart_outlined,
-                      label: 'Gastos',
-                      value: _money(totals.expenses),
-                      color: colors.danger),
-                  _statBadge(theme,
-                      icon: Icons.trending_up_rounded,
-                      label: 'Ganancia neta',
-                      value: _money(totals.net),
-                      color: totals.net >= 0 ? colors.success : colors.danger),
+                final stats = <({IconData icon, String label, String value, Color color})>[
+                  (
+                    icon: Icons.payments_outlined,
+                    label: 'Total pagos',
+                    value: _money(totals.collected),
+                    color: colors.success
+                  ),
+                  (
+                    icon: Icons.warning_amber_rounded,
+                    label: 'Multas cobradas',
+                    value: _money(totals.fines),
+                    color: colors.warning
+                  ),
+                  (
+                    icon: Icons.calculate_outlined,
+                    label: 'Total general',
+                    value: _money(totals.total),
+                    color: colors.info
+                  ),
+                  (
+                    icon: Icons.schedule,
+                    label: 'Deuda pendiente',
+                    value: _money(mora),
+                    color: colors.danger
+                  ),
+                  (
+                    icon: Icons.shopping_cart_outlined,
+                    label: 'Gastos',
+                    value: _money(totals.expenses),
+                    color: colors.danger
+                  ),
+                  (
+                    icon: Icons.trending_up_rounded,
+                    label: 'Ganancia neta',
+                    value: _money(totals.net),
+                    color: totals.net >= 0 ? colors.success : colors.danger
+                  ),
                 ];
                 if (constraints.maxWidth < _phoneBreak) {
-                  return AppControlGrid(columns: 2, children: badges);
+                  return Row(
+                    children: [
+                      for (var i = 0; i < stats.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 4),
+                        Expanded(
+                          child: _miniStatBadge(
+                            theme,
+                            icon: stats[i].icon,
+                            label: stats[i].label,
+                            value: stats[i].value,
+                            color: stats[i].color,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
                 }
-                return Wrap(spacing: 8, runSpacing: 8, children: badges);
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in stats)
+                      _statBadge(theme,
+                          icon: s.icon, label: s.label, value: s.value, color: s.color),
+                  ],
+                );
               },
             ),
           ),
@@ -4526,6 +4640,12 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
 
 }
 
+class _BulkExemptionResult {
+  final List<String> months;
+  final bool remove;
+  const _BulkExemptionResult({required this.months, required this.remove});
+}
+
 class _BulkExemptionDialog extends StatefulWidget {
   final List<String> months;
   final List<StudentRecord> students;
@@ -4545,20 +4665,46 @@ class _BulkExemptionDialog extends StatefulWidget {
 
 class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
   List<String> _selectedMonths = [];
+  bool _remove = false;
 
-  bool get _allSelected => _selectedMonths.length == widget.months.length;
+  bool _hasAnyExemption(String m) =>
+      widget.students.any((s) => widget.getExemption(s.id, m));
+
+  List<String> get _availableMonths => _remove
+      ? widget.months.where(_hasAnyExemption).toList()
+      : widget.months;
+
+  bool _isEnabled(String m) => !_remove || _hasAnyExemption(m);
+
+  int _exemptionCount(String m) =>
+      widget.students.where((s) => widget.getExemption(s.id, m)).length;
+
+  bool get _allSelected {
+    final avail = _availableMonths;
+    return avail.isNotEmpty && _selectedMonths.length == avail.length;
+  }
 
   void _toggleAll() {
+    final avail = _availableMonths;
     setState(() {
       if (_allSelected) {
         _selectedMonths = [];
       } else {
-        _selectedMonths = List.from(widget.months);
+        _selectedMonths = List.from(avail);
       }
     });
   }
 
+  void _setRemove(bool remove) {
+    if (_remove == remove) return;
+    setState(() {
+      _remove = remove;
+      _selectedMonths = [];
+    });
+  }
+
   void _toggleMonth(String m) {
+    if (!_isEnabled(m)) return;
     setState(() {
       if (_selectedMonths.contains(m)) {
         _selectedMonths.remove(m);
@@ -4572,11 +4718,13 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final count = widget.students.length * _selectedMonths.length;
+    final count = _remove
+        ? _selectedMonths.fold<int>(0, (sum, m) => sum + _exemptionCount(m))
+        : widget.students.length * _selectedMonths.length;
 
     return _ModernCardDialog(
-      icon: Icons.block_outlined,
-      eyebrow: 'Exoneración masiva',
+      icon: _remove ? Icons.lock_open_rounded : Icons.block_outlined,
+      eyebrow: _remove ? 'Quitar exoneración' : 'Exoneración masiva',
       title:
           '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} seleccionado${widget.students.length != 1 ? 's' : ''}',
       chip: _selectedMonths.isEmpty
@@ -4586,13 +4734,40 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.block_outlined, size: 15),
+                label: Text('Exonerar'),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.lock_open_rounded, size: 15),
+                label: Text('Quitar exoneración'),
+              ),
+            ],
+            selected: {_remove},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => _setRemove(s.first),
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
-              const Text('Meses a exonerar:',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  _remove ? 'Meses a quitar exoneración:' : 'Meses a exonerar:',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              ),
+              const SizedBox(width: 6),
               InkWell(
-                onTap: _toggleAll,
+                onTap: _availableMonths.isEmpty ? null : _toggleAll,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -4629,51 +4804,55 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                   final idx = row * 3 + col;
                   if (idx >= widget.months.length) return const Spacer();
                   final m = widget.months[idx];
+                  final enabled = _isEnabled(m);
                   final checked = _selectedMonths.contains(m);
                   return Expanded(
-                    child: InkWell(
-                      onTap: () => _toggleMonth(m),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        margin: EdgeInsets.only(right: col < 2 ? 6 : 0),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: checked
-                              ? cs.primaryContainer.withValues(alpha: 0.65)
-                              : cs.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
+                    child: Opacity(
+                      opacity: enabled ? 1 : 0.4,
+                      child: InkWell(
+                        onTap: enabled ? () => _toggleMonth(m) : null,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          margin: EdgeInsets.only(right: col < 2 ? 6 : 0),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 9),
+                          decoration: BoxDecoration(
                             color: checked
-                                ? cs.primary
-                                : cs.outlineVariant.withValues(alpha: 0.5),
+                                ? cs.primaryContainer.withValues(alpha: 0.65)
+                                : cs.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: checked
+                                  ? cs.primary
+                                  : cs.outlineVariant.withValues(alpha: 0.5),
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              checked
-                                  ? Icons.check_circle_rounded
-                                  : Icons.circle_outlined,
-                              size: 15,
-                              color:
-                                  checked ? cs.primary : cs.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                m,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: checked
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                checked
+                                    ? Icons.check_circle_rounded
+                                    : Icons.circle_outlined,
+                                size: 15,
+                                color:
+                                    checked ? cs.primary : cs.onSurfaceVariant,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  m,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: checked
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -4682,6 +4861,17 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
               ),
             )),
           ),
+          if (_remove && _availableMonths.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'Ninguno de los estudiantes seleccionados tiene meses exonerados este año.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (_selectedMonths.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
@@ -4697,9 +4887,13 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''} a '
-                      '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} '
-                      '($count registro${count != 1 ? 's' : ''} en total)',
+                      _remove
+                          ? 'Se quitará la exoneración de ${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''} '
+                              'a ${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} '
+                              '($count registro${count != 1 ? 's' : ''} en total)'
+                          : '${_selectedMonths.length} mes${_selectedMonths.length != 1 ? 'es' : ''} a '
+                              '${widget.students.length} estudiante${widget.students.length != 1 ? 's' : ''} '
+                              '($count registro${count != 1 ? 's' : ''} en total)',
                       style: const TextStyle(
                           fontSize: 12, fontWeight: FontWeight.w500),
                     ),
@@ -4729,9 +4923,19 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                 child: FilledButton.icon(
                   onPressed: _selectedMonths.isEmpty
                       ? null
-                      : () => Navigator.of(context).pop(_selectedMonths),
-                  icon: const Icon(Icons.block_outlined, size: 17),
-                  label: const Text('Aplicar exoneración'),
+                      : () => Navigator.of(context).pop(
+                            _BulkExemptionResult(
+                              months: List.of(_selectedMonths),
+                              remove: _remove,
+                            ),
+                          ),
+                  icon: Icon(
+                    _remove ? Icons.lock_open_rounded : Icons.block_outlined,
+                    size: 17,
+                  ),
+                  label: Text(
+                    _remove ? 'Quitar exoneración' : 'Aplicar exoneración',
+                  ),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 44),
                     shape: RoundedRectangleBorder(

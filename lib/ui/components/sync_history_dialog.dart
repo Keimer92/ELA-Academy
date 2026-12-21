@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../services/d1_sync.dart';
 import '../../services/sync_provider.dart';
 import '../../utils/date_format.dart';
 import '../design/app_tokens.dart';
@@ -323,11 +324,33 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
                         ),
                         const SizedBox(width: AppSpace.sm),
                         Expanded(
-                          child: Text(
-                            formatDateTime(entry.time.toLocal()),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                formatDateTime(entry.time.toLocal()),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (entry.changes.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  entry.changes
+                                          .take(2)
+                                          .map((c) => c.description)
+                                          .join(' · ') +
+                                      (entry.changes.length > 2
+                                          ? ' · +${entry.changes.length - 2} más'
+                                          : ''),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         Text(
@@ -491,6 +514,69 @@ Widget _lastSyncTable(BuildContext context, ThemeData theme, SyncState state) {
           Divider(height: 12, color: theme.dividerColor),
           line('Total', totalSent, totalRecv, total: true),
         ],
+        if (latest.changes.isNotEmpty) ...[
+          Divider(height: 16, color: theme.dividerColor),
+          Text(
+            'Qué se sincronizó',
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          ...latest.changes.take(10).map((c) => _changeRow(context, theme, c)),
+          if (latest.changes.length > 10)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '+${latest.changes.length - 10} cambio${latest.changes.length - 10 != 1 ? 's' : ''} más',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ],
+    ),
+  );
+}
+
+Widget _changeRow(BuildContext context, ThemeData theme, D1SyncChange change) {
+  final colors = AppColors.of(context);
+  final IconData icon;
+  final Color color;
+  switch (change.action) {
+    case 'pull':
+      icon = Icons.arrow_downward_rounded;
+      color = theme.colorScheme.primary;
+    case 'delete':
+      icon = Icons.delete_outline_rounded;
+      color = colors.danger;
+    default:
+      icon = Icons.arrow_upward_rounded;
+      color = colors.success;
+  }
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 13, color: color),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            change.description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
       ],
     ),
   );

@@ -18,6 +18,9 @@ class SyncHistoryEntry {
   final Map<String, int> pulledByTable;
   final Map<String, int> deletedByTable;
 
+  /// Detalle legible de cada cambio (nombre del estudiante, pago, exoneración…).
+  final List<D1SyncChange> changes;
+
   const SyncHistoryEntry({
     required this.time,
     this.pushed = 0,
@@ -26,6 +29,7 @@ class SyncHistoryEntry {
     this.pushedByTable = const {},
     this.pulledByTable = const {},
     this.deletedByTable = const {},
+    this.changes = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +40,11 @@ class SyncHistoryEntry {
         if (pushedByTable.isNotEmpty) 'pt': pushedByTable,
         if (pulledByTable.isNotEmpty) 'ut': pulledByTable,
         if (deletedByTable.isNotEmpty) 'dt': deletedByTable,
+        if (changes.isNotEmpty)
+          'c': [
+            for (final c in changes)
+              {'t': c.table, 'd': c.description, 'a': c.action},
+          ],
       };
 
   static Map<String, int> _counts(Object? raw) {
@@ -44,6 +53,20 @@ class SyncHistoryEntry {
     raw.forEach((key, value) {
       if (key is String && value is num) out[key] = value.toInt();
     });
+    return out;
+  }
+
+  static List<D1SyncChange> _changes(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <D1SyncChange>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final table = item['t'] as String?;
+      final desc = item['d'] as String?;
+      final action = item['a'] as String?;
+      if (table == null || desc == null || action == null) continue;
+      out.add(D1SyncChange(table: table, description: desc, action: action));
+    }
     return out;
   }
 
@@ -56,6 +79,7 @@ class SyncHistoryEntry {
       pushedByTable: _counts(json['pt']),
       pulledByTable: _counts(json['ut']),
       deletedByTable: _counts(json['dt']),
+      changes: _changes(json['c']),
     );
   }
 }
@@ -233,6 +257,9 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
         pushedByTable: result.pushedByTable,
         pulledByTable: result.pulledByTable,
         deletedByTable: result.deletedByTable,
+        changes: result.changes.length > 60
+            ? result.changes.sublist(0, 60)
+            : result.changes,
       ));
     } catch (e) {
       debugPrint('[SYNC] ERROR: $e');

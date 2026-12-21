@@ -2270,6 +2270,42 @@ Future<void> bulkAddExemptions(
   }
 }
 
+Future<void> bulkRemoveExemptions(
+  List<int> studentIds,
+  List<String> months,
+  int year,
+) async {
+  if (studentIds.isEmpty || months.isEmpty) return;
+  final d = await getDb();
+  var changed = false;
+  for (final sid in studentIds) {
+    for (final month in months) {
+      final rows = d.select(
+        'SELECT sync_id FROM payment_exemption WHERE student_id = ? AND month = ? AND year = ?',
+        [sid, month, year],
+      );
+      if (rows.isEmpty) continue;
+      final syncId = (rows.first['sync_id'] as String?)?.trim();
+      if (syncId != null && syncId.isNotEmpty) {
+        d.execute(
+          'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+          ['payment_exemption', syncId, now()],
+        );
+      }
+      d.execute(
+        'DELETE FROM payment_exemption WHERE student_id = ? AND month = ? AND year = ?',
+        [sid, month, year],
+      );
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  afterMutation();
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
 Future<bool> toggleExemption(int studentId, String month, int year) async {
   final d = await getDb();
   final existing = d.select(
