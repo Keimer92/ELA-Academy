@@ -538,6 +538,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       canPayments: canPayments,
       canAttendance: canAttendance,
       canStudents: canStudents,
+      isMobile: isMobile,
     );
 
     return SingleChildScrollView(
@@ -584,46 +585,68 @@ class _HomePageState extends ConsumerState<HomePage> {
     required bool canPayments,
     required bool canAttendance,
     required bool canStudents,
+    bool isMobile = false,
   }) {
+    Widget content(IconData icon, String label) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16),
+              const SizedBox(width: 5),
+              Text(label, style: const TextStyle(fontSize: 12.5)),
+            ],
+          ),
+        );
     final buttons = <Widget>[
       if (canPayments)
-        FilledButton.icon(
+        FilledButton(
           onPressed: () => context.go('/payments'),
-          icon: const Icon(Icons.payments_outlined, size: 17),
-          label: const Text('Registrar pago'),
           style: FilledButton.styleFrom(
             minimumSize: const Size(0, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
+          child: content(Icons.payments_outlined, 'Registrar pago'),
         ),
       if (canAttendance)
-        OutlinedButton.icon(
+        OutlinedButton(
           onPressed: () => context.go('/attendance'),
-          icon: const Icon(Icons.fact_check_outlined, size: 17),
-          label: const Text('Tomar asistencia'),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
+          child: content(Icons.fact_check_outlined, 'Tomar asistencia'),
         ),
       if (canStudents)
-        OutlinedButton.icon(
+        OutlinedButton(
           onPressed: () => context.go('/students'),
-          icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
-          label: const Text('Estudiantes'),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
+          child: content(Icons.person_add_alt_1_outlined, 'Estudiantes'),
         ),
     ];
     if (buttons.isEmpty) return null;
+    if (isMobile) {
+      return Row(
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpace.sm),
+            Expanded(child: buttons[i]),
+          ],
+        ],
+      );
+    }
     return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: buttons);
   }
 
@@ -1096,16 +1119,33 @@ class _AttendancePanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpace.lg),
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
-            children: [
-              _chip(context, 'Presentes', present, colors.success),
-              _chip(context, 'Ausentes', absent, colors.danger),
-              _chip(context, 'Justificados', excused, colors.info),
-              _chip(context, 'Sin registrar', unmarked, colors.neutral),
-            ],
-          ),
+          if (MediaQuery.sizeOf(context).width < 600)
+            Row(
+              children: [
+                for (var i = 0; i < 4; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: switch (i) {
+                      0 => _chip(context, 'Presentes', present, colors.success),
+                      1 => _chip(context, 'Ausentes', absent, colors.danger),
+                      2 => _chip(context, 'Justificados', excused, colors.info),
+                      _ => _chip(context, 'Sin registrar', unmarked, colors.neutral),
+                    },
+                  ),
+                ],
+              ],
+            )
+          else
+            Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.sm,
+              children: [
+                _chip(context, 'Presentes', present, colors.success),
+                _chip(context, 'Ausentes', absent, colors.danger),
+                _chip(context, 'Justificados', excused, colors.info),
+                _chip(context, 'Sin registrar', unmarked, colors.neutral),
+              ],
+            ),
         ],
       ),
     );
@@ -1113,34 +1153,47 @@ class _AttendancePanel extends StatelessWidget {
 
   Widget _chip(BuildContext context, String label, int value, Color color) {
     final theme = Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 10,
+        vertical: compact ? 6 : 6,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: AppRadius.inputBorder,
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Container(
             width: 7,
             height: 7,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: compact ? 4 : 6),
           Text(
             '$value',
             style: theme.textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w700,
               color: color,
+              fontSize: compact ? 12 : null,
             ),
           ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          SizedBox(width: compact ? 3 : 4),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: compact ? 10.5 : null,
+                ),
+              ),
             ),
           ),
         ],
