@@ -12,6 +12,7 @@ import '../components/country_phone_field.dart';
 import '../components/user_avatar.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_empty_state.dart';
 import '../design/app_loader.dart';
@@ -1170,7 +1171,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   icon: Icons.people_alt_outlined,
                   padding: EdgeInsets.zero,
                   actions: [
-                    if (!_staffMode)
+                    if (!_staffMode && !isMobile)
                       FilledButton.icon(
                         onPressed: _create,
                         icon: const Icon(Icons.add_rounded, size: 18),
@@ -1182,15 +1183,26 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               if (!_staffMode)
                 Padding(
                   padding: EdgeInsets.fromLTRB(hp, AppSpace.md, hp, 0),
-                  child: TextField(
-                    controller: _searchCtrl,
-                    onChanged: (v) => setState(() => _query = v),
-                    decoration: const InputDecoration(
-                      hintText: 'Buscar por nombre o usuario',
-                      prefixIcon: Icon(Icons.search_rounded, size: 20),
-                      isDense: true,
-                    ),
-                  ),
+                  child: isMobile
+                      ? Row(
+                          children: [
+                            Expanded(child: _searchInput()),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              height: AppControlMetrics.controlHeight,
+                              child: FilledButton.icon(
+                                onPressed: _create,
+                                icon: const Icon(Icons.add_rounded, size: 17),
+                                label: const Text('Nueva persona', style: TextStyle(fontSize: 12.5)),
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : _searchInput(),
                 ),
               const SizedBox(height: AppSpace.lg),
               Expanded(
@@ -1212,6 +1224,18 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _searchInput() {
+    return TextField(
+      controller: _searchCtrl,
+      onChanged: (v) => setState(() => _query = v),
+      decoration: const InputDecoration(
+        hintText: 'Buscar por nombre o usuario',
+        prefixIcon: Icon(Icons.search_rounded, size: 20),
+        isDense: true,
+      ),
     );
   }
 

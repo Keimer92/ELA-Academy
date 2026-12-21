@@ -2527,7 +2527,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     );
   }
 
-  Widget _statusPopover(ThemeData theme) {
+  Widget _statusPopover(ThemeData theme, {bool compact = false}) {
     final colors = AppColors.of(context);
     final options = <(String, String, IconData, Color)>[
       ('active', 'Activos', Icons.check_circle_outline, colors.success),
@@ -2574,7 +2574,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 12,
+          vertical: compact ? 8 : 9,
+        ),
         decoration: BoxDecoration(
           border: Border.all(color: theme.colorScheme.outlineVariant),
           borderRadius: AppRadius.inputBorder,
@@ -2582,18 +2585,23 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(current.$3, size: 16, color: current.$4),
-            const SizedBox(width: 8),
-            Text(
-              '${current.$2} · ${countFor(current.$1)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
+            Icon(current.$3, size: compact ? 14 : 16, color: current.$4),
+            SizedBox(width: compact ? 5 : 8),
+            Flexible(
+              child: Text(
+                '${current.$2} · ${countFor(current.$1)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontSize: compact ? 11 : null,
+                ),
               ),
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: compact ? 2 : 4),
             Icon(
               Icons.expand_more,
-              size: 18,
+              size: compact ? 16 : 18,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ],
@@ -2603,57 +2611,90 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   Widget _buildMobileFilterBar(ThemeData theme) {
+    final btnH = AppControlMetrics.pillHeight;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
-            Expanded(child: _statusPopover(theme)),
+            Expanded(child: _statusPopover(theme, compact: true)),
+            const SizedBox(width: 4),
             if (!_isStaff) ...[
-              const SizedBox(width: 4),
+              SizedBox(
+                height: btnH,
+                child: FilledButton(
+                  onPressed: _create,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add, size: 14),
+                      SizedBox(width: 3),
+                      Text('Nuevo', style: TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Tooltip(
+                message: 'Descargar plantilla',
+                child: SizedBox(
+                  width: 32,
+                  height: btnH,
+                  child: OutlinedButton(
+                    onPressed: _downloadTemplate,
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Icon(Icons.description_outlined, size: 16),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Tooltip(
+                message: 'Importar estudiantes',
+                child: SizedBox(
+                  width: 32,
+                  height: btnH,
+                  child: OutlinedButton(
+                    onPressed: _triggerFileImport,
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Icon(Icons.file_upload_outlined, size: 16),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
               IconButton(
                 onPressed: _showHelpModal,
                 icon: const Icon(Icons.help_outline, size: 18),
                 tooltip: 'Ayuda formato Excel',
                 visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
               ),
             ],
-            const SizedBox(width: 4),
+            const SizedBox(width: 2),
             SearchOverlayButton(
               hintText: 'Buscar estudiante...',
               initialQuery: _query,
+              size: AppControlMetrics.pillHeight,
               onChanged: _onSearchChanged,
             ),
           ],
-        ),
-        const SizedBox(height: 8),
-        if (!_isStaff) ...[
-          AppControlRow(
-            itemHeight: 44,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _downloadTemplate,
-                icon: const Icon(Icons.description_outlined, size: 16),
-                label: const Text('Plantilla', style: TextStyle(fontSize: 12)),
-              ),
-              OutlinedButton.icon(
-                onPressed: _triggerFileImport,
-                icon: const Icon(Icons.file_upload_outlined, size: 16),
-                label: const Text('Importar', style: TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-        SizedBox(
-          width: double.infinity,
-          height: AppControlMetrics.controlHeight,
-          child: FilledButton.icon(
-            onPressed: _create,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Nuevo'),
-          ),
         ),
         const SizedBox(height: 8),
         AppControlRow(

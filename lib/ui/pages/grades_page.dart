@@ -1111,26 +1111,32 @@ class _GradesPageState extends ConsumerState<GradesPage> {
           ],
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          height: AppControlMetrics.controlHeight,
-          child: FilledButton(
-            onPressed: dirtyCount > 0 && errorCount == 0 ? _saveAll : null,
-            child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
-          ),
-        ),
-        if (_certificatesSupported) ...[
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: AppControlMetrics.controlHeight,
-            child: FilledButton.tonalIcon(
-              onPressed: _handleCertClick,
-              icon: const Icon(Icons.workspace_premium_outlined, size: 16),
-              label: const Text('Certificados', style: TextStyle(fontSize: 13)),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: AppControlMetrics.controlHeight,
+                child: FilledButton(
+                  onPressed: dirtyCount > 0 && errorCount == 0 ? _saveAll : null,
+                  child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
+                ),
+              ),
             ),
-          ),
-        ],
+            if (_certificatesSupported) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: AppControlMetrics.controlHeight,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _handleCertClick,
+                    icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+                    label: const Text('Certificados', style: TextStyle(fontSize: 13)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
         const SizedBox(height: 8),
         AppControlRow(
           children: _buildFilterDropdowns(theme, true),

@@ -1571,9 +1571,15 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            modality,
-            const SizedBox(height: AppSpace.sm),
-            AppControlRow(children: [startField, endField]),
+            Row(
+              children: [
+                Expanded(flex: 2, child: modality),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(child: startField),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(child: endField),
+              ],
+            ),
             const SizedBox(height: AppSpace.sm),
             autoNameRow,
             const SizedBox(height: AppSpace.md),

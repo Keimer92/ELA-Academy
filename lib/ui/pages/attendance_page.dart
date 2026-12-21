@@ -496,74 +496,100 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                 ),
                 const SizedBox(height: 8),
                 if (_reportMode) ...[
-                  AppControlRow(
+                  Row(
                     children: [
                       _reportYearSelector(theme),
+                      const SizedBox(width: 6),
                       _reportMonthSelector(theme),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: SizedBox(
+                          height: AppControlMetrics.controlHeight,
+                          child: OutlinedButton(
+                            onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
+                                ? () => _printReport()
+                                : null,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: AppControlMetrics.controlHeight,
-                    child: OutlinedButton.icon(
-                      onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
-                          ? () => _printReport()
-                          : null,
-                      icon: Icon(
-                        Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
-                        size: 16,
-                      ),
-                      label: Text(
-                        Platform.isAndroid ? 'Exportar PDF' : 'Imprimir',
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
                   ),
                 ] else ...[
-                  // Chips de conteo: tocar P/A/J marca a todos los filtrados.
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  // Chips de conteo + Guardar en la misma fila (el conteo de
+                  // cambios ya se ve en el propio botón Guardar).
+                  Row(
                     children: [
-                      _studentCountChip(theme, filtered),
-                      _statChip(
-                        const Color(0xFF22c55e),
-                        'P',
-                        present,
-                        onTap: filtered.isEmpty ? null : () => _markAll('present'),
-                        selected: filtered.isNotEmpty && present == filtered.length,
-                        tooltip: 'Marcar todos como presentes · tocar de nuevo para quitar',
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _studentCountChip(theme, filtered),
+                            _statChip(
+                              const Color(0xFF22c55e),
+                              'P',
+                              present,
+                              onTap: filtered.isEmpty ? null : () => _markAll('present'),
+                              selected: filtered.isNotEmpty && present == filtered.length,
+                              tooltip: 'Marcar todos como presentes · tocar de nuevo para quitar',
+                            ),
+                            _statChip(
+                              const Color(0xFFef4444),
+                              'A',
+                              absent,
+                              onTap: filtered.isEmpty ? null : () => _markAll('absent'),
+                              selected: filtered.isNotEmpty && absent == filtered.length,
+                              tooltip: 'Marcar todos como ausentes · tocar de nuevo para quitar',
+                            ),
+                            _statChip(
+                              const Color(0xFF3b82f6),
+                              'J',
+                              excused,
+                              onTap: filtered.isEmpty ? null : () => _markAll('excused'),
+                              selected: filtered.isNotEmpty && excused == filtered.length,
+                              tooltip: 'Marcar todos como justificados · tocar de nuevo para quitar',
+                            ),
+                          ],
+                        ),
                       ),
-                      _statChip(
-                        const Color(0xFFef4444),
-                        'A',
-                        absent,
-                        onTap: filtered.isEmpty ? null : () => _markAll('absent'),
-                        selected: filtered.isNotEmpty && absent == filtered.length,
-                        tooltip: 'Marcar todos como ausentes · tocar de nuevo para quitar',
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        height: AppControlMetrics.controlHeight,
+                        child: FilledButton(
+                          onPressed: dirtyCount > 0 ? _saveAll : null,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: Text(
+                            'Guardar ($dirtyCount)',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ),
                       ),
-                      _statChip(
-                        const Color(0xFF3b82f6),
-                        'J',
-                        excused,
-                        onTap: filtered.isEmpty ? null : () => _markAll('excused'),
-                        selected: filtered.isNotEmpty && excused == filtered.length,
-                        tooltip: 'Marcar todos como justificados · tocar de nuevo para quitar',
-                      ),
-                      if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  // Guardar ocupa toda la fila (Todos P ahora es el chip P).
-                  SizedBox(
-                    width: double.infinity,
-                    height: AppControlMetrics.controlHeight,
-                    child: FilledButton(
-                      onPressed: dirtyCount > 0 ? _saveAll : null,
-                      child: Text('Guardar ($dirtyCount)', style: const TextStyle(fontSize: 13)),
-                    ),
                   ),
                 ],
                 const SizedBox(height: 8),
