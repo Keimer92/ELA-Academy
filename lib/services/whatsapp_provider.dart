@@ -33,6 +33,7 @@ class _QueueItem {
   final String? imagePath;
   final String? caption;
   final String? studentName;
+  final double amount;
   _QueueItem({
     required this.paymentIds,
     required this.number,
@@ -40,6 +41,7 @@ class _QueueItem {
     this.imagePath,
     this.caption,
     this.studentName,
+    this.amount = 0,
   });
 }
 
@@ -281,6 +283,11 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
         await markWhatsappSentBatch(item.paymentIds);
         _queuedPaymentIds.removeAll(item.paymentIds);
         final name = item.studentName?.trim() ?? '';
+        await logReceiptSent(
+          studentName: name.isEmpty ? 'el estudiante' : name,
+          amount: item.amount,
+          channel: 'whatsapp',
+        );
         if (!_receiptSentController.isClosed) {
           _receiptSentController.add(name.isEmpty ? 'el estudiante' : name);
         }
@@ -332,6 +339,10 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
         if (phone == null || phone.trim().isEmpty) continue;
 
         final ids = group.map((p) => p.id).toList();
+        final total = group.fold<double>(
+          0,
+          (sum, p) => sum + p.amount - p.discount + p.fine,
+        );
         _queuedPaymentIds.addAll(ids);
 
         // Un solo recibo por grupo (uno o varios meses): imagen del recibo
@@ -360,6 +371,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
               imagePath: tempFile.path,
               caption: text,
               studentName: first.studentName,
+              amount: total,
             ));
             queued = true;
           } catch (e) {
@@ -372,6 +384,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
             number: phone,
             text: text,
             studentName: first.studentName,
+            amount: total,
           ));
         }
       }

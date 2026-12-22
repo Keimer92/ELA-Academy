@@ -1064,6 +1064,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     String phone,
   ) async {
     final msg = await _receiptMessage(payments);
+    final total = payments.fold<double>(
+      0,
+      (sum, p) => sum + p.amount - p.discount + p.fine,
+    );
+    Future<bool> logAndReturn(bool ok) async {
+      if (ok) {
+        await logReceiptSent(
+          studentName: payments.first.studentName,
+          amount: total,
+          channel: 'whatsapp',
+        );
+      }
+      return ok;
+    }
     try {
       final schoolName = (await getSetting('school_name')) ?? 'ELA Academy';
       final receivedBy = (await getSetting('received_by')) ?? '';
@@ -1082,11 +1096,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       );
       await file.writeAsBytes(pngBytes);
       final ok = await shareWhatsappImage(file.path, msg, phone: phone);
-      if (ok) return true;
+      if (ok) return await logAndReturn(true);
     } catch (e) {
       debugPrint('[WA_ANDROID] No se pudo compartir la imagen: $e');
     }
-    return openWhatsappChat(phone, msg);
+    return logAndReturn(await openWhatsappChat(phone, msg));
   }
 
   /// En Android, tras registrar un pago pregunta si se abre WhatsApp (la app
@@ -1198,6 +1212,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                               receivedBy: receivedBy,
                               fineAmount: fineAmount,
                             );
+                            if (ok) {
+                              await logReceiptSent(
+                                studentName: p.studentName,
+                                amount: p.amount - p.discount + p.fine,
+                                channel: 'print',
+                              );
+                            }
                             setPageState(() => sending = false);
                             if (ctx.mounted) Navigator.of(ctx).pop();
                             if (mounted) {

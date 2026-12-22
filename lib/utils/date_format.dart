@@ -36,3 +36,15 @@ String formatDateTime(dynamic value, {String separator = ' · '}) {
   if (d == null) return value is String ? value : '';
   return '${formatDate(d)}$separator${formatTime(d)}';
 }
+
+
+/// Fecha y hora exactas: `2/Dic/2026 · 3:05:42 p.m.`.
+String formatExactDateTime(dynamic value, {String separator = ' · '}) {
+  final d = _parse(value);
+  if (d == null) return value is String ? value : '';
+  final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final minute = d.minute.toString().padLeft(2, '0');
+  final second = d.second.toString().padLeft(2, '0');
+  final period = d.hour < 12 ? 'a.m.' : 'p.m.';
+  return '${formatDate(d)}$separator$hour:$minute:$second $period';
+}

@@ -538,6 +538,14 @@ final Map<String, String> _localSchema = {
       'max_score REAL DEFAULT 100, grading_period TEXT, comment TEXT, '
       'created_at TEXT, updated_at TEXT'
       ')',
+  'receipt_history':
+      'CREATE TABLE IF NOT EXISTS receipt_history ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'student_name TEXT NOT NULL, '
+      'amount REAL NOT NULL DEFAULT 0, '
+      "sent_at TEXT NOT NULL, "
+      "channel TEXT NOT NULL DEFAULT 'whatsapp'"
+      ')',
   'monthly_expense':
       'CREATE TABLE IF NOT EXISTS monthly_expense ('
       'id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -996,6 +1004,68 @@ Future<int> getLevelCycleMonths() async {
   final raw = await getSetting('level_cycle_months');
   final n = int.tryParse(raw ?? '');
   return (n == null || n <= 0) ? 3 : n;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  HISTORIAL DE RECIBOS ENVIADOS (local, no se sincroniza)
+// ═══════════════════════════════════════════════════════════════
+
+class ReceiptHistoryEntry {
+  final int id;
+  final String studentName;
+  final double amount;
+  final DateTime sentAt;
+  final String channel;
+
+  const ReceiptHistoryEntry({
+    required this.id,
+    required this.studentName,
+    required this.amount,
+    required this.sentAt,
+    required this.channel,
+  });
+}
+
+Future<void> logReceiptSent({
+  required String studentName,
+  required double amount,
+  DateTime? sentAt,
+  String channel = 'whatsapp',
+}) async {
+  final d = await getDb();
+  final name = studentName.trim();
+  d.execute(
+    'INSERT INTO receipt_history (student_name, amount, sent_at, channel) '
+    'VALUES (?, ?, ?, ?)',
+    [
+      name.isEmpty ? 'Estudiante' : name,
+      amount,
+      (sentAt ?? DateTime.now()).toIso8601String(),
+      channel,
+    ],
+  );
+  for (final cb in dataChangeCallbacks) {
+    cb();
+  }
+}
+
+Future<List<ReceiptHistoryEntry>> getReceiptHistory({int limit = 50}) async {
+  final d = await getDb();
+  final rows = d.select(
+    'SELECT id, student_name, amount, sent_at, channel FROM receipt_history '
+    'ORDER BY sent_at DESC, id DESC LIMIT ?',
+    [limit],
+  );
+  return rows.map((r) {
+    final parsed = DateTime.tryParse((r['sent_at'] as String?) ?? '');
+    return ReceiptHistoryEntry(
+      id: (r['id'] as num).toInt(),
+      studentName: (r['student_name'] as String?) ?? '',
+      amount: ((r['amount'] as num?) ?? 0).toDouble(),
+      sentAt: parsed ?? DateTime.now(),
+      channel: (r['channel'] as String?) ?? 'whatsapp',
+    );
+  }).toList();
 }
 
 // ═══════════════════════════════════════════════════════════════

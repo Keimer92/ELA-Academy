@@ -80,12 +80,20 @@ final _routerNotifier = _RouterNotifier();
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final notifier = _routerNotifier;
+  // Al cambiar de sesión (otro usuario, rol o profesor asociado) se recrea el
+  // router completo: así se descartan las páginas que quedaron montadas con
+  // los datos del usuario anterior (p. ej. un admin que pasa a Staff seguía
+  // viendo profesores/alumnos de todos). Cambiar solo el nombre o permisos no
+  // recrea el router para no perder la pantalla actual.
+  ref.watch(authStateProvider.select(
+    (u) => '${u?.id}|${u?.role}|${u?.teacherId}',
+  ));
   notifier.authUser = ref.read(authStateProvider);
   ref.listen(authStateProvider, (_, user) {
     notifier.updateAuth(user);
   });
 
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: appNavigatorKey,
     refreshListenable: notifier,
     initialLocation: '/welcome',
@@ -155,6 +163,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(() => Future.microtask(router.dispose));
+  return router;
 });
 
 class AppShell extends ConsumerStatefulWidget {
@@ -1372,15 +1382,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
     );
     if (newUser == null) return;
-    try {
-      await logout();
-      ref.read(authStateProvider.notifier).state = newUser;
-    } catch (e) {
-      if (mounted) {
-        final msg = e.toString().replaceFirst('Exception: ', '');
-        AppSnack.error(context, 'No se pudo cambiar de usuario: $msg');
-      }
-    }
+    // `login()` del diálogo ya validó la contraseña y guardó la nueva sesión;
+    // no llamar a logout() aquí o se borraría la sesión recién guardada.
+    ref.read(authStateProvider.notifier).state = newUser;
   }
 
   Future<void> _handleLogout() async {
@@ -1733,7 +1737,7 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
       _error = null;
     });
     try {
-      final user = await login(widget.username, pw, remember: false);
+      final user = await login(widget.username, pw);
       if (!mounted) return;
       Navigator.of(context).pop(user);
     } catch (e) {

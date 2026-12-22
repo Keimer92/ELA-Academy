@@ -9,6 +9,7 @@ import '../../utils/date_format.dart';
 import '../components/student_profile_dialog.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
+import '../design/app_control_layout.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
 
@@ -79,6 +80,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   int _monthExpectedCount = 0;
   List<_PromoteItem> _promote = [];
   List<_RecentPayment> _recentPayments = [];
+  List<ReceiptHistoryEntry> _receiptHistory = [];
+  int _receiptHistoryLimit = 50;
 
   final _searchCtrl = TextEditingController();
   List<_SearchStudent> _searchResults = [];
@@ -281,6 +284,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           ? b.months.compareTo(a.months)
           : a.name.compareTo(b.name));
 
+      final receiptHistory = canSeePayments
+          ? await getReceiptHistory(limit: _receiptHistoryLimit)
+          : const <ReceiptHistoryEntry>[];
+
       if (!mounted) return;
       setState(() {
         _studentCount = students.length;
@@ -298,11 +305,18 @@ class _HomePageState extends ConsumerState<HomePage> {
         _monthExpectedCount = monthExpectedCount;
         _promote = promote;
         _recentPayments = recentPayments;
+        _receiptHistory = receiptHistory;
         _loading = false;
       });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _setReceiptHistoryLimit(int limit) {
+    if (_receiptHistoryLimit == limit) return;
+    setState(() => _receiptHistoryLimit = limit);
+    _load();
   }
 
   Future<void> _onSearchChanged(String raw) async {
@@ -516,6 +530,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       items: _recentPayments,
       onOpen: canPayments ? () => context.go('/payments') : null,
     );
+    final receiptHistoryPanel = _ReceiptHistoryPanel(
+      items: _receiptHistory,
+      limit: _receiptHistoryLimit,
+      onLimitChanged: _setReceiptHistoryLimit,
+    );
 
     Widget twoColumns(Widget a, Widget b) {
       if (isMobile) {
@@ -570,6 +589,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           if (canPayments && _recentPayments.isNotEmpty) ...[
             const SizedBox(height: AppSpace.lg),
             recentPanel,
+          ],
+          if (canPayments) ...[
+            const SizedBox(height: AppSpace.lg),
+            receiptHistoryPanel,
           ],
         ],
       ),
@@ -1625,6 +1648,172 @@ class _PromotePanel extends StatelessWidget {
                   ),
               ],
             ),
+    );
+  }
+}
+
+class _ReceiptHistoryPanel extends StatelessWidget {
+  final List<ReceiptHistoryEntry> items;
+  final int limit;
+  final ValueChanged<int> onLimitChanged;
+
+  const _ReceiptHistoryPanel({
+    required this.items,
+    required this.limit,
+    required this.onLimitChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final colors = AppColors.of(context);
+    final options = const [50, 80, 100];
+
+    return _Panel(
+      icon: Icons.mark_email_read_outlined,
+      title: 'Recibos enviados',
+      subtitle: items.isEmpty
+          ? 'Aún no se han enviado recibos'
+          : '${items.length} recibo${items.length == 1 ? '' : 's'} reciente${items.length == 1 ? '' : 's'}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Historial de envíos',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              SizedBox(
+                width: 136,
+                child: AppDropdownField<int>(
+                  value: limit,
+                  label: 'Mostrar',
+                  items: [
+                    for (final n in options)
+                      DropdownMenuItem<int>(
+                        value: n,
+                        child: Text('Últimos $n'),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) onLimitChanged(v);
+                  },
+                  menuWidth: 136,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.outbox_outlined,
+                      size: 18, color: cs.onSurfaceVariant),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    'Sin recibos enviados todavía',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: Scrollbar(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    color: cs.outlineVariant.withValues(alpha: 0.35),
+                  ),
+                  itemBuilder: (context, i) {
+                    final item = items[i];
+                    final isPrint = item.channel == 'print';
+                    final accent = isPrint ? cs.primary : colors.success;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpace.sm + 1,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.12),
+                              borderRadius: AppRadius.inputBorder,
+                            ),
+                            child: Icon(
+                              isPrint
+                                  ? Icons.print_outlined
+                                  : Icons.mark_email_read_outlined,
+                              size: 16,
+                              color: accent,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpace.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.studentName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  '${isPrint ? 'Impresora' : 'WhatsApp'} · '
+                                  '${formatExactDateTime(item.sentAt)}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpace.md),
+                          Text(
+                            'C\$${item.amount.toStringAsFixed(2)}',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
