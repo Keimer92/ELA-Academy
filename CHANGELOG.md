@@ -10,6 +10,19 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.0] - 2026-12-22
+
+### ✨ Added
+- Add receipt history storage and reset router on app switch
+
+### 🐛 Fixed
+- Render receipt branding and profile emojis consistently
+- Darken light palette and tint surfaces with accent color
+
+### 🔧 Maintenance
+- Ignore local secrets and credential files
+- Refresh app launcher icon with white background
+
 ## [1.4.0] - 2026-12-21
 
 ### ✨ Added

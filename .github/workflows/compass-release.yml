@@ -1,0 +1,141 @@
+# Generado automáticamente por Compass Go. No lo edites a mano:
+# se actualiza al lanzar el Release con compilación en GitHub Actions.
+name: Compass Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compass-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: "ELA Academy"
+  APP_VERSION: ${{ github.ref_name }}
+
+jobs:
+  build-linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Build Linux release
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${APP_VERSION#v}"
+          flutter pub get
+          flutter build linux --release
+          mkdir -p dist
+          tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+          if-no-files-found: error
+  build-windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build Windows release
+        shell: pwsh
+        run: |
+          $version = "$env:APP_VERSION" -replace '^v',''
+          flutter pub get
+          flutter build windows --release
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/$env:APP_NAME v$version Windows x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*
+          if-no-files-found: error
+  build-android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${APP_VERSION#v}"
+          flutter pub get
+          flutter build apk --release
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/${APP_NAME} v${VERSION} Android universal.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist/*
+          if-no-files-found: error
+  release:
+    name: Publish release
+    needs:
+      - build-linux
+      - build-windows
+      - build-android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${APP_VERSION#v}"
+          NOTES="dist/.release-notes.md"
+          awk -v ver="$VERSION" '
+            function clean(s) {
+              sub(/^##[[:space:]]+/, "", s)
+              sub(/^\[/, "", s)
+              sub(/\].*$/, "", s)
+              sub(/^v/, "", s)
+              return s
+            }
+            /^## / {
+              if (on) exit
+              if (clean($0) == ver) on = 1
+            }
+            on { print }
+          ' CHANGELOG.md > "$NOTES" 2>/dev/null || true
+          if [ ! -s "$NOTES" ]; then
+            printf 'Release %s\n' "$APP_VERSION" > "$NOTES"
+          fi
+          if gh release view "$APP_VERSION" >/dev/null 2>&1; then
+            gh release edit "$APP_VERSION" --title "$APP_NAME $APP_VERSION" --notes-file "$NOTES"
+          else
+            gh release create "$APP_VERSION" --title "$APP_NAME $APP_VERSION" --notes-file "$NOTES"
+          fi
+          find dist -type f ! -name '.release-notes.md' -print0 | xargs -0 -r gh release upload "$APP_VERSION" --clobber
