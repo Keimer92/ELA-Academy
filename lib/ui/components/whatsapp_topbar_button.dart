@@ -11,6 +11,7 @@ import '../../services/whatsapp_provider.dart';
 import '../../services/whatsapp_service.dart';
 import '../../utils/date_format.dart';
 import '../design/app_tokens.dart';
+import '../themes/app_theme.dart';
 import 'brand_icons.dart';
 import 'receipt_toggle_button.dart';
 
@@ -195,6 +196,8 @@ class _WhatsAppTopbarButtonState extends ConsumerState<WhatsAppTopbarButton>
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: cs.onSurface,
+                      // Emojis/símbolos del nombre de perfil a color.
+                      fontFamilyFallback: AppTheme.fontFallback,
                     ),
                   ),
                 ),
@@ -637,7 +640,12 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(name.isNotEmpty ? name : 'Sin nombre',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                      fontFamilyFallback: AppTheme.fontFallback,
+                    )),
                 Text('+$phone',
                     style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
               ],

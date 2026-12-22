@@ -15,10 +15,14 @@ const _navy = Color(0xFF1B2F7A);
 const _navyTint = Color(0xFFE9EDF7);
 const _noticeRed = Color(0xFFE60000);
 
+/// Tipografía del nombre de la academia en el recibo: serif elegante
+/// empaquetada en `assets/fonts` para que se vea igual en Windows, Linux y
+/// Android (Papyrus no existe en todas las plataformas).
 const _schoolFont = TextStyle(
-  fontFamily: 'Papyrus',
-  fontFamilyFallback: ['Segoe Script', 'Bradley Hand', 'Georgia'],
-  color: Colors.black87,
+  fontFamily: 'PlayfairDisplay',
+  fontFamilyFallback: ['Georgia', 'serif'],
+  fontWeight: FontWeight.w900,
+  color: Colors.black,
   height: 1.05,
 );
 
@@ -477,20 +481,24 @@ class _ReceiptCard extends StatelessWidget {
               children: [
                 Text(schoolName,
                     textAlign: TextAlign.center,
-                    style: _schoolFont.copyWith(fontSize: 24)),
+                    style: _schoolFont.copyWith(fontSize: 34)),
                 if (city.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 3),
+                    padding: const EdgeInsets.only(top: 4),
                     child: Text(city,
                         textAlign: TextAlign.center,
-                        style: _schoolFont.copyWith(fontSize: 19)),
+                        style: _schoolFont.copyWith(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.black87,
+                        )),
                   ),
               ],
             ),
           ),
         ),
         const SizedBox(width: 8),
-        SizedBox(width: 74, child: _buildLogo()),
+        SizedBox(width: 108, child: _buildLogo()),
       ],
     );
   }
@@ -571,16 +579,16 @@ class _ReceiptCard extends StatelessWidget {
     }
     final fallback = Image.asset(
       'assets/receipt/ela_emblem.png',
-      width: 76,
-      height: 76,
+      width: 108,
+      height: 108,
       fit: BoxFit.contain,
-      errorBuilder: (_, _, _) => const Icon(Icons.school, size: 46, color: _navy),
+      errorBuilder: (_, _, _) => const Icon(Icons.school, size: 64, color: _navy),
     );
     if (custom == null) return fallback;
     return Image.memory(
       custom,
-      width: 76,
-      height: 76,
+      width: 108,
+      height: 108,
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) => fallback,
     );

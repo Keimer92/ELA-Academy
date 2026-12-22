@@ -20,7 +20,29 @@ class AppTheme {
   ThemeData get darkTheme => _buildTheme(Brightness.dark);
 
   static const _fontFamily = 'Segoe UI Variable';
-  static const _fontFallback = ['Segoe UI', 'SF Pro Text', 'Roboto', 'sans-serif'];
+  static const fontFallback = _fontFallback;
+
+  /// Cadena de fallback de la app. Las fuentes de texto van primero (con
+  /// `Noto Sans`/`DejaVu Sans` para Linux, donde `Segoe UI` y `Roboto` no
+  /// existen) y los emojis a color al final: así los espacios, dígitos y
+  /// signos se dibujan con la fuente de texto normal y los emojis a color.
+  /// Si una fuente de emoji queda antes que una de texto disponible, Flutter
+  /// toma de ella espacios/dígitos y el texto se ve muy espaciado.
+  static const _fontFallback = [
+    'Segoe UI',
+    'SF Pro Text',
+    'Roboto',
+    'Noto Sans',
+    'DejaVu Sans',
+    'Liberation Sans',
+    'sans-serif',
+    'Noto Color Emoji',
+    'Segoe UI Emoji',
+    'Apple Color Emoji',
+    'Twemoji Mozilla',
+    'EmojiOne Color',
+    'Android Emoji',
+  ];
 
   ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
