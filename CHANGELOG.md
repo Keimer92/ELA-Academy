@@ -10,6 +10,10 @@ The `tool/release.ps1` script collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.1] - 2026-12-22
+
+_No commits since the previous version._
+
 ## [1.5.0] - 2026-12-22
 
 ### ✨ Added
