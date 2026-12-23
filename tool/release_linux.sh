@@ -22,7 +22,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT="$ROOT/build/release"
-BASE_URL="${BASE_URL:-https://codeberg.org/Keimer/ELA-Academy/releases/latest/download}"
+BASE_URL="${BASE_URL:-https://github.com/Keimer92/ELA-Academy/releases/latest/download}"
 MIN_SUPPORTED="1.0.0"
 SKIP_BUILD=0
 SKIP_LINUX=0
@@ -181,7 +181,7 @@ if [ "$UPLOAD" -eq 1 ]; then
   fi
   echo 'Publicando release en Codeberg con Compass Go...'
   "$COMPASS_BIN" --task publish-release --path "$ROOT"
-  echo "Publicado: https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json"
+  echo "Publicado: https://github.com/Keimer92/ELA-Academy/releases/latest/download/latest.json"
 else
   echo 'Sin --upload: los archivos quedaron en build/release. Publícalos con la card Publicar de Compass Go o con --upload.'
 fi

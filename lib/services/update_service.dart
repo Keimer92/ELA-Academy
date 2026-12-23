@@ -16,7 +16,7 @@ import 'backup_service.dart';
 /// `--dart-define=UPDATE_MANIFEST_URL=https://.../latest.json`.
 const String kUpdateManifestUrl = String.fromEnvironment(
   'UPDATE_MANIFEST_URL',
-  defaultValue: 'https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json',
+  defaultValue: 'https://github.com/Keimer92/ELA-Academy/releases/latest/download/latest.json',
 );
 
 /// Cada cuánto se comprueba sola la existencia de una versión nueva.

@@ -22,7 +22,7 @@ param(
     [switch]$SkipWindows,
     [switch]$SkipAndroid,
     [switch]$Upload,
-    [string]$BaseUrl = 'https://codeberg.org/Keimer/ELA-Academy/releases/latest/download',
+    [string]$BaseUrl = 'https://github.com/Keimer92/ELA-Academy/releases/latest/download',
     [string]$MinSupported = '1.0.0'
 )
 
@@ -193,7 +193,7 @@ if ($Upload) {
     Write-Host 'Publicando release en Codeberg con Compass Go...' -ForegroundColor Cyan
     & $compass --task publish-release --path $root
     if ($LASTEXITCODE -ne 0) { throw 'Compass Go falló al publicar el release' }
-    Write-Host 'Publicado: https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json' -ForegroundColor Green
+    Write-Host 'Publicado: https://github.com/Keimer92/ELA-Academy/releases/latest/download/latest.json' -ForegroundColor Green
 } else {
     Write-Host 'Sin -Upload: los archivos quedaron en build\release. Publícalos con la card Publicar de Compass Go o con -Upload.' -ForegroundColor Yellow
 }

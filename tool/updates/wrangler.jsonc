@@ -2,7 +2,7 @@
 //
 // La publicación actual es en Codeberg mediante Compass Go (card Publicar o
 // `compass-go --task publish-release`), y la app lee `latest.json` de
-// https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json.
+// https://github.com/Keimer92/ELA-Academy/releases/latest/download/latest.json.
 // Se conserva el archivo solo por si hace falta volver atrás.
 {
   "name": "ela-updates",
