@@ -31,16 +31,35 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev rpm ruby
+          sudo gem install fpm --no-document
       - name: Build Linux release
         shell: bash
         run: |
           set -euo pipefail
           VERSION="${APP_VERSION#v}"
+          SLUG="$(printf '%s' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')"
+          [ -n "$SLUG" ] || SLUG="app"
           flutter pub get
           flutter build linux --release
+          BUNDLE="build/linux/x64/release/bundle"
           mkdir -p dist
-          tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C build/linux/x64/release/bundle .
+          tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C "$BUNDLE" .
+          BIN_PATH="$(find "$BUNDLE" -maxdepth 1 -type f -executable | head -n1)"
+          if [ -z "$BIN_PATH" ]; then
+            echo "No se encontró el ejecutable en $BUNDLE" >&2
+            exit 1
+          fi
+          BIN_NAME="$(basename "$BIN_PATH")"
+          STAGE="$(mktemp -d)"
+          mkdir -p "$STAGE/opt/$SLUG" "$STAGE/usr/bin"
+          cp -a "$BUNDLE"/. "$STAGE/opt/$SLUG/"
+          ln -s "/opt/$SLUG/$BIN_NAME" "$STAGE/usr/bin/$SLUG"
+          for fmt in deb rpm; do
+            fpm -s dir -t "$fmt" -n "$SLUG" -v "$VERSION" \
+              --description "$APP_NAME" --maintainer "Compass Go" --license "Proprietary" \
+              -C "$STAGE" --output "dist/${APP_NAME} v${VERSION} Linux x64.${fmt}" opt usr
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
@@ -55,14 +74,82 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Build Windows release
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build Windows installer
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $version = "$env:APP_VERSION" -replace '^v',''
           flutter pub get
           flutter build windows --release
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/$env:APP_NAME v$version Windows x64.zip" -Force
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "No se encontró ISCC.exe (Inno Setup)" }
+          $iss = Get-ChildItem -Path installer -Filter *.iss -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iss) {
+            $iss = Get-ChildItem -Path . -Filter *.iss -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if ($iss) {
+            $out = Join-Path $env:RUNNER_TEMP "compass-inno-out"
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            & $iscc "/DAppVersion=$version" "/O$out" $iss.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $setup = Get-ChildItem -Path $out -Filter *.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (-not $setup) { throw "Inno Setup no generó el instalador" }
+            Copy-Item $setup.FullName "dist/$env:APP_NAME v$version Windows x64 installer.exe" -Force
+          } else {
+            $release = (Resolve-Path "build\windows\x64\runner\Release").Path
+            $exe = Get-ChildItem -Path $release -Filter *.exe | Select-Object -First 1
+            if (-not $exe) { throw "No se encontró el .exe de la app en $release" }
+            $iconLine = ""
+            foreach ($cand in @("windows\runner\resources\app_icon.ico", "assets\app_icon.ico")) {
+              if (Test-Path $cand) { $iconLine = "SetupIconFile=$((Resolve-Path $cand).Path)"; break }
+            }
+            $distPath = (Resolve-Path "dist").Path
+            $issContent = @"
+          [Setup]
+          AppId=CompassGo-$($exe.BaseName)
+          AppName=$env:APP_NAME
+          AppVersion=$version
+          AppVerName=$env:APP_NAME $version
+          DefaultDirName={autopf}\$env:APP_NAME
+          DefaultGroupName=$env:APP_NAME
+          DisableProgramGroupPage=yes
+          OutputDir=$distPath
+          OutputBaseFilename=$env:APP_NAME v$version Windows x64 installer
+          Compression=lzma2/max
+          SolidCompression=yes
+          WizardStyle=modern
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          PrivilegesRequired=admin
+          CloseApplications=force
+          RestartApplications=no
+          UninstallDisplayIcon={app}\$($exe.Name)
+          $iconLine
+
+          [Files]
+          Source: "$release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\$env:APP_NAME"; Filename: "{app}\$($exe.Name)"
+          Name: "{autodesktop}\$env:APP_NAME"; Filename: "{app}\$($exe.Name)"
+
+          [Run]
+          Filename: "{app}\$($exe.Name)"; Description: "Abrir $env:APP_NAME"; Flags: nowait postinstall skipifsilent
+          "@
+            $issPath = "build\compass-installer.iss"
+            Set-Content -Path $issPath -Value $issContent -Encoding UTF8
+            & $iscc $issPath
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
