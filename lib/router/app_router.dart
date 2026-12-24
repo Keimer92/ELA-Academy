@@ -83,7 +83,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   // Al cambiar de sesión (otro usuario, rol o profesor asociado) se recrea el
   // router completo: así se descartan las páginas que quedaron montadas con
   // los datos del usuario anterior (p. ej. un admin que pasa a Staff seguía
-  // viendo profesores/alumnos de todos). Cambiar solo el nombre o permisos no
+  // viendo profesores/estudiantes de todos). Cambiar solo el nombre o permisos no
   // recrea el router para no perder la pantalla actual.
   ref.watch(authStateProvider.select(
     (u) => '${u?.id}|${u?.role}|${u?.teacherId}',

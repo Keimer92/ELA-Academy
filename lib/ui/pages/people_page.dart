@@ -153,7 +153,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           ),
           const SizedBox(height: AppSpace.xs),
           Text(
-            'Pagos y Configuración no están disponibles para cuentas Staff. Cada cuenta solo ve su propia información y, en Estudiantes, Notas y Asistencia, únicamente a sus alumnos.',
+            'Pagos y Configuración no están disponibles para cuentas Staff. Cada cuenta solo ve su propia información y, en Estudiantes, Notas y Asistencia, únicamente a sus estudiantes.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -256,7 +256,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     final wasTeacher = p.isTeacher;
     final nowTeacher = result['isTeacher'] == '1';
 
-    // Quitar el rol de profesor dejaría a sus alumnos sin profesor válido.
+    // Quitar el rol de profesor dejaría a sus estudiantes sin profesor válido.
     if (wasTeacher && !nowTeacher) {
       final count = await countStudentsForTeacher(p.id);
       if (count > 0) {

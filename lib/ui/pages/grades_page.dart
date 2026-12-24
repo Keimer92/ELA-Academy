@@ -257,7 +257,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     if (_filterTeacher != null) {
       return _activeStudents.where((s) => s.teacherId == _filterTeacher).toList();
     }
-    // Un Staff sin profesor asociado no debe ver a los alumnos de otros.
+    // Un Staff sin profesor asociado no debe ver a los estudiantes de otros.
     return _isStaff ? <StudentRecord>[] : _activeStudents;
   }
 
@@ -523,7 +523,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
 
   Future<void> _handleCertClick() async {
     // Staff: ni el selector de profesor ni "generar para todos": solo sus
-    // propios alumnos (a través de `_teacherStudents`).
+    // propios estudiantes (a través de `_teacherStudents`).
     if (_isStaff) {
       _openCertificateModal(certForAll: false);
       return;

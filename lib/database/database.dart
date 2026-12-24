@@ -357,8 +357,8 @@ void _backfillCursoNames(Database d) {
   } catch (_) {}
 }
 
-/// `level_started_at` marca cuándo empezó el nivel actual del alumno y es lo que
-/// usa el aviso de "toca promover". En los alumnos viejos se deriva de la
+/// `level_started_at` marca cuándo empezó el nivel actual del estudiante y es lo que
+/// usa el aviso de "toca promover". En los estudiantes viejos se deriva de la
 /// inscripción (o del alta) para que el aviso no arranque en cero.
 void _backfillLevelStartedAt(Database d) {
   try {
@@ -373,7 +373,7 @@ void _backfillLevelStartedAt(Database d) {
 }
 
 /// `enrollment_date` existía en el esquema pero nunca se escribía, así que los
-/// alumnos viejos la tienen NULL. Se rellena con la fecha de alta para que el
+/// estudiantes viejos la tienen NULL. Se rellena con la fecha de alta para que el
 /// cobro pueda empezar en el mes correcto. No se toca `updated_at`: el valor se
 /// deriva de `created_at`, así que cada equipo lo calcula igual sin re-subirlo.
 void _backfillEnrollmentDates(Database d) {
@@ -998,7 +998,7 @@ Future<int> getCourseDurationYears() async {
   return (n == null || n <= 0) ? 3 : n;
 }
 
-/// Meses que un alumno permanece en un nivel antes de que el sistema avise
+/// Meses que un estudiante permanece en un nivel antes de que el sistema avise
 /// que toca promover. Configurable en Configuración.
 Future<int> getLevelCycleMonths() async {
   final raw = await getSetting('level_cycle_months');
@@ -1597,7 +1597,7 @@ Future<int> createStudent({
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
-  // La modalidad la define el curso; el alumno la hereda.
+  // La modalidad la define el curso; el estudiante la hereda.
   final resolvedModality = _modalityFromCurso(d, cursoId) ?? modality;
   final ts = now();
   d.execute(
@@ -1671,7 +1671,7 @@ Future<void> updateStudent(
   final prevCursoId = prev?['curso_id'] as int?;
   final prevLevel = prev?['level'] as String?;
   final prevTeacherId = prev?['teacher_id'] as int?;
-  // La modalidad la define el curso; el alumno la hereda.
+  // La modalidad la define el curso; el estudiante la hereda.
   final resolvedModality = _modalityFromCurso(d, cursoId) ?? modality;
   final ts = now();
   final levelChanged = (level ?? '') != (prevLevel ?? '');
@@ -1712,7 +1712,7 @@ Future<void> updateStudent(
   }
 }
 
-/// Fija el nivel actual de un grupo de alumnos (lo usan "Fijar nivel" y
+/// Fija el nivel actual de un grupo de estudiantes (lo usan "Fijar nivel" y
 /// "Promover" de la pantalla Niveles y Cursos) y reinicia el contador de
 /// "toca promover" con la fecha de hoy.
 Future<int> setStudentsLevel(List<int> ids, String level) async {
@@ -3071,7 +3071,7 @@ Future<bool> cursoDuplicado({
 }
 
 /// Curso = generación académica (año inicio/fin + modalidad). No pertenece a un
-/// profesor y abarca todos los niveles del catálogo; cada alumno lleva su nivel.
+/// profesor y abarca todos los niveles del catálogo; cada estudiante lleva su nivel.
 Future<int> createCurso({
   required String name,
   String? modality,
@@ -3136,7 +3136,7 @@ Future<void> setStudentCurso(int studentId, int? cursoId) async {
       ? (d.select('SELECT sync_id FROM curso WHERE id = ?', [cursoId])
           .firstOrNull?['sync_id'] as String?)
       : null;
-  // La modalidad la define el curso; el alumno la hereda.
+  // La modalidad la define el curso; el estudiante la hereda.
   final modality = _modalityFromCurso(d, cursoId);
   final ts = now();
   d.execute(

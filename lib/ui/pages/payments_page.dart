@@ -72,8 +72,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   Map<String, PaymentWithStudent> _paymentIndex = {};
   Map<int, double> _studentTotals = {};
   Map<int, double> _studentFines = {};
-  /// Primer mes facturable de cada alumno en el año seleccionado (0-based).
-  /// Un alumno inscrito en marzo no debe enero ni febrero.
+  /// Primer mes facturable de cada estudiante en el año seleccionado (0-based).
+  /// Un estudiante inscrito en marzo no debe enero ni febrero.
   Map<int, int> _firstBillableIdx = {};
 
   double _monthlyPrice = 460;
@@ -360,9 +360,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   //  PAYMENT STATUS
   // ═══════════════════════════════════════════════════════
 
-  /// El año más antiguo con datos reales y el más reciente con alumnos
+  /// El año más antiguo con datos reales y el más reciente con estudiantes
   /// inscritos o cursos activos. El selector nunca sube por encima del año
-  /// actual salvo que existan datos de años futuros (alumnos inscritos para
+  /// actual salvo que existan datos de años futuros (estudiantes inscritos para
   /// el próximo ciclo), para poder cobrarles por adelantado.
   void _recomputeYearBounds() {
     final nowYear = DateTime.now().year;
@@ -416,7 +416,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   /// 2. Si al año actual ya no le quedan meses cobrables (todos los meses que
   ///    faltan están excluidos o ya pasaron), se avanza al siguiente año con
   ///    datos (inscripciones futuras o `_maxYear`).
-  /// 3. Si no hay año futuro con datos: el año actual, o si todos los alumnos
+  /// 3. Si no hay año futuro con datos: el año actual, o si todos los estudiantes
   ///    son de un año futuro, el año de inscripción más antiguo.
   int _initialBillingYear() {
     final nowYear = DateTime.now().year;
@@ -864,7 +864,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   /// Meses ofrecidos en «Registrar pago»: los del año desde el mes de
-  /// inscripción del alumno, sin pagar, sin exonerar y que sí se cobren.
+  /// inscripción del estudiante, sin pagar, sin exonerar y que sí se cobren.
   List<String> _getUnpaidMonths(int studentId) {
     final exempt = _exemptions[studentId] ?? [];
     final first = _firstBillableIdx[studentId] ?? 0;
@@ -1061,7 +1061,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         .join(', ');
     return '💳 *$schoolName*\n\n'
         'Su pago ha sido registrado con éxito\n\n'
-        'Alumno: ${first.studentName}\n'
+        'Estudiante: ${first.studentName}\n'
         'Importe: C\$${amount.toStringAsFixed(2)}\n'
         'Dcto: C\$${discount.toStringAsFixed(2)}\n'
         'Recargo: C\$${fine.toStringAsFixed(2)}\n'
@@ -1631,7 +1631,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final conceptCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     const quickConcepts = [
-      'Pago Maestros',
+      'Pago Profesores',
       'Pago Alquiler Local',
       'Pago Asistentes',
       'Pago Alquiler Muebleria',
@@ -1992,7 +1992,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           _viewTab('grid', 'Pagos', isPhone),
           const SizedBox(width: 4),
-          _viewTab('pending', 'Retrasados', isPhone),
+          _viewTab('pending', 'Pendientes', isPhone),
           const SizedBox(width: 4),
           _viewTab('earnings', 'Ganancias', isPhone),
         ],
@@ -2634,7 +2634,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         child: AppEmptyState(
                           icon: Icons.person_search_outlined,
                           title: 'Selecciona un estudiante',
-                          message: 'Elige un alumno de la lista para ver su estado de cuenta.',
+                          message: 'Elige un estudiante de la lista para ver su estado de cuenta.',
                           compact: true,
                         ),
                       )

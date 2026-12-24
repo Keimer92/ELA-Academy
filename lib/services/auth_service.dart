@@ -270,7 +270,7 @@ Future<void> initAuth() async {
       for (var i = 1; i < group.length; i++) {
         final u = group[i];
         final dupId = u['id'] as int;
-        // No dejar alumnos/cursos apuntando a la cuenta que se elimina.
+        // No dejar estudiantes/cursos apuntando a la cuenta que se elimina.
         d.execute('UPDATE student SET teacher_id = ? WHERE teacher_id = ?', [keepId, dupId]);
         d.execute('UPDATE curso SET teacher_id = ? WHERE teacher_id = ?', [keepId, dupId]);
         if ((u['is_teacher'] as num?) == 1) {
@@ -379,7 +379,7 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
         : u['name'] as String,
     role: u['role'] as String,
     // El profesor es la propia fila de `users`: su id hace de teacher_id para
-    // que las pantallas sigan filtrando alumnos por profesor.
+    // que las pantallas sigan filtrando estudiantes por profesor.
     teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
     permissions: permissions,
   );

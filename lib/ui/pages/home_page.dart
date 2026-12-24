@@ -122,8 +122,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       final d = await getDb();
       final sn = await getSetting('school_name');
       final user = ref.read(authStateProvider);
-      // Staff: solo sus propios alumnos. Si la cuenta no es profesor, no ve
-      // ningún alumno ajeno.
+      // Staff: solo sus propios estudiantes. Si la cuenta no es profesor, no ve
+      // ningún estudiante ajeno.
       final isStaff = user != null && !user.isAdmin;
       final teacherId = user?.teacherId ?? -1;
       final students = d.select(
@@ -191,7 +191,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           final id = (s['id'] as num).toInt();
           final name = s['name'] as String;
           final enroll = DateTime.tryParse((s['enrollment_date'] as String?) ?? '');
-          // Alumnos inscritos para un ciclo futuro no adeudan meses de este año.
+          // Estudiantes inscritos para un ciclo futuro no adeudan meses de este año.
           if (enroll != null && enroll.year > year) continue;
           final startIdx = (enroll != null && enroll.year == year)
               ? enroll.month - 1
@@ -920,7 +920,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           icon: Icons.trending_up_rounded,
           label: 'Por promover',
           value: '${_promote.length}',
-          subtitle: 'alumnos',
+          subtitle: 'estudiantes',
           color: colors.warning,
         ),
     ];
@@ -1566,8 +1566,8 @@ class _PromotePanel extends StatelessWidget {
       icon: Icons.trending_up_rounded,
       title: 'Próximos a promover',
       subtitle: items.isEmpty
-          ? 'Ningún alumno pendiente de promoción'
-          : '${items.length} alumno${items.length == 1 ? '' : 's'} superaron la cadencia del nivel',
+          ? 'Ningún estudiante pendiente de promoción'
+          : '${items.length} estudiante${items.length == 1 ? '' : 's'} superaron la cadencia del nivel',
       actionLabel: 'Ver niveles',
       onAction: onOpen,
       child: items.isEmpty

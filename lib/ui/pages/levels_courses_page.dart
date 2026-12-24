@@ -20,7 +20,7 @@ import '../design/app_tokens.dart';
 ///
 /// Los niveles son de solo lectura: son los 10 niveles por defecto. Un curso es
 /// una generación por modalidad (año inicio/fin) que abarca todos los niveles;
-/// cada alumno lleva su nivel dentro del curso.
+/// cada estudiante lleva su nivel dentro del curso.
 class LevelsCoursesPage extends ConsumerStatefulWidget {
   const LevelsCoursesPage({super.key});
 
@@ -111,7 +111,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     final cycle = results[5] as int;
     final duration = results[6] as int;
     final user = ref.read(authStateProvider);
-    // Staff no docente: -1 no coincide con ningún alumno, así que no ve datos
+    // Staff no docente: -1 no coincide con ningún estudiante, así que no ve datos
     // de otros profesores.
     final staffTeacherId =
         (user != null && !user.isAdmin) ? (user.teacherId ?? -1) : null;
@@ -168,7 +168,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         DateTime.tryParse(raw.length >= 10 ? raw.substring(0, 10) : raw);
   }
 
-  /// El alumno ya cumplió la cadencia (3 meses por defecto) en su nivel actual.
+  /// El estudiante ya cumplió la cadencia (3 meses por defecto) en su nivel actual.
   bool _isDueForPromotion(StudentRecord s) {
     final start = _levelStart(s);
     if (start == null) return false;
@@ -421,7 +421,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
     var teacherSel =
         (ownId != null && teacherIds.contains(ownId)) ? ownId : -1;
 
-    // Nivel efectivo de cada alumno: refleja lo aplicado sin cerrar el modal.
+    // Nivel efectivo de cada estudiante: refleja lo aplicado sin cerrar el modal.
     final levelsById = <int, String?>{for (final s in inCourse) s.id: s.level};
 
     List<StudentRecord> filtered() => teacherSel == -1
@@ -478,7 +478,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'El curso agrupa la generación; el nivel lo lleva cada alumno.',
+                    'El curso agrupa la generación; el nivel lo lleva cada estudiante.',
                     style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 16),
@@ -584,7 +584,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
   }
 
   Future<void> _manageCursoStudents(CursoRecord c) async {
-    // Solo alumnos sin curso o ya inscritos en este curso. Para mover a alguien
+    // Solo estudiantes sin curso o ya inscritos en este curso. Para mover a alguien
     // desde otro curso primero hay que desmatricularlo allí.
     final candidates = _students
         .where((s) => s.cursoId == null || s.cursoId == c.id)

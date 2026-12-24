@@ -74,7 +74,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   // recibo en imagen).
   static const _templates = [
     '\u{1F4B3} *{school}*\n\nSu pago ha sido registrado con \u00e9xito\n\n'
-        'Alumno: {student}\nImporte: C\${amount}\n'
+        'Estudiante: {student}\nImporte: C\${amount}\n'
         'Dcto: C\${discount}\nRecargo: C\${fine}\n'
         'Total: C\${total}\nPeriodo: {month}\nFecha: {date}\n\n\u00a1Gracias!',
   ];
@@ -411,7 +411,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
       ..writeln()
       ..writeln('Su pago ha sido registrado con éxito')
       ..writeln()
-      ..writeln('Alumno: ${first.studentName}')
+      ..writeln('Estudiante: ${first.studentName}')
       ..writeln('Importe: C\$${amount.toStringAsFixed(2)}');
     if (discount > 0) {
       buffer.writeln('Dcto: C\$${discount.toStringAsFixed(2)}');

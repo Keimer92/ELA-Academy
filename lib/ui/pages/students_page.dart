@@ -165,7 +165,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Map<int, String> get _cursoMap =>
       {for (final c in _cursos) c.id: c.name};
 
-  /// Modalidad del curso: el alumno la hereda, no se elige aparte.
+  /// Modalidad del curso: el estudiante la hereda, no se elige aparte.
   String? modalityOf(int? cursoId) => _cursos
       .cast<CursoRecord?>()
       .firstWhere((c) => c?.id == cursoId, orElse: () => null)
@@ -368,9 +368,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     String? modality = modalityOf(cursoId) ?? initial?.modality;
 
     /// Profesores disponibles para el curso: los que ya dan clase en él,
-    /// los que aún no tienen ningún alumno (para poder asignarles su primer
+    /// los que aún no tienen ningún estudiante (para poder asignarles su primer
     /// grupo) y el propio profesor si la cuenta es de profesor. Si el curso
-    /// todavía no tiene alumnos se ofrece el catálogo completo.
+    /// todavía no tiene estudiantes se ofrece el catálogo completo.
     List<TeacherWithCount> teachersIn(int? cId, {bool all = false}) {
       if (cId == null || all) return _teachers;
       final ids = _allStudents
@@ -388,7 +388,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     }
 
-    /// Nivel que el profesor tiene actualmente con sus alumnos del curso.
+    /// Nivel que el profesor tiene actualmente con sus estudiantes del curso.
     String? levelOf(int? cId, int? tId) {
       if (cId == null || tId == null) return null;
       final counts = <String, int>{};
@@ -416,8 +416,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         builder: (ctx, setDState) => AppDialogFrame(
           title: isEdit ? 'Editar estudiante' : 'Nuevo estudiante',
           subtitle: isEdit
-              ? 'Actualiza los datos del alumno'
-              : 'Registra al alumno y asígnalo a un curso',
+              ? 'Actualiza los datos del estudiante'
+              : 'Registra al estudiante y asígnalo a un curso',
           icon: isEdit ? Icons.edit_outlined : Icons.person_add_alt_1_rounded,
           maxWidth: 500,
           content: Form(
@@ -552,7 +552,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                           ? 'Elige el curso para ver sus profesores'
                           : showAllTeachers
                               ? 'Mostrando todos los profesores'
-                              : 'Profesores del curso o sin alumnos asignados',
+                              : 'Profesores del curso o sin estudiantes asignados',
                     ),
                     items: (staffLocked && teacherId != null
                             ? _teachers.where((t) => t.id == teacherId)
@@ -1199,7 +1199,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         'Las filas vacías se ignoran; puedes borrar las que no uses.',
         'Los estudiantes duplicados (mismo nombre + profesor) se omiten.',
         'Las fechas se aceptan como 2/Dic/2026 o 2026-12-02.',
-        'La modalidad decide el curso activo; el nivel lo cursa el alumno.',
+        'La modalidad decide el curso activo; el nivel lo cursa el estudiante.',
         'Si un profesor no existe, la app te pedirá asignarlo antes de importar.',
       ];
       for (var i = 0; i < notes.length; i++) {
@@ -2232,7 +2232,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           SizedBox(height: 12),
           Text('Columnas opcionales:', style: TextStyle(fontWeight: FontWeight.w600)),
           SizedBox(height: 8),
-          Text('  • level / nivel — Nivel que cursa el alumno (opcional)'),
+          Text('  • level / nivel — Nivel que cursa el estudiante (opcional)'),
           Text('  • modality / modalidad — Modalidad; define el curso activo al que entra'),
           Text('  • email / correo — Correo electrónico'),
           Text('  • phone / teléfono — Teléfono'),
@@ -2257,7 +2257,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           Text('  • Los encabezados se aceptan en inglés o español'),
           Text('  • Los estudiantes duplicados se omiten automáticamente'),
           Text('  • Las fechas se aceptan como 2/Dic/2026 o 2026-12-02'),
-          Text('  • La modalidad decide el curso; sin curso activo el alumno queda sin matrícula'),
+          Text('  • La modalidad decide el curso; sin curso activo el estudiante queda sin matrícula'),
           Text('  • Si el profesor no existe en el sistema, se pedirá asignarlo manualmente'),
           Text('  • Si no hay un curso activo para esa modalidad, el estudiante se crea sin curso y se puede matricular después en Niveles y Cursos'),
           Text('  • Antes de importar verás un resumen con cuántos se crearán y a qué profesor'),
