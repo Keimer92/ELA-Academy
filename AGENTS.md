@@ -479,13 +479,13 @@ en token o en parámetro del componente; nunca se copia el número.
 
 ## Actualizaciones (auto-update)
 
-- Manifiesto: `GET <UPDATE_MANIFEST_URL>` (`latest.json`). Por defecto
-  `https://codeberg.org/Keimer/ELA-Academy/releases/latest/download/latest.json`;
-  se cambia con `--dart-define=UPDATE_MANIFEST_URL=...`. Toda la lógica está en
-  `lib/services/update_service.dart`.
-- Formato: `version`, `build`, `min_supported`, `released_at`, `notes[]`,
-  `windows{url,sha256,size}`, `android{url,sha256,size,version_code}` y
-  `linux{url,sha256,size}`.
+- Fuente: último release publicado en GitHub (`GET
+  https://api.github.com/repos/Keimer92/ELA-Academy/releases/latest`, se cambia
+  con `--dart-define=UPDATE_RELEASE_URL=...`). No se publica `latest.json`: la
+  versión sale de `tag_name` (`vX.Y.Z`), el build se deriva de `X.Y.Z`
+  (`major*10000+minor*100+patch`), las notas del cuerpo del release y los
+  paquetes de los assets (`windows` `.exe`, `android` `.apk`, `linux`
+  `.tar.gz`). Toda la lógica está en `lib/services/update_service.dart`.
 - Flujo: comprobación silenciosa 4 s después de entrar (caché de 6 h y ETag),
   y manual desde el chip/tarjeta de versión del sidebar/drawer (`_checkUpdatesManually()` en `app_router.dart`); en el drawer se cierra primero el menú para que el aviso/diálogo quede delante. Si hay versión
   nueva se abre `showUpdateDialog` (notas, progreso, hash); si no hay, se muestra un `AppSnack` de éxito con la versión actual; un HTTP 404 del manifiesto se trata como «no hay actualización publicada» (no como error). "Omitir esta
@@ -504,21 +504,21 @@ en token o en parámetro del componente; nunca se copia el número.
   `versionCode` de Android) no se guarda en `pubspec.yaml`: se deriva al
   compilar (`major*10000+minor*100+patch`) y, si un pubspec antiguo trae
   `+N`, ese valor manda.
-- Publicación: el release se publica en **Codeberg** con el sistema universal
-  de Compass Go: card **Publicar** o `compass-go --task publish-release --path .`.
+- Publicación: el release se publica en **GitHub** con el sistema universal
+  de Compass Go: card **Release GitHub** o `compass-go --task publish-release --path .`.
   Compass Go detecta versión y notas del `CHANGELOG.md`, recoge/empaqueta los
   artefactos en `build/release/` (`ELA-Academy-<ver>-setup.exe`,
   `ELA-Academy-<ver>.apk`, `ELA-Academy-<ver>-linux-x64.tar.gz`), crea el
-  release con tag `v<ver>`, sube los assets y publica `latest.json` como asset
-  (el manifiesto usa las URLs de descarga del release).
-  `tool/release.ps1` (Windows) y `tool/release_linux.sh` (Linux) siguen
-  compilando/empaquetando y escribiendo `build/release/latest.json`; con
+  release con tag `v<ver>` y sube solo los binarios (nada de `latest.json`).
+  Al publicar se borran los releases y tags anteriores: el repositorio conserva
+  solo la última versión. `tool/release.ps1` (Windows) y
+  `tool/release_linux.sh` (Linux) siguen compilando/empaquetando; con
   `-Upload`/`--upload` invocan a `compass-go --task publish-release` (requiere
-  el binario en el PATH o `COMPASS_GO_BIN` y la sesión de Codeberg iniciada en
+  el binario en el PATH o `COMPASS_GO_BIN` y la sesión de GitHub iniciada en
   Compass Go). El antiguo Worker de Cloudflare (`tool/updates/wrangler.jsonc`)
   queda como legado y ya no se usa.
-- Nunca publicar un manifiesto cuyo `sha256` no corresponda al archivo subido, y
-  nunca bajar `build` respecto al publicado.
+- Nunca publicar un release cuyo `tag_name` no sea `vX.Y.Z`, y nunca bajar
+  `build` respecto al publicado.
 
 ## Status
 - All 11 core pages implemented

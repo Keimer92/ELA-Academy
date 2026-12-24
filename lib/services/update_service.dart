@@ -10,13 +10,13 @@ import '../database/database.dart';
 import 'app_version.dart';
 import 'backup_service.dart';
 
-/// URL del manifiesto de actualizaciones.
+/// URL de la API de releases de GitHub (último release publicado).
 ///
 /// Se puede sobreescribir en compilación con
-/// `--dart-define=UPDATE_MANIFEST_URL=https://.../latest.json`.
-const String kUpdateManifestUrl = String.fromEnvironment(
-  'UPDATE_MANIFEST_URL',
-  defaultValue: 'https://github.com/Keimer92/ELA-Academy/releases/latest/download/latest.json',
+/// `--dart-define=UPDATE_RELEASE_URL=https://.../releases/latest`.
+const String kUpdateReleaseApiUrl = String.fromEnvironment(
+  'UPDATE_RELEASE_URL',
+  defaultValue: 'https://api.github.com/repos/Keimer92/ELA-Academy/releases/latest',
 );
 
 /// Cada cuánto se comprueba sola la existencia de una versión nueva.
@@ -44,9 +44,21 @@ class UpdatePackage {
       size: (raw['size'] as num?)?.toInt() ?? 0,
     );
   }
+
+  /// Convierte un asset del release de GitHub (`browser_download_url`).
+  static UpdatePackage? fromReleaseAsset(Map raw) {
+    final url = (raw['browser_download_url'] as String?)?.trim() ?? '';
+    if (url.isEmpty) return null;
+    return UpdatePackage(
+      url: url,
+      sha256: '',
+      size: (raw['size'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
-/// Contenido de `latest.json`.
+/// Contenido de la información de actualización (release de GitHub o, por
+/// compatibilidad con cachés antiguas, el formato de `latest.json`).
 class UpdateInfo {
   const UpdateInfo({
     required this.version,
@@ -84,6 +96,55 @@ class UpdateInfo {
 
   static UpdateInfo? tryParse(Object? raw) {
     if (raw is! Map) return null;
+    // Respuesta de la API de GitHub: /releases/latest
+    final tag = (raw['tag_name'] as String?)?.trim() ?? '';
+    if (tag.isNotEmpty) {
+      var version = tag.startsWith('v') || tag.startsWith('V')
+          ? tag.substring(1)
+          : tag;
+      var explicitBuild = 0;
+      final plus = version.indexOf('+');
+      if (plus >= 0) {
+        explicitBuild = int.tryParse(version.substring(plus + 1)) ?? 0;
+        version = version.substring(0, plus);
+      }
+      if (version.isEmpty) return null;
+      final notes = _notesFromBody((raw['body'] as String?) ?? '');
+      final assets = raw['assets'];
+      UpdatePackage? windows;
+      UpdatePackage? android;
+      UpdatePackage? linux;
+      if (assets is List) {
+        for (final item in assets) {
+          if (item is! Map) continue;
+          final name = (item['name'] as String?)?.toLowerCase() ?? '';
+          final pkg = UpdatePackage.fromReleaseAsset(item);
+          if (pkg == null) continue;
+          if (name.endsWith('.apk')) {
+            android ??= pkg;
+          } else if (name.endsWith('.exe') || name.endsWith('.msi')) {
+            windows ??= pkg;
+          } else if (name.endsWith('.tar.gz') && name.contains('linux')) {
+            linux ??= pkg;
+          }
+        }
+      }
+      final published = (raw['published_at'] as String?)?.trim() ??
+          (raw['created_at'] as String?)?.trim() ??
+          '';
+      return UpdateInfo(
+        version: version,
+        build: explicitBuild > 0 ? explicitBuild : _deriveBuild(version),
+        minSupported: null,
+        releasedAt: published.length >= 10 ? published.substring(0, 10) : published,
+        notes: notes,
+        windows: windows,
+        android: android,
+        linux: linux,
+      );
+    }
+
+    // Formato antiguo de latest.json (cachés de versiones anteriores).
     final version = (raw['version'] as String?)?.trim() ?? '';
     if (version.isEmpty) return null;
     final notesRaw = raw['notes'];
@@ -100,6 +161,41 @@ class UpdateInfo {
       android: UpdatePackage.tryParse(raw['android']),
       linux: UpdatePackage.tryParse(raw['linux']),
     );
+  }
+
+  /// Build derivado de `X.Y.Z` (`major*10000 + minor*100 + patch`), el mismo
+  /// que usa Android como `versionCode`.
+  static int _deriveBuild(String version) {
+    final nums = version
+        .split(RegExp(r'[.+-]'))
+        .take(3)
+        .map((s) => int.tryParse(s.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+        .toList();
+    while (nums.length < 3) {
+      nums.add(0);
+    }
+    final derived = nums[0] * 10000 + nums[1] * 100 + nums[2];
+    return derived > 0 ? derived : 1;
+  }
+
+  /// Extrae las notas (viñetas) del cuerpo Markdown del release.
+  static List<String> _notesFromBody(String body) {
+    final bullets = <String>[];
+    for (final line in body.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        final text = trimmed.substring(2).trim();
+        if (text.isNotEmpty) bullets.add(text);
+      }
+    }
+    if (bullets.isNotEmpty) return bullets;
+    final plain = <String>[];
+    for (final line in body.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+      plain.add(trimmed);
+    }
+    return plain;
   }
 }
 
@@ -138,7 +234,7 @@ class UpdateException implements Exception {
 
 /// Comprobación, descarga y aplicación de actualizaciones.
 ///
-/// - Manifiesto: `latest.json` en el Worker (ver `kUpdateManifestUrl`).
+/// - Fuente: último release publicado en GitHub (API `/releases/latest`).
 /// - Windows: descarga el instalador de Inno Setup y lo ejecuta en silencio.
 /// - Android: descarga el APK y abre el instalador del sistema.
 /// - Linux: descarga el bundle `.tar.gz`, lo extrae y lo intercambia al cerrar.
@@ -176,8 +272,9 @@ class UpdateService {
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
-      final request = await client.getUrl(Uri.parse(kUpdateManifestUrl));
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final request = await client.getUrl(Uri.parse(kUpdateReleaseApiUrl));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(HttpHeaders.userAgentHeader, 'ELA-Academy-Updater');
       if (!force && etag != null && etag.isNotEmpty) {
         request.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
       }
@@ -312,8 +409,9 @@ class UpdateService {
   static Future<UpdateInfo?> fetchLatest() async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
-      final request = await client.getUrl(Uri.parse(kUpdateManifestUrl));
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final request = await client.getUrl(Uri.parse(kUpdateReleaseApiUrl));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(HttpHeaders.userAgentHeader, 'ELA-Academy-Updater');
       final response = await request.close().timeout(const Duration(seconds: 20));
       if (response.statusCode != HttpStatus.ok) return null;
       final body = await response.transform(utf8.decoder).join();

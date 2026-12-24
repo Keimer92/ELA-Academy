@@ -345,91 +345,6 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Generate update manifest (latest.json)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import hashlib, json, os, re, urllib.parse
-          from datetime import date
-          version = os.environ.get("APP_VERSION", "").strip().lstrip("v")
-          tag_ver, _, tag_build = version.partition("+")
-          version = tag_ver
-          explicit_build = int(tag_build) if tag_build.isdigit() and int(tag_build) > 0 else 0
-          if os.path.exists("pubspec.yaml"):
-              for line in open("pubspec.yaml", encoding="utf-8"):
-                  if line.startswith("version:"):
-                      spec = line.split(":", 1)[1].strip()
-                      ver, _, b = spec.partition("+")
-                      version = version or ver
-                      if explicit_build <= 0 and b.strip().isdigit():
-                          explicit_build = int(b.strip())
-                      break
-          def derived_build(v):
-              nums = []
-              for part in re.split(r"[.+-]", v)[:3]:
-                  nums.append(int(part) if part.isdigit() else 0)
-              while len(nums) < 3:
-                  nums.append(0)
-              return nums[0] * 10000 + nums[1] * 100 + nums[2]
-          build = explicit_build if explicit_build > 0 else derived_build(version)
-          if build <= 0:
-              build = 1
-          notes = []
-          if os.path.exists("CHANGELOG.md"):
-              inside = False
-              for line in open("CHANGELOG.md", encoding="utf-8"):
-                  s = line.rstrip("\n")
-                  if not inside:
-                      m = re.match(r"^##\s+\[?([^\s\]]+)", s)
-                      if m and m.group(1).lstrip("v") == version:
-                          inside = True
-                      continue
-                  if s.startswith("## "):
-                      break
-                  if re.match(r"^\s*[-*]\s+", s):
-                      notes.append(re.sub(r"^\s*[-*]\s+", "", s).strip())
-          repo = os.environ.get("GITHUB_REPOSITORY", "")
-          tag = os.environ.get("GITHUB_REF_NAME", "v" + version)
-          def pkg(name):
-              path = os.path.join("dist", name)
-              digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
-              url = "https://github.com/%s/releases/download/%s/%s" % (
-                  repo, tag, urllib.parse.quote(name)
-              )
-              return {"url": url, "sha256": digest, "size": os.path.getsize(path)}
-          files = sorted(os.listdir("dist")) if os.path.isdir("dist") else []
-          manifest = {
-              "version": version,
-              "build": build,
-              "min_supported": "1.0.0",
-              "released_at": date.today().isoformat(),
-              "notes": notes,
-          }
-          android = []
-          for f in files:
-              low = f.lower()
-              if low.endswith(".apk") and "android" in low:
-                  entry = pkg(f)
-                  entry["version_code"] = build
-                  android.append((f, entry))
-              elif low.endswith(".exe") and "windows" in low:
-                  manifest["windows"] = pkg(f)
-              elif low.endswith(".tar.gz") and "linux" in low:
-                  manifest["linux"] = pkg(f)
-          if android:
-              def rank(item):
-                  n = item[0].lower()
-                  if "universal" in n: return 0
-                  if "arm64" in n or "arm8" in n: return 1
-                  if "armeabi" in n or "armv7" in n or "arm7" in n: return 2
-                  if "x86_64" in n or "x64" in n: return 3
-                  return 4
-              manifest["android"] = sorted(android, key=rank)[0][1]
-          with open("dist/latest.json", "w", encoding="utf-8") as fh:
-              json.dump(manifest, fh, indent=2, ensure_ascii=False)
-          print(json.dumps(manifest, indent=2, ensure_ascii=False))
-          PY
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -460,4 +375,15 @@ jobs:
           else
             gh release create "$APP_VERSION" --title "$APP_NAME $APP_VERSION" --notes-file "$NOTES"
           fi
-          find dist -type f ! -name '.release-notes.md' -print0 | xargs -0 -r gh release upload "$APP_VERSION" --clobber
+          find dist -type f ! -name '.release-notes.md' ! -name 'latest.json' -print0 | xargs -0 -r gh release upload "$APP_VERSION" --clobber
+          # Deja solo el release actual: borra releases y tags anteriores.
+          gh release list --limit 100 --json tagName -q '.[].tagName' | while IFS= read -r old; do
+            [ -z "$old" ] && continue
+            [ "$old" = "$APP_VERSION" ] && continue
+            gh release delete "$old" --yes --delete-tag >/dev/null 2>&1 || true
+          done
+          (gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' 2>/dev/null || true) | while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            [ "$tag" = "$APP_VERSION" ] && continue
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" >/dev/null 2>&1 || true
+          done

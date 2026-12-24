@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 ///
 /// Fuente única de la versión: cambiar `version:` en pubspec.yaml actualiza
 /// este badge, el `versionName`/`versionCode` de Android, la versión del
-/// instalador y el manifiesto `build/release/latest.json`. No hay versiones
-/// escritas a mano en la UI.
+/// instalador y el tag del release en GitHub. No hay versiones escritas a mano
+/// en la UI.
 ///
 /// El build es el `versionCode` que usa Android, así que sirve para comparar
 /// contra el manifiesto de actualizaciones sin dependencias nativas.
