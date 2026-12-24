@@ -2,7 +2,7 @@ name: ela_academy
 display_name: ELA Academy
 description: "ELA Academy - Gestión Escolar"
 publish_to: 'none'
-version: 1.5.2+10502
+version: 1.5.3
 
 environment:
   sdk: ^3.10.7

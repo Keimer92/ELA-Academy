@@ -11,6 +11,17 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.3] - 2026-12-24
+
+### ♻️ Changed
+- Source app updates from the GitHub releases API
+
+### 📦 Build
+- Add build number suffix to the app version in `pubspec`
+
+### 🔧 Maintenance
+- Update the `compass-release.yml` GitHub workflow
+
 ## [1.5.2] - 2026-12-24
 
 ### ✨ Added
