@@ -1367,7 +1367,7 @@ class _Logo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = Image.asset(
-      'assets/icons/favicon.png',
+      'assets/icons/English ELA Academy Icon.png',
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => Icon(
         Icons.school_rounded,

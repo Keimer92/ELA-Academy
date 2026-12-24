@@ -43,13 +43,13 @@ dev_dependencies:
 
 flutter_launcher_icons:
   android: true
-  image_path: "assets/icons/favicon.png"
-  adaptive_icon_foreground: "assets/icons/favicon.png"
+  image_path: "assets/icons/English ELA Academy Icon.png"
+  adaptive_icon_foreground: "assets/icons/English ELA Academy Icon.png"
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground_inset: 16
   windows:
     generate: true
-    image_path: "assets/icons/favicon.png"
+    image_path: "assets/icons/English ELA Academy Icon.png"
     icon_size: 256
 
 flutter:

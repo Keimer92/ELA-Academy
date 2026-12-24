@@ -36,13 +36,13 @@ static void my_application_activate(GApplication* application) {
 
   gtk_window_set_title(window, "ELA Academy");
 
-  // Icono de la ventana/barra de tareas usando el favicon del bundle.
+  // Icono de la ventana/barra de tareas usando el icono de la app del bundle.
   g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", nullptr);
   if (exe_path != nullptr) {
     g_autofree gchar* exe_dir = g_path_get_dirname(exe_path);
     g_autofree gchar* icon_path = g_build_filename(
-        exe_dir, "data", "flutter_assets", "assets", "icons", "favicon.png",
-        nullptr);
+        exe_dir, "data", "flutter_assets", "assets", "icons",
+        "English ELA Academy Icon.png", nullptr);
     gtk_window_set_icon_from_file(window, icon_path, nullptr);
   }
 
