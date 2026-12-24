@@ -11,6 +11,33 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.2] - 2026-12-24
+
+### ✨ Added
+- Start the application window maximized on Linux
+
+### 🐛 Fixed
+- Align earnings tiles and expand the earnings table width
+- Attribute earnings to the payment date year and month
+- Bucket monthly income by payment registration date
+- Rename the pending tab label to Retrasados
+
+### 📝 Documentation
+- Align teacher terminology in docs and import
+- Point Compass Go paths to /mnt/coding
+
+### 📦 Build
+- Generate update manifest and point releases to GitHub
+
+### 🤖 CI
+- Build Linux deb/rpm packages and Windows installer
+
+### 🔧 Maintenance
+- Update 19 repository files including release workflow, update service, and info page
+- Update 10 library files including database, router, auth service, and WhatsApp provider
+- Update payments page implementation
+- Add .directory folder icon metadata
+
 ## [1.5.1] - 2026-12-24
 
 ### ✨ Added
