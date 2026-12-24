@@ -10,6 +10,7 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/billing_config.dart';
+import '../../services/payment_reminder_service.dart';
 import '../../services/whatsapp_provider.dart';
 import '../../services/whatsapp_service.dart';
 import '../components/brand_icons.dart';
@@ -42,7 +43,10 @@ const _months = [
 ];
 
 class PaymentsPage extends ConsumerStatefulWidget {
-  const PaymentsPage({super.key});
+  const PaymentsPage({super.key, this.initialMode});
+
+  /// Modo inicial solicitado por ruta (`/payments?mode=pending`).
+  final String? initialMode;
 
   @override
   ConsumerState<PaymentsPage> createState() => _PaymentsPageState();
@@ -80,6 +84,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   double _finePerWeek = 50;
   Map<int, double> _priceOverrides = {};
   Set<int> _excludedMonths = {};
+  String _schoolName = 'ELA Academy';
+  PaymentReminderPlan? _reminderPlan;
 
   double _priceForMonth(int monthIdx) =>
       _priceOverrides[monthIdx] ?? _monthlyPrice;
@@ -158,6 +164,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialMode;
+    if (initial != null && _modeOrder.contains(initial)) {
+      _viewMode = initial;
+    }
     dataChangeCallbacks.add(_onDataChange);
     _load();
   }
@@ -185,9 +195,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   void _onRouteChanged() {
-    final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
-    if (loc.startsWith('/payments') && mounted) {
-      _resetDefaultTeacherFilter();
+    final uri = _router?.routeInformationProvider.value.uri;
+    if (uri == null || !uri.path.startsWith('/payments') || !mounted) return;
+    _resetDefaultTeacherFilter();
+    final mode = uri.queryParameters['mode'];
+    if (mode != null && _modeOrder.contains(mode) && mode != _viewMode) {
+      _selectMode(mode);
     }
   }
 
@@ -230,6 +243,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         getSetting(BillingConfig.priceOverridesKey),
         getSetting(BillingConfig.excludedMonthsKey),
         getSetting(BillingConfig.selectedYearKey),
+        getSetting('school_name'),
+        buildPaymentReminderPlan(),
       ]);
       // Si mientras se consultaba se lanzó otra carga (p. ej. tras eliminar un
       // pago), descartar esta respuesta vieja para no resucitar filas en la UI.
@@ -264,6 +279,8 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           _priceOverrides = BillingConfig.parsePriceOverrides(results[8] as String?);
           _excludedMonths = BillingConfig.parseExcludedMonths(results[9] as String?);
           _savedYear = int.tryParse((results[10] as String?)?.trim() ?? '');
+          _schoolName = (results[11] as String?) ?? 'ELA Academy';
+          _reminderPlan = results[12] as PaymentReminderPlan;
           if (_selectedStudentId != null &&
               !_activeStudents.any((s) => s.id == _selectedStudentId)) {
             _selectedStudentId = null;
@@ -3394,25 +3411,237 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     }).toList();
   }
 
+  /// Estudiantes visibles (según filtro de profesor/búsqueda) a los que se les
+  /// puede recordar: los que tienen meses atrasados y, dentro de la ventana
+  /// previa al cambio de mes, también los que solo deben el mes próximo.
+  List<PaymentReminderTarget> _reminderTargetsForVisible() {
+    final plan = _reminderPlan;
+    if (plan == null) return const [];
+    final visible = _filteredStudents.map((s) => s.id).toSet();
+    return plan.targets.where((t) {
+      if (!visible.contains(t.studentId)) return false;
+      if (t.hasOverdue) return true;
+      return plan.isWindow && t.hasAdvance;
+    }).toList();
+  }
+
+  Future<void> _sendPaymentReminder(PaymentReminderTarget target) async {
+    final phone = (target.phone ?? '').trim();
+    if (phone.isEmpty) {
+      _showSnack('${target.studentName} no tiene teléfono registrado');
+      return;
+    }
+    final msg = buildPaymentReminderMessage(
+      target: target,
+      schoolName: _schoolName,
+    );
+    try {
+      final service = ref.read(whatsAppServiceProvider);
+      if (!service.supported) {
+        final ok = await openWhatsappChat(phone, msg);
+        if (ok) await markPaymentReminderSent(target.studentId);
+        if (mounted) {
+          _showSnack(ok
+              ? 'Abriendo WhatsApp para ${target.studentName}…'
+              : 'No se pudo abrir WhatsApp');
+        }
+        return;
+      }
+      final wa = ref.read(whatsAppStateProvider);
+      if (wa.status != 'connected') {
+        if (mounted) _showSnack('WhatsApp no está conectado');
+        return;
+      }
+      await ref
+          .read(whatsAppStateProvider.notifier)
+          .sendReminder(target.studentId, phone, msg);
+      if (mounted) _showSnack('Recordatorio en cola para ${target.studentName}');
+    } catch (e) {
+      if (mounted) _showSnack('Error: $e');
+    }
+  }
+
+  Future<void> _sendPaymentRemindersToAll(
+    List<PaymentReminderTarget> targets,
+  ) async {
+    if (!mounted) return;
+    final plan = _reminderPlan;
+    final withPhone = targets
+        .where((t) => (t.phone ?? '').trim().isNotEmpty)
+        .toList();
+    final fresh = withPhone
+        .where((t) => !(plan?.wasRemindedToday(t.studentId) ?? false))
+        .toList();
+    if (withPhone.isEmpty) {
+      _showSnack('Los estudiantes no tienen teléfono registrado');
+      return;
+    }
+    if (fresh.isEmpty) {
+      _showSnack('Todos ya fueron recordados hoy');
+      return;
+    }
+    final ok = await ConfirmDialog.show(
+      context,
+      title: '¿Enviar recordatorios por WhatsApp?',
+      message:
+          'Se enviarán ${fresh.length} recordatorio${fresh.length == 1 ? '' : 's'} de pago por WhatsApp.',
+      confirmText: 'Enviar',
+      cancelText: 'Cancelar',
+      isDestructive: false,
+      icon: Icons.notifications_active_outlined,
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final service = ref.read(whatsAppServiceProvider);
+      if (!service.supported) {
+        var sent = 0;
+        for (final t in fresh) {
+          final phone = (t.phone ?? '').trim();
+          final msg = buildPaymentReminderMessage(
+            target: t,
+            schoolName: _schoolName,
+          );
+          final opened = await openWhatsappChat(phone, msg);
+          if (opened) {
+            await markPaymentReminderSent(t.studentId);
+            sent++;
+          }
+        }
+        if (mounted) {
+          _showSnack(sent > 0
+              ? 'Abriendo WhatsApp para $sent estudiante${sent == 1 ? '' : 's'}…'
+              : 'No se pudo abrir WhatsApp');
+        }
+        return;
+      }
+      final wa = ref.read(whatsAppStateProvider);
+      if (wa.status != 'connected') {
+        if (mounted) _showSnack('WhatsApp no está conectado');
+        return;
+      }
+      final notifier = ref.read(whatsAppStateProvider.notifier);
+      for (final t in fresh) {
+        final phone = (t.phone ?? '').trim();
+        final msg = buildPaymentReminderMessage(
+          target: t,
+          schoolName: _schoolName,
+        );
+        await notifier.sendReminder(t.studentId, phone, msg);
+      }
+      if (mounted) {
+        _showSnack(
+          '${fresh.length} recordatorio${fresh.length == 1 ? '' : 's'} en cola',
+        );
+      }
+    } catch (e) {
+      if (mounted) _showSnack('Error: $e');
+    }
+  }
+
+  Widget _pendingReminderBanner(
+    ThemeData theme,
+    PaymentReminderPlan plan,
+    bool isPhone,
+  ) {
+    final colors = AppColors.of(context);
+    final overdue = plan.overdueTargets.length;
+    final advanceOnly = plan.advanceOnlyTargets.length;
+    final parts = <String>[
+      if (overdue > 0) '$overdue con mensualidades pendientes',
+      if (advanceOnly > 0) '$advanceOnly con el próximo mes por cobrar',
+    ];
+    final days = plan.daysUntilNextMonth;
+    final title = days <= 0
+        ? '${plan.nextMonthName} ya está por comenzar'
+        : 'Se acerca ${plan.nextMonthName} · faltan $days día${days == 1 ? '' : 's'}';
+    return Container(
+      margin: EdgeInsets.fromLTRB(
+        isPhone ? 12 : 24,
+        0,
+        isPhone ? 12 : 24,
+        10,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.info.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.info.withValues(alpha: 0.30)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.notifications_active_outlined,
+              size: 18, color: colors.info),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.info,
+                  ),
+                ),
+                Text(
+                  '${parts.join(' · ')}. Envía recordatorios por WhatsApp.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPending(ThemeData theme) {
     final pendingStudents = _pendingStudents();
     final isPhone = MediaQuery.sizeOf(context).width < _phoneBreak;
+    final plan = _reminderPlan;
+    final bulkTargets = _reminderTargetsForVisible();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (plan != null && plan.showAlert)
+          _pendingReminderBanner(theme, plan, isPhone),
         Padding(
           padding: EdgeInsets.fromLTRB(isPhone ? 12 : 24, 0, isPhone ? 12 : 24, 0),
           child: Row(
             children: [
-              Text(
-                '👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''} con pagos pendientes',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.71),
+              Expanded(
+                child: Text(
+                  '👥 ${pendingStudents.length} estudiante${pendingStudents.length != 1 ? 's' : ''} con pagos pendientes',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.71),
+                  ),
                 ),
               ),
+              if (bulkTargets.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _sendPaymentRemindersToAll(bulkTargets),
+                  icon: WhatsAppIcon(size: 15, color: _colors.success),
+                  label: const Text(
+                    'Recordar a todos',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -3502,6 +3731,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               final debt = pending.fold<double>(0, (a, m) => a + m.amount + m.fine);
               final teacherName =
                   _teachers.firstWhereOrNull((t) => t.id == s.teacherId)?.name ?? '';
+              final reminderTarget = _reminderPlan?.targetFor(s.id);
+              final remindedToday =
+                  _reminderPlan?.wasRemindedToday(s.id) ?? false;
               return InkWell(
                 onTap: () => setState(() => _selectedStudentId = s.id),
                 child: Container(
@@ -3574,6 +3806,25 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           ),
                         ],
                       ),
+                      if (reminderTarget != null && reminderTarget.hasPhone)
+                        IconButton(
+                          onPressed: () => _sendPaymentReminder(reminderTarget),
+                          icon: WhatsAppIcon(
+                            size: 16,
+                            color: remindedToday
+                                ? _colors.neutral
+                                : _colors.success,
+                          ),
+                          tooltip: remindedToday
+                              ? 'Recordatorio enviado hoy'
+                              : 'Enviar recordatorio por WhatsApp',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -3596,6 +3847,32 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final total = overdue.fold<double>(0, (a, m) => a + m.amount + m.fine);
     final fines = overdue.fold<double>(0, (a, m) => a + m.fine);
     final teacherName = _teachers.firstWhereOrNull((t) => t.id == student.teacherId)?.name ?? '';
+    final reminderTarget = _reminderPlan?.targetFor(studentId);
+    final remindedToday = _reminderPlan?.wasRemindedToday(studentId) ?? false;
+    final reminderBtn = reminderTarget != null && reminderTarget.hasPhone
+        ? OutlinedButton.icon(
+            onPressed: () => _sendPaymentReminder(reminderTarget),
+            icon: WhatsAppIcon(
+              size: 15,
+              color: remindedToday ? _colors.neutral : _colors.success,
+            ),
+            label: Text(
+              remindedToday ? 'Recordado hoy' : 'Recordar',
+              style: const TextStyle(fontSize: 12),
+            ),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
+          )
+        : null;
+    final chargeBtn = FilledButton.icon(
+      onPressed: overdue.isEmpty
+          ? null
+          : () => _openPaymentModal(student, allPending: true),
+      icon: const Icon(Icons.done_all, size: 16),
+      label: const Text('Cobrar todos', style: TextStyle(fontSize: 12)),
+    );
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3789,21 +4066,47 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: theme.dividerColor)),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Total pendiente: ${_money(total, decimals: true)}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          child: isMobile
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Total pendiente: ${_money(total, decimals: true)}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (reminderBtn != null) ...[
+                          Expanded(child: reminderBtn),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(child: chargeBtn),
+                      ],
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Total pendiente: ${_money(total, decimals: true)}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (reminderBtn != null) ...[
+                      reminderBtn,
+                      const SizedBox(width: 8),
+                    ],
+                    chargeBtn,
+                  ],
                 ),
-              ),
-              FilledButton.icon(
-                onPressed: overdue.isEmpty ? null : () => _openPaymentModal(student, allPending: true),
-                icon: const Icon(Icons.done_all, size: 16),
-                label: const Text('Cobrar todos', style: TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
         ),
       ],
     );

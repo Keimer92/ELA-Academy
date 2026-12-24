@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/database.dart';
 import '../ui/components/receipt_template.dart';
 import '../utils/date_format.dart';
+import 'payment_reminder_service.dart';
 import 'whatsapp_service.dart';
 
 final whatsAppServiceProvider = Provider<WhatsappService>((ref) {
@@ -34,6 +35,9 @@ class _QueueItem {
   final String? caption;
   final String? studentName;
   final double amount;
+  /// Si no es null, es un recordatorio de pago: al enviarse se marca como
+  /// recordado para ese estudiante.
+  final int? reminderStudentId;
   _QueueItem({
     required this.paymentIds,
     required this.number,
@@ -42,6 +46,7 @@ class _QueueItem {
     this.caption,
     this.studentName,
     this.amount = 0,
+    this.reminderStudentId,
   });
 }
 
@@ -52,6 +57,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   Timer? _processTimer;
   Timer? _dataChangeTimer;
   final Set<int> _queuedPaymentIds = {};
+  final Set<int> _queuedReminderIds = {};
   final _receiptSentController = StreamController<String>.broadcast();
 
   /// Emite el nombre del estudiante cada vez que un recibo se envía con éxito,
@@ -126,6 +132,21 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
     _ensureProcessing();
   }
 
+  /// Encola un recordatorio de pago (texto). Reutiliza la misma cola, límites
+  /// diarios y ventana horaria que los recibos. Al enviarse marca al estudiante
+  /// como recordado ese día.
+  Future<void> sendReminder(int studentId, String number, String text) async {
+    if (_queuedReminderIds.contains(studentId)) return;
+    _queuedReminderIds.add(studentId);
+    _queue.add(_QueueItem(
+      paymentIds: const [],
+      number: number,
+      text: text,
+      reminderStudentId: studentId,
+    ));
+    _ensureProcessing();
+  }
+
   Future<void> sendImage(
     String number,
     String imagePath,
@@ -147,6 +168,7 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
   Future<void> logout() async {
     _queue.clear();
     _queuedPaymentIds.clear();
+    _queuedReminderIds.clear();
     _processTimer?.cancel();
     _processTimer = null;
     await _service.logout();
@@ -291,6 +313,10 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
         if (!_receiptSentController.isClosed) {
           _receiptSentController.add(name.isEmpty ? 'el estudiante' : name);
         }
+      }
+      if (item.reminderStudentId != null) {
+        _queuedReminderIds.remove(item.reminderStudentId);
+        await markPaymentReminderSent(item.reminderStudentId!);
       }
     } catch (e) {
       debugPrint('[WA_QUEUE] Error enviando: $e');

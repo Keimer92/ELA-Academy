@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/billing_config.dart';
+import '../../services/payment_reminder_service.dart';
 import '../../utils/date_format.dart';
 import '../components/student_profile_dialog.dart';
 import '../design/app_badge.dart';
@@ -82,6 +83,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   List<_RecentPayment> _recentPayments = [];
   List<ReceiptHistoryEntry> _receiptHistory = [];
   int _receiptHistoryLimit = 50;
+  PaymentReminderPlan? _reminderPlan;
 
   final _searchCtrl = TextEditingController();
   List<_SearchStudent> _searchResults = [];
@@ -167,6 +169,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       var monthPaidCount = 0;
       var monthExpectedCount = 0;
       final recentPayments = <_RecentPayment>[];
+      PaymentReminderPlan? reminderPlan;
       if (canSeePayments) {
         final year = DateTime.now().year;
         final currentMonth = DateTime.now().month;
@@ -261,6 +264,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             (r['payment_date'] as String?) ?? '',
           ));
         }
+        reminderPlan = await buildPaymentReminderPlan();
       }
 
       // Próximos a promover según la cadencia de niveles.
@@ -306,6 +310,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         _promote = promote;
         _recentPayments = recentPayments;
         _receiptHistory = receiptHistory;
+        _reminderPlan = reminderPlan;
         _loading = false;
       });
     } catch (_) {
@@ -571,6 +576,12 @@ class _HomePageState extends ConsumerState<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
+          if (canPayments &&
+              _reminderPlan != null &&
+              _reminderPlan!.showAlert) ...[
+            SizedBox(height: isMobile ? AppSpace.md : AppSpace.lg),
+            _buildReminderAlert(context, _reminderPlan!, isMobile),
+          ],
           SizedBox(height: isMobile ? AppSpace.lg : AppSpace.xl),
           if (quickActions != null) ...[
             quickActions,
@@ -939,6 +950,87 @@ class _HomePageState extends ConsumerState<HomePage> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildReminderAlert(
+    BuildContext context,
+    PaymentReminderPlan plan,
+    bool isMobile,
+  ) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final overdue = plan.overdueTargets.length;
+    final advanceOnly = plan.advanceOnlyTargets.length;
+    final reminded = plan.targets
+        .where((t) => plan.wasRemindedToday(t.studentId))
+        .length;
+    final parts = <String>[
+      if (overdue > 0) '$overdue con mensualidades pendientes',
+      if (advanceOnly > 0) '$advanceOnly con el próximo mes por cobrar',
+    ];
+    final days = plan.daysUntilNextMonth;
+    final title = days <= 0
+        ? '${plan.nextMonthName} ya está por comenzar'
+        : 'Se acerca ${plan.nextMonthName} · faltan $days día${days == 1 ? '' : 's'}';
+    final subtitle = '${parts.join(' · ')}.'
+        '${reminded > 0 ? ' $reminded ya recordado${reminded == 1 ? '' : 's'} hoy.' : ''}';
+    final action = FilledButton.icon(
+      onPressed: () => context.go('/payments?mode=pending'),
+      icon: const Icon(Icons.notifications_active_outlined, size: 16),
+      label: const Text('Ver pendientes', style: TextStyle(fontSize: 12)),
+      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+    );
+    final info = Row(
+      children: [
+        Icon(Icons.notifications_active_outlined, size: 20, color: colors.info),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.info,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md + 2),
+      decoration: BoxDecoration(
+        color: colors.info.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.info.withValues(alpha: 0.30)),
+      ),
+      child: isMobile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                const SizedBox(height: AppSpace.sm),
+                action,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: info),
+                const SizedBox(width: AppSpace.md),
+                action,
+              ],
+            ),
     );
   }
 

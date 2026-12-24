@@ -151,7 +151,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const HomePage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/payments', builder: (_, _) => const PaymentsPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/payments', builder: (_, state) => PaymentsPage(initialMode: state.uri.queryParameters['mode']))]),
           StatefulShellBranch(routes: [GoRoute(path: '/attendance', builder: (_, _) => const AttendancePage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/grades', builder: (_, _) => const GradesPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/students', builder: (_, _) => const StudentsPage())]),
