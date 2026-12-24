@@ -2871,24 +2871,26 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           // Resumen separado: Ingresos · Gastos · Resultado neto · Deuda.
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isPhone ? 12 : 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < tiles.length; i++) ...[
-                  if (i > 0) SizedBox(width: isPhone ? 4 : 10),
-                  Expanded(
-                    child: _earningsSummaryTile(
-                      theme,
-                      icon: tiles[i].icon,
-                      label: tiles[i].label,
-                      value: tiles[i].value,
-                      subtitle: tiles[i].subtitle,
-                      color: tiles[i].color,
-                      compact: isPhone,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < tiles.length; i++) ...[
+                    if (i > 0) SizedBox(width: isPhone ? 4 : 10),
+                    Expanded(
+                      child: _earningsSummaryTile(
+                        theme,
+                        icon: tiles[i].icon,
+                        label: tiles[i].label,
+                        value: tiles[i].value,
+                        subtitle: tiles[i].subtitle,
+                        color: tiles[i].color,
+                        compact: isPhone,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -3002,14 +3004,23 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     double maxCollected,
   ) {
     const double wMonth = 86;
-    const double wRec = 150;
+    const double wRecMin = 150;
     const double wFine = 64;
     const double wExp = 78;
     const double wNet = 86;
     const double wPay = 46;
     const double gap = 10;
-    const double tableWidth =
-        wMonth + gap + wRec + gap + wFine + gap + wExp + gap + wNet + gap + wPay;
+    const double minTableWidth = wMonth +
+        gap +
+        wRecMin +
+        gap +
+        wFine +
+        gap +
+        wExp +
+        gap +
+        wNet +
+        gap +
+        wPay;
     final cs = theme.colorScheme;
     final headerStyle = TextStyle(
         fontSize: 11, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant);
@@ -3017,9 +3028,19 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     Widget cell(double w, Widget child) => SizedBox(width: w, child: child);
     Widget hGap() => const SizedBox(width: gap);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final table = SizedBox(
+    Widget buildTable(double wRec) {
+      final tableWidth = wMonth +
+          gap +
+          wRec +
+          gap +
+          wFine +
+          gap +
+          wExp +
+          gap +
+          wNet +
+          gap +
+          wPay;
+      return SizedBox(
           width: tableWidth,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3235,13 +3256,21 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             ],
           ),
         );
-        if (constraints.maxWidth < tableWidth) {
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < minTableWidth) {
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: table,
+            child: buildTable(wRecMin),
           );
         }
-        return table;
+        // La columna «Recaudado» absorbe el ancho extra para que la tabla
+        // use todo el espacio disponible.
+        final fixed = wMonth + wFine + wExp + wNet + wPay + 5 * gap;
+        final recWidth = (constraints.maxWidth - fixed).clamp(wRecMin, double.infinity);
+        return buildTable(recWidth);
       },
     );
   }
