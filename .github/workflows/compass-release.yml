@@ -19,6 +19,89 @@ env:
   APP_VERSION: ${{ github.ref_name }}
 
 jobs:
+  build-linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: whatsapp_engine_src/go.mod
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Normalize Flutter version (build number)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f pubspec.yaml ]; then exit 0; fi
+          PY="$(command -v python3 || command -v python)"
+          "$PY" - <<'PY'
+          import os, re
+          path = "pubspec.yaml"
+          text = open(path, encoding="utf-8").read()
+          tag = os.environ.get("APP_VERSION", "").strip().lstrip("v")
+          tag_ver, _, tag_build = tag.partition("+")
+          if not (tag_build.isdigit() and int(tag_build) > 0):
+              tag_build = ""
+          def fix(m):
+              prefix, ver, build, suffix = m.group(1), m.group(2), m.group(3), m.group(4)
+              if tag_ver:
+                  ver = tag_ver
+              if tag_build:
+                  build = tag_build
+              if build and build.isdigit() and int(build) > 0:
+                  return f"{prefix}{ver}+{build}{suffix}"
+              nums = []
+              for part in re.split(r"[.+-]", ver)[:3]:
+                  nums.append(int(part) if part.isdigit() else 0)
+              while len(nums) < 3:
+                  nums.append(0)
+              return f"{prefix}{ver}+{nums[0] * 10000 + nums[1] * 100 + nums[2]}{suffix}"
+          new = re.sub(r"(?m)^([ \t]*version:[ \t]*)(\d+\.\d+(?:\.\d+)?)(?:\+(\d+))?([ \t]*)$", fix, text, count=1)
+          if new != text:
+              open(path, "w", encoding="utf-8").write(new)
+              print("pubspec.yaml actualizado")
+          for line in new.splitlines():
+              if line.startswith("version:"):
+                  print(line)
+                  break
+          PY
+      - name: Stage WhatsApp host (optional)
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOST="whatsapp-host"
+          mkdir -p whatsapp_engine
+          if [ -f "whatsapp_engine/$HOST" ]; then
+            echo "Sidecar de WhatsApp ya incluido en el repo."
+          elif [ -f "whatsapp_engine_src/go.mod" ]; then
+            (cd whatsapp_engine_src && GOWORK=off go build -trimpath -o "../whatsapp_engine/$HOST" ./cmd/host)
+          else
+            echo "::warning::whatsapp_engine_src/ no encontrado; el build saldrá sin motor de WhatsApp."
+          fi
+      - name: Build Linux release
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${APP_VERSION#v}"
+          SLUG="$(printf '%s' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')"
+          [ -n "$SLUG" ] || SLUG="app"
+          flutter pub get
+          flutter build linux --release
+          BUNDLE="build/linux/x64/release/bundle"
+          mkdir -p dist
+          tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C "$BUNDLE" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+          if-no-files-found: error
   build-windows:
     name: Windows
     runs-on: windows-latest
@@ -252,6 +335,7 @@ jobs:
   release:
     name: Publish release
     needs:
+      - build-linux
       - build-windows
       - build-android
     runs-on: ubuntu-latest
