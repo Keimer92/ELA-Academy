@@ -31,6 +31,15 @@ $root = Split-Path -Parent $PSScriptRoot
 $outDir = Join-Path $root 'build\release'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
+function Get-DerivedBuild([string]$ver) {
+    $nums = @($ver -split '[.+-]' | Select-Object -First 3 | ForEach-Object {
+        if ($_ -match '^\d+$') { [int]$_ } else { 0 }
+    })
+    while ($nums.Count -lt 3) { $nums += 0 }
+    $d = $nums[0] * 10000 + $nums[1] * 100 + $nums[2]
+    if ($d -gt 0) { return $d } else { return 1 }
+}
+
 function Get-AppVersion {
     $line = Get-Content (Join-Path $root 'pubspec.yaml') |
         Where-Object { $_ -match '^version:\s*(.+)$' } |
@@ -38,8 +47,13 @@ function Get-AppVersion {
     if (-not $line) { throw 'No se encontró "version:" en pubspec.yaml' }
     $spec = ($line -replace '^version:\s*', '').Trim()
     $parts = $spec.Split('+')
-    $build = if ($parts.Length -gt 1) { [int]$parts[1] } else { 1 }
-    return [pscustomobject]@{ Name = $parts[0]; Build = $build }
+    $ver = ($parts[0] -split '[-+]')[0]
+    $build = if ($parts.Length -gt 1 -and $parts[1] -match '^\d+$' -and [int]$parts[1] -gt 0) {
+        [int]$parts[1]
+    } else {
+        Get-DerivedBuild $ver
+    }
+    return [pscustomobject]@{ Name = $ver; Build = $build }
 }
 
 function Get-ChangelogNotes([string]$version) {
@@ -72,12 +86,12 @@ Write-Host "Version $version (build $build)" -ForegroundColor Cyan
 if (-not $SkipBuild) {
     if (-not $SkipWindows) {
         Write-Host 'Compilando Windows...' -ForegroundColor Cyan
-        & flutter build windows --release
+        & flutter build windows --release --build-name=$version --build-number=$build
         if ($LASTEXITCODE -ne 0) { throw 'flutter build windows falló' }
     }
     if (-not $SkipAndroid) {
         Write-Host 'Compilando Android...' -ForegroundColor Cyan
-        & flutter build apk --release
+        & flutter build apk --release --build-name=$version --build-number=$build
         if ($LASTEXITCODE -ne 0) { throw 'flutter build apk falló' }
     }
 }

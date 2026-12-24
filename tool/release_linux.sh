@@ -58,8 +58,14 @@ if [ -z "$VERSION_SPEC" ]; then
   exit 1
 fi
 VERSION="${VERSION_SPEC%%+*}"
+VERSION="${VERSION%%[-+]*}"
 BUILD="${VERSION_SPEC##*+}"
-[ "$BUILD" = "$VERSION_SPEC" ] && BUILD=1
+if [ "$BUILD" = "$VERSION_SPEC" ] || ! [[ "$BUILD" =~ ^[0-9]+$ ]] || [ "$BUILD" -le 0 ]; then
+  IFS=. read -r V_MAJ V_MIN V_PAT <<< "$VERSION"
+  V_MAJ=${V_MAJ:-0}; V_MIN=${V_MIN:-0}; V_PAT=${V_PAT:-0}
+  BUILD=$(( V_MAJ * 10000 + V_MIN * 100 + V_PAT ))
+  [ "$BUILD" -le 0 ] && BUILD=1
+fi
 echo "Versión $VERSION (build $BUILD)"
 
 # ── 2. Compilación ───────────────────────────────────────────────────────────
@@ -67,11 +73,11 @@ echo "Versión $VERSION (build $BUILD)"
 if [ "$SKIP_BUILD" -eq 0 ]; then
   if [ "$SKIP_LINUX" -eq 0 ]; then
     echo 'Compilando Linux...'
-    (cd "$ROOT" && flutter build linux --release)
+    (cd "$ROOT" && flutter build linux --release --build-name "$VERSION" --build-number "$BUILD")
   fi
   if [ "$SKIP_ANDROID" -eq 0 ]; then
     echo 'Compilando Android...'
-    (cd "$ROOT" && flutter build apk --release)
+    (cd "$ROOT" && flutter build apk --release --build-name "$VERSION" --build-number "$BUILD")
   fi
 fi
 

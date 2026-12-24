@@ -499,8 +499,11 @@ en token o en parámetro del componente; nunca se copia el número.
   sistema (`MethodChannel ela_academy/updater`, `REQUEST_INSTALL_PACKAGES`).
   **El APK debe firmarse con la misma clave y con `versionCode` mayor**: usar
   `android/app/key.properties` (ver `android/key.properties.example`).
-- Versión: única fuente `pubspec.yaml` (`1.2.3+45`); `AppVersion` expone
-  nombre y build. El `+N` es el `versionCode` de Android.
+- Versión: única fuente `pubspec.yaml` (`1.2.3`, siempre `X.Y.Z`; los tags
+  son `vX.Y.Z`). `AppVersion` expone nombre y build; el build (que es el
+  `versionCode` de Android) no se guarda en `pubspec.yaml`: se deriva al
+  compilar (`major*10000+minor*100+patch`) y, si un pubspec antiguo trae
+  `+N`, ese valor manda.
 - Publicación: el release se publica en **Codeberg** con el sistema universal
   de Compass Go: card **Publicar** o `compass-go --task publish-release --path .`.
   Compass Go detecta versión y notas del `CHANGELOG.md`, recoge/empaqueta los

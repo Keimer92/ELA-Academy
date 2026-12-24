@@ -3,14 +3,15 @@
 All notable releases of ELA Academy.
 
 The section heading must match the version name in `pubspec.yaml`
-(`version: 1.2.3+45` → section `1.2.3`); the number after `+` is the Android
-`versionCode` and must increase on every release.
+(`version: 1.2.3` → section `1.2.3`). The version and tags are always
+`X.Y.Z` (`vX.Y.Z`); the Android `versionCode`/build number is derived at
+build time (Compass Go and the CI workflow use `major*10000+minor*100+patch`).
 
-The `tool/release.ps1` script collects the bullet points from the section of
+The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
-## [1.5.1+10501] - 2026-12-24
+## [1.5.1] - 2026-12-24
 
 ### ✨ Added
 - Start the application window maximized on Linux
@@ -36,10 +37,6 @@ exactly this in the update dialog.
 - Update 10 library files including database, router, auth service, and WhatsApp provider
 - Update payments page implementation
 - Add .directory folder icon metadata
-
-## [1.5.1] - 2026-12-22
-
-_No commits since the previous version._
 
 ## [1.5.0] - 2026-12-22
 
