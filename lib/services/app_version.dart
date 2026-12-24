@@ -30,11 +30,9 @@ class AppVersion {
   static String? get cachedName => _cachedName;
   static int? get cachedBuild => _cachedBuild;
 
-  /// `1.2.3 (45)` — para mostrar en la UI.
+  /// `1.2.3` — para mostrar en la UI (sin el build entre paréntesis).
   static Future<String> loadLabel() async {
-    final name = await load();
-    final build = await loadBuild();
-    return '$name ($build)';
+    return load();
   }
 
   static Future<void> _read() async {

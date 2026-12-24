@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,6 +47,29 @@ class _NavDest {
   final String? pageKey;
   final int branchIndex;
   const _NavDest(this.icon, this.selectedIcon, this.label, this.route, this.pageKey, this.branchIndex);
+}
+
+class _SidebarBubble {
+  final double? top;
+  final double? bottom;
+  final double? left;
+  final double? right;
+  final double size;
+  final double phase;
+  final double driftX;
+  final double driftY;
+  final Color color;
+  const _SidebarBubble({
+    this.top,
+    this.bottom,
+    this.left,
+    this.right,
+    required this.size,
+    required this.phase,
+    required this.driftX,
+    required this.driftY,
+    required this.color,
+  });
 }
 
 const _allDests = <_NavDest>[
@@ -175,7 +199,8 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with SingleTickerProviderStateMixin {
   final _userBtnKey = GlobalKey<State>();
   final _logoutSentinel = Object();
   List<Map<String, dynamic>> _allUsers = [];
@@ -183,6 +208,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   Timer? _authRefreshTimer;
   bool _checkingUpdate = false;
   StreamSubscription<String>? _waReceiptSub;
+  late final AnimationController _bubbleCtrl;
 
   /// Etiqueta de versión (nombre + build) leída de `pubspec.yaml`.
   late final Future<String> _versionLabel = AppVersion.loadLabel();
@@ -190,6 +216,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
+    _bubbleCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 16),
+    )..repeat();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ReceiptRenderer.init(Overlay.of(context));
     });
@@ -260,9 +290,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       return;
     }
     if (result.status == UpdateStatus.upToDate) {
-      AppSnack.success(
+      await showUpToDateDialog(
         context,
-        'Ya tienes la última versión (${result.currentVersion} (${result.currentBuild})).',
+        versionLabel: '${result.currentVersion} (${result.currentBuild})',
       );
       return;
     }
@@ -271,6 +301,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    _bubbleCtrl.dispose();
     _updateTimer?.cancel();
     _authRefreshTimer?.cancel();
     _waReceiptSub?.cancel();
@@ -340,41 +371,54 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ],
       ),
-      child: SafeArea(
-        right: false,
-        child: Column(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(24)),
+        child: Stack(
           children: [
-            const SizedBox(height: AppSpace.sm),
-            Tooltip(
-              message: kAppName,
-              child: const AppBrandMark(size: 40, iconSize: 22),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Divider(
-              height: AppSpace.lg,
-              indent: AppSpace.lg,
-              endIndent: AppSpace.lg,
-              color: theme.dividerColor,
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: AppSpace.md),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < navDests.length; i++)
-                      AppRailItem(
-                        icon: navDests[i].icon,
-                        selectedIcon: navDests[i].selectedIcon,
-                        label: navDests[i].label,
-                        selected: i == navSel,
-                        showLabel: showLabels,
-                        onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
-                      ),
-                  ],
-                ),
+            // Burbujas decorativas de fondo (tono del acento, muy suaves).
+            Positioned.fill(
+              child: IgnorePointer(
+                child: _buildSidebarBubbles(cs, isDark),
               ),
             ),
-            _buildRailVersion(cs),
+            SafeArea(
+              right: false,
+              child: Column(
+                children: [
+                  const SizedBox(height: AppSpace.sm),
+                  Tooltip(
+                    message: kAppName,
+                    child: const AppBrandMark(size: 40, iconSize: 22),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Divider(
+                    height: AppSpace.lg,
+                    indent: AppSpace.lg,
+                    endIndent: AppSpace.lg,
+                    color: theme.dividerColor,
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(bottom: AppSpace.md),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < navDests.length; i++)
+                            AppRailItem(
+                              icon: navDests[i].icon,
+                              selectedIcon: navDests[i].selectedIcon,
+                              label: navDests[i].label,
+                              selected: i == navSel,
+                              showLabel: showLabels,
+                              onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _buildRailVersion(cs),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -621,6 +665,125 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Burbujas animadas del fondo del rail: cada una deriva en una órbita
+  /// suave distinta y late ligeramente, como burbujas flotando.
+  Widget _buildSidebarBubbles(ColorScheme cs, bool isDark) {
+    final bubbles = <_SidebarBubble>[
+      _SidebarBubble(
+        top: -42,
+        right: -34,
+        size: 138,
+        phase: 0.0,
+        driftX: 8,
+        driftY: 16,
+        color: cs.primary.withValues(alpha: isDark ? 0.26 : 0.14),
+      ),
+      _SidebarBubble(
+        top: 150,
+        left: -48,
+        size: 112,
+        phase: 0.28,
+        driftX: 10,
+        driftY: 12,
+        color: cs.tertiary.withValues(alpha: isDark ? 0.22 : 0.11),
+      ),
+      _SidebarBubble(
+        top: 318,
+        right: -52,
+        size: 126,
+        phase: 0.55,
+        driftX: 7,
+        driftY: 18,
+        color: cs.primary.withValues(alpha: isDark ? 0.18 : 0.09),
+      ),
+      _SidebarBubble(
+        bottom: 150,
+        left: -36,
+        size: 96,
+        phase: 0.75,
+        driftX: 9,
+        driftY: 14,
+        color: cs.tertiary.withValues(alpha: isDark ? 0.20 : 0.10),
+      ),
+      _SidebarBubble(
+        bottom: -38,
+        right: -28,
+        size: 120,
+        phase: 0.42,
+        driftX: 8,
+        driftY: 15,
+        color: cs.primary.withValues(alpha: isDark ? 0.22 : 0.11),
+      ),
+    ];
+    final bubbleWidgets = [
+      for (final b in bubbles) _sidebarBubble(b.size, b.color),
+    ];
+    return AnimatedBuilder(
+      animation: _bubbleCtrl,
+      builder: (context, _) {
+        final base = _bubbleCtrl.value * 2 * math.pi;
+        return Stack(
+          children: [
+            for (var i = 0; i < bubbles.length; i++)
+              Positioned(
+                top: bubbles[i].top == null
+                    ? null
+                    : bubbles[i].top! +
+                        math.sin(base + bubbles[i].phase * 2 * math.pi) *
+                            bubbles[i].driftY,
+                bottom: bubbles[i].bottom == null
+                    ? null
+                    : bubbles[i].bottom! -
+                        math.cos(base + bubbles[i].phase * 2 * math.pi) *
+                            bubbles[i].driftY,
+                left: bubbles[i].left == null
+                    ? null
+                    : bubbles[i].left! +
+                        math.cos(base + bubbles[i].phase * 2 * math.pi) *
+                            bubbles[i].driftX,
+                right: bubbles[i].right == null
+                    ? null
+                    : bubbles[i].right! -
+                        math.sin(base + bubbles[i].phase * 2 * math.pi) *
+                            bubbles[i].driftX,
+                child: Transform.scale(
+                  scale: 1 +
+                      math.sin(base + bubbles[i].phase * 2 * math.pi) * 0.04,
+                  child: bubbleWidgets[i],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Burbuja decorativa del fondo del rail: círculo translúcido con brillo
+  /// radial y un aro muy tenue para dar sensación de volumen.
+  Widget _sidebarBubble(double size, Color color) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(-0.35, -0.4),
+          radius: 0.95,
+          colors: [
+            Colors.white.withValues(alpha: 0.16),
+            color,
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.08),
+          width: 1,
+        ),
       ),
     );
   }

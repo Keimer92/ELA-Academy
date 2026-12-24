@@ -575,10 +575,7 @@ class _UpdatesCardState extends State<_UpdatesCard> {
       return;
     }
     if (result.status == UpdateStatus.upToDate) {
-      AppSnack.success(
-        context,
-        'Ya tienes la última versión${_version.isEmpty ? '' : ' ($_version)'}.',
-      );
+      await showUpToDateDialog(context, versionLabel: _version);
       return;
     }
     await showUpdateDialog(context, result);

@@ -8,6 +8,85 @@ import '../design/app_badge.dart';
 import '../design/app_dialog.dart';
 import '../design/app_tokens.dart';
 
+/// Modal informativo cuando la comprobación confirma que ya se tiene la
+/// última versión. Sigue el marco visual común de los diálogos de la app.
+Future<void> showUpToDateDialog(
+  BuildContext context, {
+  String? versionLabel,
+}) {
+  final colors = AppColors.of(context);
+  final theme = Theme.of(context);
+  final version = (versionLabel ?? '').trim();
+  return showDialog<void>(
+    context: context,
+    builder: (dialogCtx) => AppDialogFrame(
+      title: 'Ya tienes la última versión',
+      subtitle: 'Actualizaciones',
+      icon: Icons.verified_rounded,
+      maxWidth: 420,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            decoration: BoxDecoration(
+              color: colors.successSurface,
+              borderRadius: AppRadius.inputBorder,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: colors.success,
+                  size: 28,
+                ),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Tu aplicación está actualizada',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (version.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Versión instalada: $version',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Text(
+            'No hay actualizaciones disponibles por el momento.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => closeAppDialog(dialogCtx),
+          child: const Text('Entendido'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Diálogo de actualización: muestra las notas de la versión y permite
 /// descargar y aplicar el paquete de la plataforma actual.
 Future<void> showUpdateDialog(BuildContext context, UpdateCheckResult result) {

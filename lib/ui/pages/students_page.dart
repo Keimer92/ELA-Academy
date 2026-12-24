@@ -926,6 +926,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   // ── Delete ──
 
   Future<void> _delete(StudentRecord s) async {
+    if (s.status != 'inactive') {
+      _showSnack('Solo se pueden eliminar estudiantes retirados');
+      return;
+    }
     final hasPayments = await countPaymentsByStudent(s.id);
     if (!mounted) return;
     final confirm = await showAppDialog<bool>(
@@ -2302,16 +2306,17 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () {
-            closeAppDialog(context);
-            _delete(s);
-          },
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
+        if (s.status == 'inactive')
+          TextButton(
+            onPressed: () {
+              closeAppDialog(context);
+              _delete(s);
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Eliminar'),
           ),
-          child: const Text('Eliminar'),
-        ),
         TextButton(
           onPressed: () => closeAppDialog(context),
           child: const Text('Cerrar'),
@@ -3116,6 +3121,14 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           icon: Icons.undo_rounded,
           tooltip: 'Reactivar',
           onPressed: () => _reactivateStudents([s]),
+        ),
+      // Solo los estudiantes retirados se pueden eliminar desde la lista.
+      if (s.status == 'inactive')
+        AppRowAction(
+          icon: Icons.delete_outline_rounded,
+          tooltip: 'Eliminar',
+          isDestructive: true,
+          onPressed: () => _delete(s),
         ),
     ];
   }
