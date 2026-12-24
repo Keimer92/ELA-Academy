@@ -1963,7 +1963,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           _viewTab('grid', 'Pagos', isPhone),
           const SizedBox(width: 4),
-          _viewTab('pending', 'Pendientes', isPhone),
+          _viewTab('pending', 'Retrasados', isPhone),
           const SizedBox(width: 4),
           _viewTab('earnings', 'Ganancias', isPhone),
         ],
