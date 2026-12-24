@@ -3411,18 +3411,16 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     }).toList();
   }
 
-  /// Estudiantes visibles (según filtro de profesor/búsqueda) a los que se les
-  /// puede recordar: los que tienen meses atrasados y, dentro de la ventana
-  /// previa al cambio de mes, también los que solo deben el mes próximo.
+  /// Estudiantes activos y visibles (según filtro de profesor/búsqueda) que ya
+  /// tienen al menos un mes pendiente. No incluye a quien está al día con el
+  /// mes en curso ni al que solo debe el mes próximo.
   List<PaymentReminderTarget> _reminderTargetsForVisible() {
     final plan = _reminderPlan;
     if (plan == null) return const [];
     final visible = _filteredStudents.map((s) => s.id).toSet();
-    return plan.targets.where((t) {
-      if (!visible.contains(t.studentId)) return false;
-      if (t.hasOverdue) return true;
-      return plan.isWindow && t.hasAdvance;
-    }).toList();
+    return plan.targets
+        .where((t) => visible.contains(t.studentId) && t.hasOverdue)
+        .toList();
   }
 
   Future<void> _sendPaymentReminder(PaymentReminderTarget target) async {
@@ -3545,11 +3543,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   ) {
     final colors = AppColors.of(context);
     final overdue = plan.overdueTargets.length;
-    final advanceOnly = plan.advanceOnlyTargets.length;
-    final parts = <String>[
-      if (overdue > 0) '$overdue con mensualidades pendientes',
-      if (advanceOnly > 0) '$advanceOnly con el próximo mes por cobrar',
-    ];
     final days = plan.daysUntilNextMonth;
     final title = days <= 0
         ? '${plan.nextMonthName} ya está por comenzar'
@@ -3585,7 +3578,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   ),
                 ),
                 Text(
-                  '${parts.join(' · ')}. Envía recordatorios por WhatsApp.',
+                  '$overdue estudiante${overdue == 1 ? '' : 's'} con mensualidades pendientes. Envía recordatorios por WhatsApp.',
                   style: TextStyle(
                     fontSize: 11,
                     color: theme.colorScheme.onSurfaceVariant,

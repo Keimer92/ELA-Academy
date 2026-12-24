@@ -18,14 +18,13 @@ String _dateKey(DateTime d) =>
 
 String _reminderSentKey(int studentId) => 'reminder_sent_$studentId';
 
-/// Un mes (pendiente o próximo) incluido en un recordatorio de pago.
+/// Un mes pendiente incluido en un recordatorio de pago.
 class ReminderMonth {
   final String name;
   final int monthIndex;
   final int year;
   final double amount;
   final double fine;
-  final bool advance;
 
   const ReminderMonth({
     required this.name,
@@ -33,21 +32,20 @@ class ReminderMonth {
     required this.year,
     required this.amount,
     required this.fine,
-    required this.advance,
   });
 
   double get total => amount + fine;
   String get label => '$name $year';
 }
 
-/// Estudiante al que se le puede enviar un recordatorio de pago.
+/// Estudiante activo con al menos un mes pendiente al que se le puede enviar
+/// un recordatorio de pago.
 class PaymentReminderTarget {
   final int studentId;
   final String studentName;
   final String? phone;
   final String? teacherName;
   final List<ReminderMonth> overdue;
-  final List<ReminderMonth> advance;
 
   const PaymentReminderTarget({
     required this.studentId,
@@ -55,20 +53,14 @@ class PaymentReminderTarget {
     this.phone,
     this.teacherName,
     required this.overdue,
-    required this.advance,
   });
 
   bool get hasOverdue => overdue.isNotEmpty;
-  bool get hasAdvance => advance.isNotEmpty;
   bool get hasPhone => phone != null && phone!.trim().isNotEmpty;
 
   double get overdueTotal =>
       overdue.fold<double>(0, (sum, m) => sum + m.total);
-  double get advanceTotal =>
-      advance.fold<double>(0, (sum, m) => sum + m.total);
-  double get total => overdueTotal + advanceTotal;
-
-  List<ReminderMonth> get months => [...overdue, ...advance];
+  double get total => overdueTotal;
 }
 
 /// Resultado del cálculo de a quién hay que recordarle el pago.
@@ -95,14 +87,12 @@ class PaymentReminderPlan {
   /// Dentro de la ventana previa al cambio de mes.
   bool get isWindow => daysUntilNextMonth <= daysBefore;
 
-  /// El aviso se muestra cuando se acerca el próximo mes y hay estudiantes con
-  /// mensualidades pendientes o con el mes próximo por cobrar.
+  /// El aviso se muestra cuando se acerca el próximo mes y hay estudiantes
+  /// activos con mensualidades ya pendientes (no por el mes en curso al día).
   bool get showAlert => isWindow && targets.isNotEmpty;
 
   List<PaymentReminderTarget> get overdueTargets =>
       targets.where((t) => t.hasOverdue).toList();
-  List<PaymentReminderTarget> get advanceOnlyTargets =>
-      targets.where((t) => !t.hasOverdue && t.hasAdvance).toList();
 
   bool wasRemindedToday(int studentId) =>
       lastSentDates[studentId] == todayKey;
@@ -144,14 +134,14 @@ int _firstBillableIdx(DateTime? enroll, int year) {
 }
 
 /// Calcula, con la misma lógica que la pestaña Pendientes, qué estudiantes
-/// tienen meses atrasados y/o el mes próximo por cobrar.
+/// activos tienen meses pendientes. Solo incluye estudiantes activos y con al
+/// menos un mes ya pendiente; no genera recordatorios para el mes en curso al
+/// día ni para el mes siguiente por adelantado.
 Future<PaymentReminderPlan> buildPaymentReminderPlan({DateTime? nowInput}) async {
   final now = nowInput ?? DateTime.now();
   final d = await getDb();
   final year = now.year;
   final nextMonth = DateTime(now.year, now.month + 1, 1);
-  final nextYear = nextMonth.year;
-  final nextIdx = nextMonth.month - 1;
 
   final today = DateTime(now.year, now.month, now.day);
   final daysUntilNext = nextMonth.difference(today).inDays;
@@ -181,8 +171,8 @@ Future<PaymentReminderPlan> buildPaymentReminderPlan({DateTime? nowInput}) async
   final paid = <int, Set<String>>{};
   for (final r in d.select(
     "SELECT student_id, month, year FROM payment "
-    "WHERE year IN (?, ?) AND status != 'cancelled' AND deleted_at IS NULL",
-    [year, nextYear],
+    "WHERE year = ? AND status != 'cancelled' AND deleted_at IS NULL",
+    [year],
   )) {
     final sid = (r['student_id'] as num).toInt();
     final m = r['month'] as String?;
@@ -193,8 +183,8 @@ Future<PaymentReminderPlan> buildPaymentReminderPlan({DateTime? nowInput}) async
 
   final exempt = <int, Set<String>>{};
   for (final r in d.select(
-    'SELECT student_id, month, year FROM payment_exemption WHERE year IN (?, ?)',
-    [year, nextYear],
+    'SELECT student_id, month, year FROM payment_exemption WHERE year = ?',
+    [year],
   )) {
     final sid = (r['student_id'] as num).toInt();
     final m = r['month'] as String?;
@@ -238,39 +228,17 @@ Future<PaymentReminderPlan> buildPaymentReminderPlan({DateTime? nowInput}) async
         year: year,
         amount: priceFor(i),
         fine: _fineForMonth(i, year, now, finePerWeek),
-        advance: false,
       ));
     }
 
-    // Próximo mes (puede ser enero del año siguiente).
-    final advance = <ReminderMonth>[];
-    if (!excluded.contains(nextIdx)) {
-      final nextName = kReminderMonthNames[nextIdx];
-      final firstNext = _firstBillableIdx(enroll, nextYear);
-      final billableNext = nextIdx >= firstNext && nextIdx < 12;
-      final alreadyPaid =
-          studentPaid.contains('$nextYear|$nextName') ||
-          studentExempt.contains('$nextYear|$nextName');
-      if (billableNext && !alreadyPaid) {
-        advance.add(ReminderMonth(
-          name: nextName,
-          monthIndex: nextIdx,
-          year: nextYear,
-          amount: priceFor(nextIdx),
-          fine: 0,
-          advance: true,
-        ));
-      }
-    }
-
-    if (overdue.isEmpty && advance.isEmpty) continue;
+    // Solo recordamos a estudiantes que ya tienen al menos un mes pendiente.
+    if (overdue.isEmpty) continue;
     targets.add(PaymentReminderTarget(
       studentId: id,
       studentName: name,
       phone: phone,
       teacherName: teacherName,
       overdue: overdue,
-      advance: advance,
     ));
   }
 
@@ -291,7 +259,7 @@ Future<PaymentReminderPlan> buildPaymentReminderPlan({DateTime? nowInput}) async
   );
 }
 
-/// Mensaje de WhatsApp para recordar el pago de un estudiante.
+/// Mensaje de WhatsApp para recordar los meses pendientes de un estudiante.
 String buildPaymentReminderMessage({
   required PaymentReminderTarget target,
   required String schoolName,
@@ -299,41 +267,17 @@ String buildPaymentReminderMessage({
   final b = StringBuffer()
     ..writeln('📢 *$schoolName*')
     ..writeln()
-    ..writeln('Hola, ${target.studentName}.');
-
-  if (target.hasOverdue) {
-    b
-      ..writeln()
-      ..writeln('Le recordamos que tiene mensualidades pendientes:');
-    for (final m in target.overdue) {
-      final fine = m.fine > 0
-          ? ' + multa C\$${m.fine.toStringAsFixed(2)}'
-          : '';
-      b.writeln('• ${m.label}: C\$${m.amount.toStringAsFixed(2)}$fine');
-    }
-    b
-      ..writeln()
-      ..writeln('Total pendiente: C\$${target.overdueTotal.toStringAsFixed(2)}');
+    ..writeln('Hola, ${target.studentName}.')
+    ..writeln()
+    ..writeln('Le recordamos que tiene mensualidades pendientes:');
+  for (final m in target.overdue) {
+    final fine =
+        m.fine > 0 ? ' + multa C\$${m.fine.toStringAsFixed(2)}' : '';
+    b.writeln('• ${m.label}: C\$${m.amount.toStringAsFixed(2)}$fine');
   }
-
-  if (target.hasAdvance) {
-    b.writeln();
-    if (!target.hasOverdue) {
-      b.writeln('Le recordamos que el pago del próximo mes ya está disponible:');
-    } else {
-      b.writeln('Próximo mes:');
-    }
-    for (final m in target.advance) {
-      b.writeln('• ${m.label}: C\$${m.amount.toStringAsFixed(2)}');
-    }
-    if (!target.hasOverdue) {
-      b
-        ..writeln()
-        ..writeln('Total: C\$${target.advanceTotal.toStringAsFixed(2)}');
-    }
-  }
-
   b
+    ..writeln()
+    ..writeln('Total pendiente: C\$${target.overdueTotal.toStringAsFixed(2)}')
     ..writeln()
     ..write('Por favor regularice su pago. ¡Gracias!');
   return b.toString();

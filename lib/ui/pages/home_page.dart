@@ -961,19 +961,15 @@ class _HomePageState extends ConsumerState<HomePage> {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final overdue = plan.overdueTargets.length;
-    final advanceOnly = plan.advanceOnlyTargets.length;
     final reminded = plan.targets
         .where((t) => plan.wasRemindedToday(t.studentId))
         .length;
-    final parts = <String>[
-      if (overdue > 0) '$overdue con mensualidades pendientes',
-      if (advanceOnly > 0) '$advanceOnly con el próximo mes por cobrar',
-    ];
     final days = plan.daysUntilNextMonth;
     final title = days <= 0
         ? '${plan.nextMonthName} ya está por comenzar'
         : 'Se acerca ${plan.nextMonthName} · faltan $days día${days == 1 ? '' : 's'}';
-    final subtitle = '${parts.join(' · ')}.'
+    final subtitle =
+        '$overdue estudiante${overdue == 1 ? '' : 's'} activo${overdue == 1 ? '' : 's'} con mensualidades pendientes.'
         '${reminded > 0 ? ' $reminded ya recordado${reminded == 1 ? '' : 's'} hoy.' : ''}';
     final action = FilledButton.icon(
       onPressed: () => context.go('/payments?mode=pending'),
