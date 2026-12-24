@@ -1630,6 +1630,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     _editingExpenseId = null;
     final conceptCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
+    const quickConcepts = [
+      'Pago Maestros',
+      'Pago Alquiler Local',
+      'Pago Asistentes',
+      'Pago Alquiler Muebleria',
+    ];
     await showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.18),
@@ -1685,6 +1691,27 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             () => _expenseAmount = double.tryParse(v) ?? 0),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final c in quickConcepts)
+                      ChoiceChip(
+                        label: Text(c, style: const TextStyle(fontSize: 11.5)),
+                        selected: _expenseConcept.trim() == c,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) {
+                          conceptCtrl.text = c;
+                          conceptCtrl.selection =
+                              TextSelection.collapsed(offset: c.length);
+                          setDialogState(() => _expenseConcept = c);
+                        },
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -2698,6 +2725,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 const flexSum = 6.05;
                 final unit = ((tableW - 48) / flexSum).clamp(40.0, 400.0);
                 double cw(int i) => unit * flex[i];
+                // Los meses no cobrables (p. ej. diciembre) no se listan.
+                final visibleMonths = [
+                  for (int i = 0; i < 12; i++)
+                    if (!_isMonthExcluded(i)) i,
+                ];
                 final table = DataTable(
                 horizontalMargin: 16,
                 showCheckboxColumn: false,
@@ -2712,7 +2744,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   DataColumn(label: SizedBox(width: cw(3), child: const Text('Multa', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
                   DataColumn(label: SizedBox(width: cw(4), child: const Text('Total', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
                 ],
-                rows: List.generate(12, (i) {
+                rows: visibleMonths.map((i) {
                   final month = _months[i];
                   final status = _monthStatus(studentId, i);
                   final exempt = _isExempt(studentId, i);
@@ -2793,7 +2825,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       )),
                     ],
                   );
-                }),
+                }).toList(),
                 );
                 return SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 72),
