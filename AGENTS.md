@@ -19,7 +19,8 @@
 - `lib/ui/components/` — Shared widgets (ConfirmDialog)
 - `lib/ui/themes/` — 9 acentos macOS + theme provider (modo sistema/claro/oscuro)
 - `lib/router/` — GoRouter config with auth redirect guard
-- `whatsapp_engine/` — carpeta **generada** por Compass Go (no versionada): `whatsapp-host.exe` (sidecar con el motor nativo dentro). No editar a mano.
+- `whatsapp_engine/` — carpeta **generada** por Compass Go (no versionada): `whatsapp-host` / `whatsapp-host.exe` (sidecar con el motor nativo dentro). No editar a mano.
+- `whatsapp_engine_src/` — fuentes Go del sidecar (`Kit-Whatsapp/go/whatsapp` de Compass Go) versionadas para que el workflow de GitHub Actions compile `whatsapp_engine/whatsapp-host` antes de `flutter build`. Al cambiar el kit, recopiar esta carpeta.
 
 ## Conventions
 - No comments in code unless necessary

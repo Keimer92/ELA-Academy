@@ -428,15 +428,14 @@ class UpdateService {
     final staging = Directory('${bundleDir.parent.path}/.ela_update_$stamp');
     await staging.create(recursive: true);
 
+    String newExeName = exeName;
     try {
       final result =
           await Process.run('tar', ['-xzf', archive.path, '-C', staging.path]);
       if (result.exitCode != 0) {
         throw UpdateException('No se pudo extraer la actualización: ${result.stderr}');
       }
-      if (!File('${staging.path}/$exeName').existsSync()) {
-        throw UpdateException('El paquete de actualización no contiene $exeName.');
-      }
+      newExeName = _resolveStagedExecutable(staging, exeName);
     } catch (_) {
       try { await staging.delete(recursive: true); } catch (_) {}
       rethrow;
@@ -469,11 +468,35 @@ exit 1
 
     await Process.start(
       '/bin/sh',
-      [script.path, r'$pid', bundleDir.path, staging.path, exeName],
+      [script.path, pid.toString(), bundleDir.path, staging.path, newExeName],
       mode: ProcessStartMode.detached,
     );
     await Future<void>.delayed(const Duration(milliseconds: 300));
     exit(0);
+  }
+
+  /// El release oficial de Linux trae el binario con el nombre de la app
+  /// (`ela_academy`), pero un build local de Compass puede haberlo renombrado
+  /// con la versión (`ELA Academy v1.5.1 Linux x64`). Se acepta el nombre
+  /// actual o, si no está, el único ejecutable de la raíz del bundle.
+  static String _resolveStagedExecutable(Directory staging, String currentExe) {
+    if (File('${staging.path}/$currentExe').existsSync()) return currentExe;
+    final executables = <String>[];
+    for (final entity in staging.listSync(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      final mode = entity.statSync().mode;
+      if (mode & 0x49 == 0) continue; // ejecutable (owner/grupo/otros)
+      executables.add(name);
+    }
+    if (executables.contains('ela_academy')) return 'ela_academy';
+    if (executables.length == 1) return executables.single;
+    if (executables.isEmpty) {
+      throw UpdateException('El paquete de actualización no contiene un ejecutable.');
+    }
+    throw UpdateException(
+      'El paquete de actualización trae varios ejecutables (${executables.join(', ')}).',
+    );
   }
 
   /// Copia de seguridad de la base antes de reemplazar los binarios: si la

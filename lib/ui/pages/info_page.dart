@@ -111,7 +111,7 @@ class _HeroState extends State<_Hero> {
             ),
             const _GlassChip(
               icon: Icons.devices_rounded,
-              label: 'Windows · Android',
+              label: 'Windows · Android · Linux',
             ),
             const _GlassChip(
               icon: Icons.cloud_done_outlined,
@@ -281,7 +281,7 @@ class _Stats extends StatelessWidget {
       icon: Icons.system_update_alt_rounded,
       label: 'Actualizaciones',
       value: 'Automáticas',
-      hint: 'Windows y Android',
+      hint: 'Windows, Android y Linux',
     ),
   ];
 
