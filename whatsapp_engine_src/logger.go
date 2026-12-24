@@ -41,9 +41,35 @@ func logFilePath() string {
 	return logPath
 }
 
-// desktopDir resuelve el Escritorio real del usuario (incluye el caso en que
-// OneDrive lo redirige). Si no existe ninguno, cae en la carpeta del usuario.
-func desktopDir() string {
+// documentsDir resuelve la carpeta Documentos real del usuario (incluye el
+// caso en que OneDrive la redirige). Si no existe ninguna, cae en la carpeta
+// del usuario.
+func documentsDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	candidates := make([]string, 0, 6)
+	if od := strings.TrimSpace(os.Getenv("OneDrive")); od != "" {
+		candidates = append(candidates, filepath.Join(od, "Documents"))
+	}
+	candidates = append(candidates,
+		filepath.Join(home, "Documents"),
+		filepath.Join(home, "OneDrive", "Documents"),
+		filepath.Join(home, "Documentos"),
+		filepath.Join(home, "OneDrive", "Documentos"),
+	)
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && info.IsDir() {
+			return c
+		}
+	}
+	return home
+}
+
+// legacyDesktopDir resuelve el Escritorio donde versiones anteriores dejaban
+// el log; sólo se usa para moverlo a Documentos en el primer arranque.
+func legacyDesktopDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return ""
@@ -62,18 +88,50 @@ func desktopDir() string {
 			return c
 		}
 	}
-	return home
+	return ""
 }
 
-// diagFilePath es el log pensado para que el usuario lo envíe: en el Escritorio
-// y con todo lo que hace el motor (conexión, QR, envíos y errores).
+// diagDir es la carpeta del log de diagnóstico: Documentos/<AppName>/.
+func diagDir() string {
+	dir := documentsDir()
+	if dir == "" {
+		return cfg.DataDir
+	}
+	return filepath.Join(dir, cfg.AppName)
+}
+
+// migrateLegacyDiag mueve el log que versiones anteriores dejaban en el
+// Escritorio a Documentos/<AppName>/. Si el nuevo ya existe no toca nada.
+func migrateLegacyDiag(newPath string) {
+	if _, err := os.Stat(newPath); err == nil {
+		return
+	}
+	oldDir := legacyDesktopDir()
+	if oldDir == "" {
+		return
+	}
+	oldPath := filepath.Join(oldDir, cfg.AppName+"-WhatsApp.log")
+	if _, err := os.Stat(oldPath); err != nil {
+		return
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		if data, rerr := os.ReadFile(oldPath); rerr == nil {
+			if werr := os.WriteFile(newPath, data, 0o644); werr == nil {
+				_ = os.Remove(oldPath)
+			}
+		}
+	}
+}
+
+// diagFilePath es el log pensado para que el usuario lo envíe: en
+// Documentos/<AppName>/ y con todo lo que hace el motor (conexión, QR, envíos
+// y errores).
 func diagFilePath() string {
 	diagPathOnce.Do(func() {
-		dir := desktopDir()
-		if dir == "" {
-			dir = cfg.DataDir
-		}
+		dir := diagDir()
+		_ = os.MkdirAll(dir, 0o755)
 		diagPath = filepath.Join(dir, cfg.AppName+"-WhatsApp.log")
+		migrateLegacyDiag(diagPath)
 	})
 	return diagPath
 }
@@ -99,7 +157,7 @@ func rotateDiag(path string) {
 	_ = os.Rename(path, path+".1")
 }
 
-// writeDiag escribe en el log del Escritorio. Las líneas idénticas consecutivas
+// writeDiag escribe en el log de diagnóstico (Documentos/<AppName>/). Las líneas idénticas consecutivas
 // se agrupan para que un fallo en bucle (p. ej. "Bad MAC" cada 5 s) no llene el
 // archivo y siga siendo legible.
 func writeDiag(line string) {
@@ -133,7 +191,7 @@ func writeDiag(line string) {
 	fmt.Fprintf(f, "[%s] %s\n", time.Now().Format("2006-01-02 15:04:05"), line)
 }
 
-// waDiag registra una línea sólo en el log de diagnóstico del Escritorio.
+// waDiag registra una línea sólo en el log de diagnóstico.
 func waDiag(tag, msg string) {
 	if tag != "" {
 		writeDiag("[" + tag + "] " + msg)
@@ -143,8 +201,8 @@ func waDiag(tag, msg string) {
 }
 
 // DiagFromFrontend vuelca al log de diagnóstico un mensaje generado en la UI
-// (por ejemplo, el fallo al generar o enviar el recibo). Así el archivo del
-// Escritorio reúne el lado Go y el lado interfaz en una sola traza.
+// (por ejemplo, el fallo al generar o enviar el recibo). Así el archivo de
+// Documentos reúne el lado Go y el lado interfaz en una sola traza.
 func DiagFromFrontend(msg string) {
 	if strings.TrimSpace(msg) == "" {
 		return
@@ -152,9 +210,9 @@ func DiagFromFrontend(msg string) {
 	waDiag("UI", msg)
 }
 
-// InitDiagnostics crea el log del Escritorio al abrir la aplicación, sin
-// esperar a que arranque el motor de WhatsApp. Si el Escritorio no se puede
-// escribir (antivirus, acceso a carpetas controlado, Escritorio redirigido a
+// InitDiagnostics crea el log en Documentos/<AppName>/ al abrir la aplicación,
+// sin esperar a que arranque el motor de WhatsApp. Si Documentos no se puede
+// escribir (antivirus, acceso a carpetas controlado, Documentos redirigido a
 // una ruta inexistente), cae en AppData y deja constancia en app.log.
 func InitDiagnostics() {
 	path := diagFilePath()
@@ -172,7 +230,7 @@ func InitDiagnostics() {
 	writeDiag("archivo: " + diagFilePath())
 }
 
-// fallbackDiag mueve el log a AppData cuando el Escritorio no es escribible.
+// fallbackDiag mueve el log a AppData cuando Documentos no es escribible.
 func fallbackDiag(motivo string) {
 	diagPath = filepath.Join(cfg.DataDir, cfg.AppName+"-WhatsApp.log")
 	log.Printf("⚠️ log de diagnóstico movido a %s (%s)", diagPath, motivo)
@@ -204,7 +262,7 @@ func waLog(msg string) {
 		fmt.Fprintf(f, "[%s] %s\n", time.Now().Format("2006-01-02 15:04:05"), msg)
 		f.Close()
 	}
-	// El log del Escritorio recibe todo lo mismo: así un reporte de error trae
+	// El log de Documentos recibe todo lo mismo: así un reporte de error trae
 	// también lo que escribió el motor.
 	writeDiag(msg)
 }
