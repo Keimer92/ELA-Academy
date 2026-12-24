@@ -1396,7 +1396,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   }
 
   /// Normaliza nombres de personas para compararlos: sin tildes, sin signos,
-  /// espacios colapsados y sin títulos ("Prof.", "Maestro", "Lic.").
+  /// espacios colapsados y sin títulos ("Prof.", "Profesor", "Lic.").
   String _normName(String raw) {
     var s = raw.trim().toLowerCase();
     const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n'};
@@ -1404,7 +1404,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     s = s.replaceAll(RegExp(r'[.,;:()\[\]/\\_\-]'), ' ');
     s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
     s = s.replaceAll(
-      RegExp(r'^(prof|profe|profesor|profesora|maestro|maestra|docente|teacher|lic|sr|sra|srta)\s+'),
+      RegExp(r'^(prof|profe|profesor|profesora|docente|teacher|lic|sr|sra|srta)\s+'),
       '',
     );
     return s.trim();
@@ -1416,10 +1416,8 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     'nombre': 'name',
     'nombre_completo': 'name',
     'estudiante': 'name',
-    'alumno': 'name',
     'profesor': 'teacher',
     'docente': 'teacher',
-    'maestro': 'teacher',
     'nivel': 'level',
     'grado': 'level',
     'modalidad': 'modality',
