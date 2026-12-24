@@ -621,8 +621,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final data = List.generate(12, (_) => _EarningsRow());
     for (final p in _allPayments) {
       if (p.status == 'cancelled' || p.month == null) continue;
-      final idx = _months.indexOf(p.month!);
-      if (idx < 0) continue;
+      // La ganancia se imputa al mes de la fecha en que se registró el pago
+      // (payment_date), no al mes de mensualidad que cubre. Así varios meses
+      // pagados de una sola vez cuentan en el mes del cobro, no en meses
+      // pasados. Solo entran pagos cuya fecha registrada cae en el año visto.
+      final paidAt = DateTime.tryParse(p.paymentDate);
+      final int idx;
+      if (paidAt != null) {
+        if (paidAt.year != _year) continue;
+        idx = paidAt.month - 1;
+      } else {
+        if (p.year != _year) continue;
+        idx = _months.indexOf(p.month!);
+      }
+      if (idx < 0 || idx > 11) continue;
       if (_filterTeacher != null) {
         final s = _activeStudents.firstWhereOrNull((s) => s.id == p.studentId);
         if (s == null || s.teacherId != _filterTeacher) continue;
