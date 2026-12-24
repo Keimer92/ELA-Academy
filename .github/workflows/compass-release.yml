@@ -34,7 +34,8 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev zstd flatpak ruby rpm
+          sudo gem install fpm --no-document
       - name: Normalize Flutter version (build number)
         shell: bash
         run: |
@@ -92,6 +93,118 @@ jobs:
           BUNDLE="build/linux/x64/release/bundle"
           mkdir -p dist
           tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C "$BUNDLE" .
+          BIN_PATH="$(find "$BUNDLE" -maxdepth 1 -type f -executable | head -n1)"
+          if [ -z "$BIN_PATH" ]; then
+            echo "No se encontró el ejecutable en $BUNDLE" >&2
+            exit 1
+          fi
+          BIN_NAME="$(basename "$BIN_PATH")"
+          STAGE="$(mktemp -d)"
+          mkdir -p "$STAGE/opt/$SLUG" "$STAGE/usr/bin"
+          cp -a "$BUNDLE"/. "$STAGE/opt/$SLUG/"
+          ln -s "/opt/$SLUG/$BIN_NAME" "$STAGE/usr/bin/$SLUG"
+          for fmt in deb rpm; do
+            fpm -s dir -t "$fmt" -n "$SLUG" -v "$VERSION" \
+              --description "$APP_NAME" --maintainer "Compass Go" --license "Proprietary" \
+              -C "$STAGE" --output "dist/${APP_NAME} v${VERSION} Linux x64.${fmt}" opt usr
+          done
+          APPDIR="$BUNDLE"
+          SLUG="${SLUG:-$(printf '%s' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')}"
+          [ -n "$SLUG" ] || SLUG="app"
+          DIST="$(pwd)/dist"
+          mkdir -p "$DIST"
+          if [ -n "${APPDIR:-}" ]; then
+            [ -n "${BIN_PATH:-}" ] || BIN_PATH="$(find "$APPDIR" -maxdepth 1 -type f -executable | head -n1)"
+            STAGE_EXE="$(basename "$BIN_PATH")"
+          else
+            STAGE_EXE="$SLUG"
+          fi
+          PKGVER="$(printf '%s' "$VERSION" | tr ' -' '..' | tr -cd 'A-Za-z0-9._+')"
+          [ -n "$PKGVER" ] || PKGVER="1.0.0"
+          case "$PKGVER" in [0-9]*) ;; *) PKGVER="0.$PKGVER" ;; esac
+          ICON=""
+          for cand in build/appicon.png assets/icon/icon.png assets/icon/app_icon.png assets/icon/Icon.png assets/icon/icon_512.png web/icons/Icon-512.png web/favicon.png icon.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png; do
+            if [ -f "$cand" ]; then ICON="$cand"; break; fi
+          done
+          if [ -z "$ICON" ]; then
+            for cand in assets/icon/*.png linux/runner/resources/*.png; do
+              if [ -f "$cand" ]; then ICON="$cand"; break; fi
+            done
+          fi
+          FALLBACK_ICON="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+          write_icon() {
+            mkdir -p "$(dirname "$1")"
+            if [ -n "$ICON" ]; then cp "$ICON" "$1"; else printf '%s' "$FALLBACK_ICON" | base64 -d > "$1"; fi
+          }
+          write_desktop() {
+            mkdir -p "$(dirname "$1")"
+            {
+              printf '[Desktop Entry]\n'
+              printf 'Type=Application\n'
+              printf 'Name=%s\n' "$APP_NAME"
+              printf 'Comment=%s\n' "$APP_NAME"
+              printf 'Exec=%s\n' "$SLUG"
+              printf 'Icon=%s\n' "$2"
+              printf 'Terminal=false\n'
+              printf 'Categories=Utility;\n'
+            } > "$1"
+          }
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          STAGE="$WORK/arch"
+          mkdir -p "$STAGE/usr/lib/$SLUG" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/256x256/apps"
+          if [ -n "${APPDIR:-}" ]; then
+            cp -a "$APPDIR"/. "$STAGE/usr/lib/$SLUG/"
+          else
+            cp "$BIN_PATH" "$STAGE/usr/lib/$SLUG/$STAGE_EXE"
+            chmod +x "$STAGE/usr/lib/$SLUG/$STAGE_EXE"
+          fi
+          ln -sf "../lib/$SLUG/$STAGE_EXE" "$STAGE/usr/bin/$SLUG"
+          write_desktop "$STAGE/usr/share/applications/$SLUG.desktop" "$SLUG"
+          write_icon "$STAGE/usr/share/icons/hicolor/256x256/apps/$SLUG.png"
+          SIZE="$(find "$STAGE" -type f -printf '%s\n' | awk '{s+=$1} END {print s+0}')"
+          {
+            printf 'pkgname = %s\n' "$SLUG"
+            printf 'pkgbase = %s\n' "$SLUG"
+            printf 'pkgver = %s-1\n' "$PKGVER"
+            printf 'pkgdesc = %s desktop application\n' "$APP_NAME"
+            printf 'url = https://keimerlabs.local\n'
+            printf 'builddate = %s\n' "$(date +%s)"
+            printf 'packager = Compass Go\n'
+            printf 'size = %s\n' "$SIZE"
+            printf 'arch = x86_64\n'
+            printf 'license = MIT\n'
+            printf 'depend = bash\n'
+            printf 'depend = glibc\n'
+            printf 'depend = gtk3\n'
+          } > "$STAGE/.PKGINFO"
+          ( cd "$STAGE" && tar --zstd -cf "$DIST/${APP_NAME} v${VERSION} Linux x64.pkg.tar.zst" .PKGINFO usr )
+          FP="$WORK/flatpak/build"
+          mkdir -p "$FP/files/lib/$SLUG" "$FP/files/bin" "$FP/files/share/applications" "$FP/files/share/icons/hicolor/256x256/apps"
+          if [ -n "${APPDIR:-}" ]; then
+            cp -a "$APPDIR"/. "$FP/files/lib/$SLUG/"
+          else
+            cp "$BIN_PATH" "$FP/files/lib/$SLUG/$SLUG"
+            chmod +x "$FP/files/lib/$SLUG/$SLUG"
+          fi
+          if [ "$STAGE_EXE" != "$SLUG" ] && [ -f "$FP/files/lib/$SLUG/$STAGE_EXE" ]; then
+            mv "$FP/files/lib/$SLUG/$STAGE_EXE" "$FP/files/lib/$SLUG/$SLUG"
+          fi
+          ln -sf "../lib/$SLUG/$SLUG" "$FP/files/bin/$SLUG"
+          write_desktop "$FP/files/share/applications/com.keimerlabs.ela_academy.desktop" "com.keimerlabs.ela_academy"
+          write_icon "$FP/files/share/icons/hicolor/256x256/apps/com.keimerlabs.ela_academy.png"
+          {
+            printf '[Application]\n'
+            printf 'name=%s\n' "com.keimerlabs.ela_academy"
+            printf 'runtime=%s\n' "org.gnome.Platform/x86_64/48"
+            printf 'sdk=%s\n' "org.gnome.Platform/x86_64/48"
+            printf 'command=%s\n' "$SLUG"
+          } > "$FP/metadata"
+          flatpak build-finish --command="$SLUG" --socket=wayland --socket=fallback-x11 --socket=pulseaudio --share=ipc --share=network --device=dri "$FP"
+          REPO="$WORK/flatpak/repo"
+          mkdir -p "$REPO"
+          flatpak build-export --arch=x86_64 "$REPO" "$FP" stable
+          flatpak build-bundle --arch=x86_64 "$REPO" "$DIST/${APP_NAME} v${VERSION} Linux x64.flatpak" "com.keimerlabs.ela_academy" stable
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
@@ -315,6 +428,10 @@ jobs:
           APK_DIR="build/app/outputs/flutter-apk"
           flutter build apk --release
           cp "$APK_DIR/app-release.apk" "dist/${APP_NAME} v${VERSION} Android universal.apk"
+          flutter build apk --release --split-per-abi
+          cp "$APK_DIR/app-arm64-v8a-release.apk" "dist/${APP_NAME} v${VERSION} Android arm64-v8a.apk"
+          cp "$APK_DIR/app-armeabi-v7a-release.apk" "dist/${APP_NAME} v${VERSION} Android armeabi-v7a.apk"
+          cp "$APK_DIR/app-x86_64-release.apk" "dist/${APP_NAME} v${VERSION} Android x86_64.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
