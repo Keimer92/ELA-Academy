@@ -76,6 +76,10 @@ const _computedCurso = D1Computed(
 // computadas necesitan que su tabla padre ya exista localmente. Por eso
 // `users` va primero (los profesores son filas de `users`).
 const d1Tables = <D1TableSpec>[
+  D1TableSpec(name: 'monthly_expense', pk: ['sync_id'], cols: [
+    'id', 'sync_id', 'month', 'year', 'concept', 'amount',
+    'created_at', 'updated_at',
+  ]),
   D1TableSpec(name: 'users', pk: ['sync_id'], cols: [
     'id', 'sync_id', 'name', 'username', 'role', 'password_hash',
     'permissions', 'is_teacher', 'email', 'phone', 'address',
@@ -580,6 +584,8 @@ class D1SyncEngine {
         return 'Nota';
       case 'payment_exemption':
         return 'Exoneración';
+      case 'monthly_expense':
+        return 'Gasto';
       case 'settings':
         return 'Configuración';
       default:

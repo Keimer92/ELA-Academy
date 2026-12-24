@@ -406,6 +406,14 @@ void _backfillSyncIds(Database d) {
     } catch (_) {}
   }
   try {
+    d.execute(
+      "UPDATE monthly_expense SET sync_id = lower(hex(randomblob(16))), "
+      'updated_at = ?, created_at = COALESCE(created_at, ?) '
+      "WHERE sync_id IS NULL OR sync_id = ''",
+      [ts, ts],
+    );
+  } catch (_) {}
+  try {
     final done = d.select(
       "SELECT value FROM settings WHERE key = 'history_resync_v1'",
     );
@@ -548,10 +556,10 @@ final Map<String, String> _localSchema = {
       ')',
   'monthly_expense':
       'CREATE TABLE IF NOT EXISTS monthly_expense ('
-      'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, sync_id TEXT UNIQUE, '
       'month INTEGER NOT NULL, year INTEGER NOT NULL, '
       'concept TEXT NOT NULL, amount REAL NOT NULL, '
-      'created_at TEXT'
+      'created_at TEXT, updated_at TEXT'
       ')',
   'payment_exemption':
       'CREATE TABLE IF NOT EXISTS payment_exemption ('
@@ -600,6 +608,7 @@ final List<String> _syncIdIndexes = [
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_curso_sync_id ON curso(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_sch_sync_id ON student_curso_history(sync_id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_sth_sync_id ON student_teacher_history(sync_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_monthly_expense_sync_id ON monthly_expense(sync_id)',
 ];
 
 final List<String> _localMigrations = [
@@ -640,6 +649,9 @@ final List<String> _localMigrations = [
   'ALTER TABLE users DROP COLUMN level',
   'ALTER TABLE users DROP COLUMN modality',
   'ALTER TABLE curso DROP COLUMN level',
+  'ALTER TABLE monthly_expense ADD COLUMN sync_id TEXT',
+  'ALTER TABLE monthly_expense ADD COLUMN updated_at TEXT',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_monthly_expense_sync_id ON monthly_expense(sync_id)',
 ];
 
 final List<String> _seedSql = [
@@ -2192,9 +2204,12 @@ Future<void> addMonthlyExpense(
   double amount,
 ) async {
   final d = await getDb();
+  final ts = now();
   d.execute(
-    'INSERT INTO monthly_expense (month, year, concept, amount) VALUES (?, ?, ?, ?)',
-    [month, year, concept, amount],
+    'INSERT INTO monthly_expense '
+    '(sync_id, month, year, concept, amount, created_at, updated_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [newSyncId(), month, year, concept, amount, ts, ts],
   );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -2204,11 +2219,10 @@ Future<void> addMonthlyExpense(
 
 Future<void> updateMonthlyExpense(int id, String concept, double amount) async {
   final d = await getDb();
-  d.execute('UPDATE monthly_expense SET concept = ?, amount = ? WHERE id = ?', [
-    concept,
-    amount,
-    id,
-  ]);
+  d.execute(
+    'UPDATE monthly_expense SET concept = ?, amount = ?, updated_at = ? WHERE id = ?',
+    [concept, amount, now(), id],
+  );
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -2217,6 +2231,17 @@ Future<void> updateMonthlyExpense(int id, String concept, double amount) async {
 
 Future<void> deleteMonthlyExpense(int id) async {
   final d = await getDb();
+  final ts = now();
+  final rows = d.select('SELECT sync_id FROM monthly_expense WHERE id = ?', [
+    id,
+  ]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['monthly_expense', syncId, ts],
+    );
+  }
   d.execute('DELETE FROM monthly_expense WHERE id = ?', [id]);
   afterMutation();
   for (final cb in dataChangeCallbacks) {
@@ -2764,11 +2789,15 @@ Future<void> createAppUser({
 Future<void> deleteAppUser(int id) async {
   final d = await getDb();
   final ts = now();
-  d.execute('UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?', [
-    ts,
-    ts,
-    id,
-  ]);
+  final rows = d.select('SELECT sync_id FROM users WHERE id = ?', [id]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['users', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM users WHERE id = ?', [id]);
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -2942,10 +2971,20 @@ Future<void> updateAppUser(
 Future<void> deleteAppUserByUsername(String username) async {
   final d = await getDb();
   final ts = now();
-  d.execute(
-    'UPDATE users SET deleted_at = ?, updated_at = ? WHERE username = ?',
-    [ts, ts, username],
+  final rows = d.select(
+    'SELECT sync_id FROM users WHERE username = ?',
+    [username],
   );
+  for (final row in rows) {
+    final syncId = row['sync_id'] as String?;
+    if (syncId != null && syncId.isNotEmpty) {
+      d.execute(
+        'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+        ['users', syncId, ts],
+      );
+    }
+  }
+  d.execute('DELETE FROM users WHERE username = ?', [username]);
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -2955,10 +2994,15 @@ Future<void> deleteAppUserByUsername(String username) async {
 Future<void> deleteAppUserByTeacherId(int teacherId) async {
   final d = await getDb();
   final ts = now();
-  d.execute(
-    'UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?',
-    [ts, ts, teacherId],
-  );
+  final rows = d.select('SELECT sync_id FROM users WHERE id = ?', [teacherId]);
+  final syncId = rows.isNotEmpty ? rows.first['sync_id'] as String? : null;
+  if (syncId != null && syncId.isNotEmpty) {
+    d.execute(
+      'INSERT OR IGNORE INTO sync_deletions (table_name, sync_id, deleted_at) VALUES (?, ?, ?)',
+      ['users', syncId, ts],
+    );
+  }
+  d.execute('DELETE FROM users WHERE id = ?', [teacherId]);
   afterMutation();
   for (final cb in dataChangeCallbacks) {
     cb();
@@ -3386,7 +3430,10 @@ Future<void> deleteCurso(int id) async {
       ['curso', syncId, ts],
     );
   }
-  d.execute('UPDATE student SET curso_id = NULL WHERE curso_id = ?', [id]);
+  d.execute(
+    'UPDATE student SET curso_id = NULL, updated_at = ? WHERE curso_id = ?',
+    [ts, id],
+  );
   d.execute(
     'UPDATE student_curso_history SET ended_at = ?, updated_at = ? WHERE curso_id = ? AND ended_at IS NULL',
     [ts, ts, id],
