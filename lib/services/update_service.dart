@@ -484,20 +484,36 @@ class UpdateService {
   static Future<void> apply(File file) async {
     if (Platform.isWindows) {
       await _backupBeforeUpdate();
-      await Process.start(
-        file.path,
-        const [
-          '/SILENT',
-          '/SUPPRESSMSGBOXES',
-          '/CLOSEAPPLICATIONS',
-          '/FORCECLOSEAPPLICATIONS',
-          '/NORESTART',
-        ],
-        mode: ProcessStartMode.detached,
+      // Inno Setup pide privilegios de administrador; CreateProcess directo
+      // falla con ERROR_ELEVATION_REQUIRED (740). Start-Process -Verb RunAs
+      // muestra el UAC y lanza el instalador elevado.
+      String ps(String value) {
+        final escaped = value.replaceAll("'", "''");
+        return "'$escaped'";
+      }
+      const flags = [
+        '/SILENT',
+        '/SUPPRESSMSGBOXES',
+        '/CLOSEAPPLICATIONS',
+        '/FORCECLOSEAPPLICATIONS',
+        '/NORESTART',
+      ];
+      final command = 'Start-Process -FilePath ${ps(file.path)} '
+          '-ArgumentList @(${flags.map(ps).join(', ')}) -Verb RunAs';
+      final result = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
       );
+      if (result.exitCode != 0) {
+        final detail = (result.stderr ?? '').toString().trim();
+        throw UpdateException(
+          'No se pudo iniciar el instalador (permiso de administrador '
+          'cancelado o denegado)${detail.isEmpty ? '' : ': $detail'}',
+        );
+      }
       // Inno Setup (CloseApplications) cierra la app; salimos para no bloquear
       // los archivos que va a reemplazar.
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      await Future<void>.delayed(const Duration(milliseconds: 800));
       exit(0);
     }
     if (Platform.isAndroid) {
@@ -523,8 +539,21 @@ class UpdateService {
     final bundleDir = exe.parent;
     final exeName = exe.uri.pathSegments.last;
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    final staging = Directory('${bundleDir.parent.path}/.ela_update_$stamp');
-    await staging.create(recursive: true);
+    final parent = bundleDir.parent.path;
+    Directory? staging;
+    try {
+      final dir = Directory('$parent/.ela_update_$stamp');
+      await dir.create(recursive: true);
+      staging = dir;
+    } on FileSystemException {
+      // Instalación en /usr/lib (root): el usuario no puede escribir junto al
+      // bundle; se pide permiso con pkexec y se instala como root.
+      staging = null;
+    }
+    if (staging == null) {
+      await _applyLinuxPrivileged(archive, bundleDir, exeName, stamp);
+      return;
+    }
 
     String newExeName = exeName;
     try {
@@ -539,7 +568,7 @@ class UpdateService {
       rethrow;
     }
 
-    final script = File('${bundleDir.parent.path}/.ela_update_$stamp.sh');
+    final script = File('$parent/.ela_update_$stamp.sh');
     await script.writeAsString('''
 #!/bin/sh
 pid="\$1"; target="\$2"; staging="\$3"; exe="\$4"
@@ -570,6 +599,94 @@ exit 1
       mode: ProcessStartMode.detached,
     );
     await Future<void>.delayed(const Duration(milliseconds: 300));
+    exit(0);
+  }
+
+  /// Variante de [_applyLinux] para instalaciones sin permisos de escritura
+  /// (p. ej. `/usr/lib/ela-academy` propiedad de root). Pide autorización con
+  /// `pkexec` y el script privilegiado espera a que la app cierre, extrae el
+  /// paquete junto al bundle, reemplaza la carpeta y relanza la nueva versión.
+  static Future<void> _applyLinuxPrivileged(
+    File archive,
+    Directory bundleDir,
+    String exeName,
+    int stamp,
+  ) async {
+    final script = File('${Directory.systemTemp.path}/ela_update_$stamp.sh');
+    await script.writeAsString(r'''
+#!/bin/sh
+pid="$1"; target="$2"; archive="$3"; exe="$4"
+while kill -0 "$pid" 2>/dev/null; do
+  if [ -r "/proc/$pid/stat" ]; then
+    state=$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null)
+    [ "$state" = "Z" ] && break
+  fi
+  sleep 0.5
+done
+parent=$(dirname "$target")
+staging="$parent/.ela_update___STAMP__"
+rm -rf "$staging"
+if ! mkdir -p "$staging" || ! tar -xzf "$archive" -C "$staging"; then
+  rm -rf "$staging"
+  rm -f "$0"
+  exit 1
+fi
+if [ ! -f "$staging/$exe" ]; then
+  if [ -f "$staging/ela_academy" ]; then
+    exe="ela_academy"
+  else
+    found=$(find "$staging" -maxdepth 1 -type f -perm -u+x -printf '%f\n' 2>/dev/null | head -n 1)
+    [ -n "$found" ] && exe="$found"
+  fi
+fi
+if [ ! -f "$staging/$exe" ]; then
+  rm -rf "$staging"
+  rm -f "$0"
+  exit 1
+fi
+backup="$target.old"
+rm -rf "$backup"
+if mv "$target" "$backup"; then
+  if mv "$staging" "$target"; then
+    rm -rf "$backup"
+    rm -f "$0"
+    uid="${PKEXEC_UID:-0}"
+    if [ "$uid" != "0" ]; then
+      user=$(getent passwd "$uid" | cut -d: -f1)
+      if [ -n "$user" ] && command -v runuser >/dev/null 2>&1; then
+        exec runuser -u "$user" -- "$target/$exe"
+      fi
+    fi
+    exec "$target/$exe"
+  fi
+  mv "$backup" "$target"
+fi
+rm -rf "$staging"
+rm -f "$0"
+exit 1
+'''.replaceAll('__STAMP__', '$stamp'));
+    await Process.run('chmod', ['755', script.path]);
+    try {
+      await Process.start(
+        'pkexec',
+        [
+          '/bin/sh',
+          script.path,
+          pid.toString(),
+          bundleDir.path,
+          archive.path,
+          exeName,
+        ],
+        mode: ProcessStartMode.detached,
+      );
+    } on ProcessException catch (e) {
+      try { await script.delete(); } catch (_) {}
+      throw UpdateException(
+        'No se pudo pedir permisos de administrador para actualizar '
+        '(pkexec): ${e.message}',
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     exit(0);
   }
 
