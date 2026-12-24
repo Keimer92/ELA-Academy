@@ -621,18 +621,20 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     final data = List.generate(12, (_) => _EarningsRow());
     for (final p in _allPayments) {
       if (p.status == 'cancelled' || p.month == null) continue;
-      // La ganancia se imputa al mes de la fecha en que se registró el pago
-      // (payment_date), no al mes de mensualidad que cubre: es cuando el
+      // La ganancia se imputa al mes y año de la fecha en que se registró el
+      // pago (payment_date), no al mes de mensualidad que cubre: es cuando el
       // dinero entra físicamente. Así varios meses pagados de una sola vez
-      // cuentan en el mes del cobro, no en meses pasados. El año es el de
-      // facturación del pago (p.year, el mismo que usa el selector de año),
-      // para que un pago adelantado del próximo ciclo (p. ej. registrado en
-      // diciembre para enero del año siguiente) aparezca en la vista de ese
-      // ciclo.
+      // cuentan en el mes del cobro, y un pago de enero 2027 registrado en
+      // diciembre de 2026 cuenta en diciembre de 2026.
       final paidAt = DateTime.tryParse(p.paymentDate);
-      final payYear = p.year ?? paidAt?.year;
-      if (payYear != _year) continue;
-      final idx = paidAt != null ? paidAt.month - 1 : _months.indexOf(p.month!);
+      final int idx;
+      if (paidAt != null) {
+        if (paidAt.year != _year) continue;
+        idx = paidAt.month - 1;
+      } else {
+        if (p.year != _year) continue;
+        idx = _months.indexOf(p.month!);
+      }
       if (idx < 0 || idx > 11) continue;
       // Ganancias siempre es el total general: ignora el filtro de profesor.
       if (_query.isNotEmpty) {
