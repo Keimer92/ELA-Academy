@@ -622,23 +622,19 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     for (final p in _allPayments) {
       if (p.status == 'cancelled' || p.month == null) continue;
       // La ganancia se imputa al mes de la fecha en que se registró el pago
-      // (payment_date), no al mes de mensualidad que cubre. Así varios meses
-      // pagados de una sola vez cuentan en el mes del cobro, no en meses
-      // pasados. Solo entran pagos cuya fecha registrada cae en el año visto.
+      // (payment_date), no al mes de mensualidad que cubre: es cuando el
+      // dinero entra físicamente. Así varios meses pagados de una sola vez
+      // cuentan en el mes del cobro, no en meses pasados. El año es el de
+      // facturación del pago (p.year, el mismo que usa el selector de año),
+      // para que un pago adelantado del próximo ciclo (p. ej. registrado en
+      // diciembre para enero del año siguiente) aparezca en la vista de ese
+      // ciclo.
       final paidAt = DateTime.tryParse(p.paymentDate);
-      final int idx;
-      if (paidAt != null) {
-        if (paidAt.year != _year) continue;
-        idx = paidAt.month - 1;
-      } else {
-        if (p.year != _year) continue;
-        idx = _months.indexOf(p.month!);
-      }
+      final payYear = p.year ?? paidAt?.year;
+      if (payYear != _year) continue;
+      final idx = paidAt != null ? paidAt.month - 1 : _months.indexOf(p.month!);
       if (idx < 0 || idx > 11) continue;
-      if (_filterTeacher != null) {
-        final s = _activeStudents.firstWhereOrNull((s) => s.id == p.studentId);
-        if (s == null || s.teacherId != _filterTeacher) continue;
-      }
+      // Ganancias siempre es el total general: ignora el filtro de profesor.
       if (_query.isNotEmpty) {
         final s = _activeStudents.firstWhereOrNull((s) => s.id == p.studentId);
         if (s == null || !s.name.toLowerCase().contains(_query.toLowerCase())) continue;
@@ -2492,10 +2488,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   }
 
   Widget _filterTeacherDropdown({bool expanded = false}) {
+    // En Ganancias el filtro de profesor queda fijo en «Todos» para ver el
+    // total general de ingresos.
+    final allTeachers = _viewMode == 'earnings';
     return _filterDropdown<int>(
-      value: _filterTeacher,
+      value: allTeachers ? null : _filterTeacher,
       label: 'Profesor',
       expanded: expanded,
+      disabled: allTeachers,
       items: _teachersWithStudents.map((t) => DropdownMenuItem(
         value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
       )).toList(),
