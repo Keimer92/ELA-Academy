@@ -304,64 +304,104 @@ class _AppShellState extends ConsumerState<AppShell> {
     double maxHeight,
   ) {
     final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final navSel = navDests.indexWhere((d) => d.branchIndex == widget.navigationShell.currentIndex);
     final showLabels = maxHeight >= AppNavStyle.standard.showLabelsFromHeight;
 
-    return Scaffold(
-      body: Row(
-        children: [
-          Container(
-            width: AppNavStyle.standard.railWidth,
-            decoration: BoxDecoration(
-              color: cs.surface,
-              border: Border(right: BorderSide(color: theme.dividerColor)),
+    // Mismo lenguaje visual que los modales: superficie tonal, borde tenue,
+    // degradado suave del acento y sombra proyectada sobre el fondo.
+    final rail = Container(
+      width: AppNavStyle.standard.railWidth,
+      decoration: BoxDecoration(
+        color: cs.surface,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              cs.primary.withValues(alpha: isDark ? 0.12 : 0.07),
+              cs.surface,
             ),
-            child: SafeArea(
-              right: false,
+            cs.surface,
+            Color.alphaBlend(
+              cs.tertiary.withValues(alpha: isDark ? 0.08 : 0.05),
+              cs.surface,
+            ),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ),
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(24)),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+            blurRadius: 30,
+            offset: const Offset(8, 0),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        right: false,
+        child: Column(
+          children: [
+            const SizedBox(height: AppSpace.sm),
+            Tooltip(
+              message: kAppName,
+              child: const AppBrandMark(size: 40, iconSize: 22),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Divider(
+              height: AppSpace.lg,
+              indent: AppSpace.lg,
+              endIndent: AppSpace.lg,
+              color: theme.dividerColor,
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: AppSpace.md),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < navDests.length; i++)
+                      AppRailItem(
+                        icon: navDests[i].icon,
+                        selectedIcon: navDests[i].selectedIcon,
+                        label: navDests[i].label,
+                        selected: i == navSel,
+                        showLabel: showLabels,
+                        onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            _buildRailVersion(cs),
+          ],
+        ),
+      ),
+    );
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.only(left: AppNavStyle.standard.railWidth),
               child: Column(
                 children: [
-                  const SizedBox(height: AppSpace.sm),
-                  Tooltip(
-                    message: kAppName,
-                    child: const AppBrandMark(size: 40, iconSize: 22),
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  Divider(
-                    height: AppSpace.lg,
-                    indent: AppSpace.lg,
-                    endIndent: AppSpace.lg,
-                    color: theme.dividerColor,
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: AppSpace.md),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < navDests.length; i++)
-                            AppRailItem(
-                              icon: navDests[i].icon,
-                              selectedIcon: navDests[i].selectedIcon,
-                              label: navDests[i].label,
-                              selected: i == navSel,
-                              showLabel: showLabels,
-                              onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  _buildRailVersion(cs),
+                  _buildTopbar(theme, currentUser),
+                  Expanded(child: widget.navigationShell),
                 ],
               ),
             ),
           ),
-          Expanded(
-            child: Column(
-              children: [
-                _buildTopbar(theme, currentUser),
-                Expanded(child: widget.navigationShell),
-              ],
-            ),
+          // El rail se pinta encima del contenido para que su sombra caiga
+          // sobre el fondo y la barra superior, como en los modales.
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: AppNavStyle.standard.railWidth,
+            child: rail,
           ),
         ],
       ),
