@@ -151,6 +151,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
   String _money(double value, {bool decimals = false}) =>
       'C\$${value.toStringAsFixed(decimals ? 2 : 0)}';
 
+  /// Formato para resultados que pueden ser negativos: `-C$123`.
+  String _signedMoney(double value) =>
+      value < 0 ? '-${_money(-value)}' : _money(value);
+
   @override
   void initState() {
     super.initState();
@@ -2149,59 +2153,6 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
   }
 
-  /// Chip extra compacto para meter 6 estadísticas en una sola fila en móvil.
-  /// El valor y la etiqueta se escalan hacia abajo para mostrarse completos.
-  Widget _miniStatBadge(
-    ThemeData theme, {
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color color,
-  }) {
-    return Tooltip(
-      message: '$label: $value',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Icon(icon, size: 12, color: color),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: color),
-              ),
-            ),
-            const SizedBox(height: 1),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 7.5,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Chip compacto para la fila única de estadísticas en móvil.
   Widget _compactStatBadge(
     ThemeData theme, {
@@ -2876,6 +2827,39 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
     final maxCollected = data.fold(1.0, (s, r) => r.collected > s ? r.collected : s);
     final mora = _activeStudents.fold<double>(0, (sum, s) => sum + _getPendingDebt(s.id));
+    final expenseCount = _expensesMap.values.fold<int>(0, (s, l) => s + l.length);
+    final colors = AppColors.of(context);
+
+    final tiles = <({IconData icon, String label, String value, String subtitle, Color color})>[
+      (
+        icon: Icons.trending_up_rounded,
+        label: 'Ingresos',
+        value: _signedMoney(totals.total),
+        subtitle: 'Recaudado ${_money(totals.collected)} · Multas ${_money(totals.fines)}',
+        color: colors.success,
+      ),
+      (
+        icon: Icons.shopping_cart_outlined,
+        label: 'Gastos',
+        value: _money(totals.expenses),
+        subtitle: '$expenseCount gasto${expenseCount != 1 ? 's' : ''}',
+        color: colors.danger,
+      ),
+      (
+        icon: Icons.account_balance_wallet_outlined,
+        label: 'Resultado neto',
+        value: _signedMoney(totals.net),
+        subtitle: 'Ingresos − Gastos',
+        color: totals.net >= 0 ? colors.success : colors.danger,
+      ),
+      (
+        icon: Icons.schedule,
+        label: 'Deuda pendiente',
+        value: _money(mora),
+        subtitle: 'Por cobrar',
+        color: colors.warning,
+      ),
+    ];
 
     final isPhone = MediaQuery.of(context).size.width < _phoneBreak;
     return SingleChildScrollView(
@@ -2884,79 +2868,27 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          // Resumen compacto: los mismos chips que en modo Pagos, para dejarle
-          // más espacio al detalle mensual.
+          // Resumen separado: Ingresos · Gastos · Resultado neto · Deuda.
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isPhone ? 12 : 0),
-            child: LayoutBuilder(
-              builder: (_, constraints) {
-                final colors = AppColors.of(context);
-                final stats = <({IconData icon, String label, String value, Color color})>[
-                  (
-                    icon: Icons.payments_outlined,
-                    label: 'Total pagos',
-                    value: _money(totals.collected),
-                    color: colors.success
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < tiles.length; i++) ...[
+                  if (i > 0) SizedBox(width: isPhone ? 4 : 10),
+                  Expanded(
+                    child: _earningsSummaryTile(
+                      theme,
+                      icon: tiles[i].icon,
+                      label: tiles[i].label,
+                      value: tiles[i].value,
+                      subtitle: tiles[i].subtitle,
+                      color: tiles[i].color,
+                      compact: isPhone,
+                    ),
                   ),
-                  (
-                    icon: Icons.warning_amber_rounded,
-                    label: 'Multas cobradas',
-                    value: _money(totals.fines),
-                    color: colors.warning
-                  ),
-                  (
-                    icon: Icons.calculate_outlined,
-                    label: 'Total general',
-                    value: _money(totals.total),
-                    color: colors.info
-                  ),
-                  (
-                    icon: Icons.schedule,
-                    label: 'Deuda pendiente',
-                    value: _money(mora),
-                    color: colors.danger
-                  ),
-                  (
-                    icon: Icons.shopping_cart_outlined,
-                    label: 'Gastos',
-                    value: _money(totals.expenses),
-                    color: colors.danger
-                  ),
-                  (
-                    icon: Icons.trending_up_rounded,
-                    label: 'Ganancia neta',
-                    value: _money(totals.net),
-                    color: totals.net >= 0 ? colors.success : colors.danger
-                  ),
-                ];
-                if (constraints.maxWidth < _phoneBreak) {
-                  return Row(
-                    children: [
-                      for (var i = 0; i < stats.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 4),
-                        Expanded(
-                          child: _miniStatBadge(
-                            theme,
-                            icon: stats[i].icon,
-                            label: stats[i].label,
-                            value: stats[i].value,
-                            color: stats[i].color,
-                          ),
-                        ),
-                      ],
-                    ],
-                  );
-                }
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final s in stats)
-                      _statBadge(theme,
-                          icon: s.icon, label: s.label, value: s.value, color: s.color),
-                  ],
-                );
-              },
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -2969,94 +2901,348 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Text('Detalle mensual', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.onSurface)),
-                ),
-                LayoutBuilder(
-                  builder: (context, tableConstraints) {
-                    final table = DataTable(
-                    showCheckboxColumn: false,
-                    columnSpacing: 8,
-                    headingRowHeight: 40,
-                    dataRowMinHeight: 44,
-                    columns: const [
-                      DataColumn(label: SizedBox(width: 90, child: Text('Mes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                      DataColumn(label: SizedBox(width: 160, child: Text('Recaudado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                      DataColumn(label: SizedBox(width: 70, child: Text('Multas', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                      DataColumn(label: SizedBox(width: 70, child: Text('Gastos', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                      DataColumn(label: SizedBox(width: 80, child: Text('Total', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                      DataColumn(label: SizedBox(width: 80, child: Text('Neto', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                      DataColumn(label: SizedBox(width: 50, child: Text('Pagos', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11)))),
-                    ],
-                    rows: data.asMap().entries.map((entry) {
-                      final i = entry.key;
-                      final r = entry.value;
-                      final hasExpenses = r.expenses > 0;
-                      return DataRow(
-                        onSelectChanged: (_) => _openExpenseModal(i),
-                        cells: [
-                          DataCell(Row(
-                            children: [
-                              Text(r.month, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                              if (hasExpenses) ...[
-                                const SizedBox(width: 4),
-                                Text('💸', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.47))),
-                              ],
-                            ],
-                          )),
-                          DataCell(_barCell(theme, r.collected, maxCollected)),
-                          DataCell(Text(r.fines > 0 ? _money(r.fines) : '—', style: const TextStyle(fontSize: 11))),
-                          DataCell(Text(r.expenses > 0 ? _money(r.expenses) : '—', style: TextStyle(fontSize: 11, color: _colors.warning))),
-                          DataCell(Text(r.total > 0 ? _money(r.total) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _colors.success))),
-                          DataCell(Text(r.total > 0 ? _money(r.net) : '—', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: r.net >= 0 ? _colors.success : _colors.danger))),
-                          DataCell(Text('${r.paymentCount}', style: const TextStyle(fontSize: 11))),
-                        ],
-                      );
-                    }).toList(),
-                    );
-                    if (tableConstraints.maxWidth < 700) {
-                      return SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: table,
-                      );
-                    }
-                    return table;
-                  },
-                ),
-                // Footer
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.24),
-                    border: Border(top: BorderSide(color: theme.dividerColor)),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Row(
                     children: [
-                      Text('Rec: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
-                      Text('C\$${totals.collected.toStringAsFixed(2)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                      Text('  |  ', style: TextStyle(fontSize: 11, color: theme.colorScheme.outlineVariant)),
-                      Text('Multas: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
-                      Text('C\$${totals.fines.toStringAsFixed(2)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                      Text('  |  ', style: TextStyle(fontSize: 11, color: theme.colorScheme.outlineVariant)),
-                      Text('Gastos: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-                      Text('C\$${totals.expenses.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _colors.warning)),
-                      Text('  |  ', style: TextStyle(fontSize: 11, color: theme.colorScheme.outlineVariant)),
-                      Text('Neto: ', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-                      Text('C\$${totals.net.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: totals.net >= 0 ? _colors.success : _colors.danger)),
-                      const SizedBox(width: 16),
-                      Text('${totals.paymentCount} pago${totals.paymentCount != 1 ? 's' : ''}',
-                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.71))),
+                      Expanded(
+                        child: Text('Detalle mensual',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: theme.colorScheme.onSurface)),
+                      ),
+                      Text('Toca un mes para ver o editar sus gastos',
+                          style: TextStyle(
+                              fontSize: 10,
+                              color: theme.colorScheme.onSurfaceVariant)),
                     ],
                   ),
-                  ),
                 ),
+                _earningsTable(theme, data, totals, maxCollected),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _earningsSummaryTile(
+    ThemeData theme, {
+    required IconData icon,
+    required String label,
+    required String value,
+    String? subtitle,
+    required Color color,
+    bool compact = false,
+  }) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 14, vertical: compact ? 8 : 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: compact ? 13 : 16, color: color),
+              SizedBox(width: compact ? 4 : 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 10 : 11,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: compact ? 4 : 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: compact ? 13 : 20,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ),
+          if (!compact && subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _earningsTable(
+    ThemeData theme,
+    List<_EarningsRow> data,
+    _EarningsRow totals,
+    double maxCollected,
+  ) {
+    const double wMonth = 86;
+    const double wRec = 150;
+    const double wFine = 64;
+    const double wExp = 78;
+    const double wNet = 86;
+    const double wPay = 46;
+    const double gap = 10;
+    const double tableWidth =
+        wMonth + gap + wRec + gap + wFine + gap + wExp + gap + wNet + gap + wPay;
+    final cs = theme.colorScheme;
+    final headerStyle = TextStyle(
+        fontSize: 11, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant);
+
+    Widget cell(double w, Widget child) => SizedBox(width: w, child: child);
+    Widget hGap() => const SizedBox(width: gap);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final table = SizedBox(
+          width: tableWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Cabecera agrupada: Ingresos | Gastos | Resultado | Pagos.
+              Container(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.24),
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    cell(wMonth, const SizedBox()),
+                    hGap(),
+                    cell(
+                      wRec + gap + wFine,
+                      Center(
+                        child: Text('INGRESOS',
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                                color: _colors.success)),
+                      ),
+                    ),
+                    hGap(),
+                    cell(
+                      wExp,
+                      Center(
+                        child: Text('GASTOS',
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                                color: _colors.danger)),
+                      ),
+                    ),
+                    hGap(),
+                    cell(
+                      wNet,
+                      Center(
+                        child: Text('RESULTADO',
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                                color: cs.onSurfaceVariant)),
+                      ),
+                    ),
+                    hGap(),
+                    cell(
+                      wPay,
+                      Center(
+                        child: Text('PAGOS',
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                                color: cs.onSurfaceVariant)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    cell(wMonth, Text('Mes', style: headerStyle)),
+                    hGap(),
+                    cell(wRec, Text('Recaudado', style: headerStyle)),
+                    hGap(),
+                    cell(wFine, Text('Multas', style: headerStyle)),
+                    hGap(),
+                    cell(wExp, Text('Gastos', style: headerStyle)),
+                    hGap(),
+                    cell(wNet, Text('Neto', style: headerStyle)),
+                    hGap(),
+                    cell(wPay, Text('Pagos', style: headerStyle)),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: theme.dividerColor),
+              for (var i = 0; i < data.length; i++)
+                InkWell(
+                  onTap: () => _openExpenseModal(i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    decoration: BoxDecoration(
+                      border: Border(
+                          bottom: BorderSide(
+                              color: theme.dividerColor.withValues(alpha: 0.31))),
+                    ),
+                    child: Row(
+                      children: [
+                        cell(
+                          wMonth,
+                          Row(
+                            children: [
+                              Text(data[i].month,
+                                  style: const TextStyle(
+                                      fontSize: 12, fontWeight: FontWeight.w600)),
+                              if (data[i].expenses > 0) ...[
+                                const SizedBox(width: 4),
+                                Text('💸',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurface.withValues(alpha: 0.47))),
+                              ],
+                            ],
+                          ),
+                        ),
+                        hGap(),
+                        cell(wRec, _barCell(theme, data[i].collected, maxCollected)),
+                        hGap(),
+                        cell(
+                          wFine,
+                          Text(
+                              data[i].fines > 0 ? _money(data[i].fines) : '—',
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                        hGap(),
+                        cell(
+                          wExp,
+                          Text(
+                              data[i].expenses > 0
+                                  ? _money(data[i].expenses)
+                                  : '—',
+                              style: TextStyle(
+                                  fontSize: 11, color: _colors.warning)),
+                        ),
+                        hGap(),
+                        cell(
+                          wNet,
+                          Builder(builder: (_) {
+                            final r = data[i];
+                            final hasMovement = r.total > 0 || r.expenses > 0;
+                            return Text(
+                              hasMovement ? _signedMoney(r.net) : '—',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: r.net >= 0
+                                      ? _colors.success
+                                      : _colors.danger),
+                            );
+                          }),
+                        ),
+                        hGap(),
+                        cell(
+                          wPay,
+                          Text('${data[i].paymentCount}',
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              // Fila de totales.
+              Container(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.18),
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  children: [
+                    cell(
+                      wMonth,
+                      const Text('Total',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                    hGap(),
+                    cell(
+                      wRec,
+                      Text(_money(totals.collected),
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700)),
+                    ),
+                    hGap(),
+                    cell(
+                      wFine,
+                      Text(_money(totals.fines),
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700)),
+                    ),
+                    hGap(),
+                    cell(
+                      wExp,
+                      Text(_money(totals.expenses),
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _colors.warning)),
+                    ),
+                    hGap(),
+                    cell(
+                      wNet,
+                      Text(_signedMoney(totals.net),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: totals.net >= 0
+                                  ? _colors.success
+                                  : _colors.danger)),
+                    ),
+                    hGap(),
+                    cell(
+                      wPay,
+                      Text('${totals.paymentCount}',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+        if (constraints.maxWidth < tableWidth) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: table,
+          );
+        }
+        return table;
+      },
     );
   }
 
