@@ -266,10 +266,6 @@ class UpdateService {
     final fresh = lastCheck != null &&
         DateTime.now().difference(lastCheck) < kUpdateCheckInterval;
 
-    if (!force && fresh && cachedBody != null && cachedBody.isNotEmpty) {
-      return _evaluate(cachedBody, currentVersion, currentBuild);
-    }
-
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(Uri.parse(kUpdateReleaseApiUrl));
@@ -314,6 +310,9 @@ class UpdateService {
 
       return await _evaluate(body, currentVersion, currentBuild);
     } on TimeoutException {
+      if (!force && fresh && cachedBody != null && cachedBody.isNotEmpty) {
+        return await _evaluate(cachedBody, currentVersion, currentBuild);
+      }
       return UpdateCheckResult(
         status: UpdateStatus.error,
         error: 'La comprobación tardó demasiado. Revisa tu conexión.',
@@ -321,6 +320,9 @@ class UpdateService {
         currentBuild: currentBuild,
       );
     } catch (e) {
+      if (!force && fresh && cachedBody != null && cachedBody.isNotEmpty) {
+        return await _evaluate(cachedBody, currentVersion, currentBuild);
+      }
       return UpdateCheckResult(
         status: UpdateStatus.error,
         error: 'No se pudo comprobar la actualización: $e',

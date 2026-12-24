@@ -486,8 +486,13 @@ en token o en parámetro del componente; nunca se copia el número.
   (`major*10000+minor*100+patch`), las notas del cuerpo del release y los
   paquetes de los assets (`windows` `.exe`, `android` `.apk`, `linux`
   `.tar.gz`). Toda la lógica está en `lib/services/update_service.dart`.
-- Flujo: comprobación silenciosa 4 s después de entrar (caché de 6 h y ETag),
-  y manual desde el chip/tarjeta de versión del sidebar/drawer (`_checkUpdatesManually()` en `app_router.dart`); en el drawer se cierra primero el menú para que el aviso/diálogo quede delante. Si hay versión
+- Flujo: comprobación silenciosa 4 s después de entrar que **siempre hace la
+  petición condicional** al release (ETag/If-None-Match) aunque la caché de 6 h
+  esté fresca, para detectar al instante un release nuevo sin pulsar el chip;
+  la caché solo se usa como respaldo si falla la red en una comprobación
+  automática. Manual desde el chip/tarjeta de versión del sidebar/drawer
+  (`_checkUpdatesManually()` en `app_router.dart`, `check(force: true)`); en el
+  drawer se cierra primero el menú para que el aviso/diálogo quede delante. Si hay versión
   nueva se abre `showUpdateDialog` (notas, progreso, hash); si no hay, se muestra un `AppSnack` de éxito con la versión actual; un HTTP 404 del manifiesto se trata como «no hay actualización publicada» (no como error). "Omitir esta
   versión" se guarda en `settings.update_skipped_version`; por debajo de
   `min_supported` no se puede posponer.
