@@ -11,6 +11,36 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.4] - 2026-12-26
+
+### ✨ Added
+- Add Sentry crash and error reporting service
+- Show password change confirmation dialog
+- Add selectable sidebar active styles with sliding indicator
+- Add configurable sidebar background effects
+
+### 🐛 Fixed
+- Avoid zone mismatch when initializing Sentry
+- Replace sentry_flutter with pure Dart Sentry SDK
+- Open AppDropdownField menu from anywhere on the field
+
+### ♻️ Changed
+- Rename Personas wording to Miembros
+
+### ✅ Tests
+- Add startup integration test and Windows tests in CI
+
+### 🤖 CI
+- Preserve pubspec version in manual CI trigger
+
+### 🔧 Maintenance
+- Update repository documentation, database, and launcher icon assets
+- Update database sync schemas, D1 sync service, and WhatsApp engine logger
+- Update app router, app version, update dialog, update service, and Android main activity
+- Update info, students, home, and payments pages
+- Update payment reminder service, database provider, and WhatsApp provider
+- Update pubspec.yaml
+
 ## [1.5.3] - 2026-12-24
 
 ### ♻️ Changed
