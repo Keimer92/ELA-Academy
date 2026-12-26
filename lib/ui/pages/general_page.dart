@@ -21,6 +21,7 @@ import '../design/app_loader.dart';
 import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
+import '../design/sidebar_effect.dart';
 import '../../utils/date_format.dart';
 import '../components/receipt_viewer.dart';
 
@@ -73,6 +74,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
   bool _autoStart = false;
   bool _hideSyncIcon = false;
   bool _resetting = false;
+  SidebarEffectSettings _sidebarEffect = const SidebarEffectSettings();
 
   List<String> _printers = [];
   String? _selectedPrinter;
@@ -155,6 +157,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       final courseDuration = await getSetting('course_duration_years');
       final overridesRaw = await getSetting(BillingConfig.priceOverridesKey);
       final excludedRaw = await getSetting(BillingConfig.excludedMonthsKey);
+      final sidebarEffect = await loadSidebarEffectSettings();
 
       if (mounted) {
         final overrides = BillingConfig.parsePriceOverrides(overridesRaw);
@@ -180,6 +183,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _hourEndCtrl.text = waHEnd ?? '24';
           _imageReceipts = waImg != 'false';
           _hideSyncIcon = hideSync == 'true';
+          _sidebarEffect = sidebarEffect;
           _loading = false;
         });
       }
@@ -464,6 +468,19 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
       ref.read(hideSyncIconProvider.notifier).state = next;
       if (mounted) setState(() => _hideSyncIcon = next);
     } catch (e) { _showError(e); }
+  }
+
+  Future<void> _updateSidebarEffect(SidebarEffectSettings next) async {
+    final prev = _sidebarEffect;
+    setState(() => _sidebarEffect = next);
+    ref.read(sidebarEffectProvider.notifier).state = next;
+    try {
+      await saveSidebarEffectSettings(next);
+    } catch (e) {
+      if (mounted) setState(() => _sidebarEffect = prev);
+      ref.read(sidebarEffectProvider.notifier).state = prev;
+      _showError(e);
+    }
   }
 
   Future<void> _loadPrinters() async {
@@ -985,6 +1002,53 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     onChanged: (_) => _handleToggleAutoStart(),
                   ),
                 ),
+            ],
+          ),
+          _GroupLabel(theme: theme, text: 'Apariencia del menú', narrow: _isNarrow),
+          _SettingsCard(
+            flat: _isNarrow,
+            children: [
+              _SidebarEffectPicker(
+                settings: _sidebarEffect,
+                onChanged: _updateSidebarEffect,
+              ),
+              _buildRow(
+                icon: Icons.opacity,
+                title: 'Intensidad',
+                desc: 'Qué tan visible es el efecto sobre el menú',
+                child: SegmentedButton<SidebarEffectIntensity>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final intensity in SidebarEffectIntensity.values)
+                      ButtonSegment(
+                        value: intensity,
+                        label: Text(
+                          intensity.label,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                  selected: {_sidebarEffect.intensity},
+                  onSelectionChanged: _sidebarEffect.type == SidebarEffectType.none
+                      ? null
+                      : (selection) => _updateSidebarEffect(
+                            _sidebarEffect.copyWith(intensity: selection.first),
+                          ),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.motion_photos_on_outlined,
+                title: 'Animación',
+                desc: 'Desactivar para dejar el efecto fijo y ahorrar recursos',
+                child: Switch(
+                  value: _sidebarEffect.animated,
+                  onChanged: _sidebarEffect.type == SidebarEffectType.none
+                      ? null
+                      : (value) => _updateSidebarEffect(
+                            _sidebarEffect.copyWith(animated: value),
+                          ),
+                ),
+              ),
             ],
           ),
         ],
@@ -1843,6 +1907,191 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                 ),
         );
       },
+    );
+  }
+}
+
+class _SidebarEffectPicker extends StatelessWidget {
+  const _SidebarEffectPicker({required this.settings, required this.onChanged});
+
+  final SidebarEffectSettings settings;
+  final ValueChanged<SidebarEffectSettings> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.palette_outlined,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Efecto del menú lateral',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Fondo decorativo del menú de navegación (escritorio y Android)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final type in SidebarEffectType.values)
+                _SidebarEffectOption(
+                  type: type,
+                  selected: settings.type == type,
+                  previewSettings: settings.copyWith(type: type, animated: false),
+                  onTap: () => onChanged(settings.copyWith(type: type)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarEffectOption extends StatelessWidget {
+  const _SidebarEffectOption({
+    required this.type,
+    required this.selected,
+    required this.previewSettings,
+    required this.onTap,
+  });
+
+  final SidebarEffectType type;
+  final bool selected;
+  final SidebarEffectSettings previewSettings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return Tooltip(
+      message: type.description,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 112,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: selected
+                  ? Color.alphaBlend(
+                      cs.primary.withValues(alpha: isDark ? 0.18 : 0.10),
+                      cs.surface,
+                    )
+                  : cs.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected
+                    ? cs.primary.withValues(alpha: 0.65)
+                    : cs.outlineVariant.withValues(alpha: 0.7),
+                width: selected ? 1.4 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    height: 52,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: cs.surface,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.alphaBlend(
+                            cs.primary.withValues(alpha: isDark ? 0.12 : 0.07),
+                            cs.surface,
+                          ),
+                          cs.surface,
+                          Color.alphaBlend(
+                            cs.tertiary.withValues(alpha: isDark ? 0.08 : 0.05),
+                            cs.surface,
+                          ),
+                        ],
+                        stops: const [0.0, 0.55, 1.0],
+                      ),
+                      border: Border.all(
+                        color: cs.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: SidebarEffectBackground(
+                      settings: previewSettings,
+                      focusFraction: 0.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      type.icon,
+                      size: 14,
+                      color: selected ? cs.primary : cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        type.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? cs.primary : cs.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
