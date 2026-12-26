@@ -11,6 +11,14 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.7] - 2026-12-26
+
+### 🐛 Fixed
+- Guard sync state updates after the notifier has been disposed
+
+### 📦 Build
+- Add a build number to the app version in pubspec
+
 ## [1.5.6] - 2026-12-26
 
 ### ✨ Added
