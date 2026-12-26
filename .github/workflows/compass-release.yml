@@ -46,8 +46,16 @@ jobs:
           import os, re
           path = "pubspec.yaml"
           text = open(path, encoding="utf-8").read()
-          tag = os.environ.get("APP_VERSION", "").strip().lstrip("v")
-          tag_ver, _, tag_build = tag.partition("+")
+          tag = os.environ.get("APP_VERSION", "").strip()
+          is_tag = bool(re.match(r"^v?\d+\.\d+", tag))
+          if is_tag:
+              tag_ver, _, tag_build = tag.lstrip("v").partition("+")
+          else:
+              # Disparo manual (workflow_dispatch): github.ref_name es la rama
+              # ("main"), no una version. Se conserva la de pubspec.yaml y se
+              # exporta a GITHUB_ENV para que los pasos siguientes la usen en
+              # los nombres de los artefactos.
+              tag_ver, tag_build = "", ""
           if not (tag_build.isdigit() and int(tag_build) > 0):
               tag_build = ""
           def fix(m):
@@ -72,6 +80,12 @@ jobs:
               if line.startswith("version:"):
                   print(line)
                   break
+          if not is_tag:
+              m = re.search(r"(?m)^version:[ \t]*(\S+)", new)
+              env_file = os.environ.get("GITHUB_ENV")
+              if m and env_file:
+                  with open(env_file, "a", encoding="utf-8") as f:
+                      f.write(f"APP_VERSION=v{m.group(1)}\n")
           PY
       - name: Stage WhatsApp host (optional)
         shell: bash
@@ -128,8 +142,16 @@ jobs:
           import os, re
           path = "pubspec.yaml"
           text = open(path, encoding="utf-8").read()
-          tag = os.environ.get("APP_VERSION", "").strip().lstrip("v")
-          tag_ver, _, tag_build = tag.partition("+")
+          tag = os.environ.get("APP_VERSION", "").strip()
+          is_tag = bool(re.match(r"^v?\d+\.\d+", tag))
+          if is_tag:
+              tag_ver, _, tag_build = tag.lstrip("v").partition("+")
+          else:
+              # Disparo manual (workflow_dispatch): github.ref_name es la rama
+              # ("main"), no una version. Se conserva la de pubspec.yaml y se
+              # exporta a GITHUB_ENV para que los pasos siguientes la usen en
+              # los nombres de los artefactos.
+              tag_ver, tag_build = "", ""
           if not (tag_build.isdigit() and int(tag_build) > 0):
               tag_build = ""
           def fix(m):
@@ -154,6 +176,12 @@ jobs:
               if line.startswith("version:"):
                   print(line)
                   break
+          if not is_tag:
+              m = re.search(r"(?m)^version:[ \t]*(\S+)", new)
+              env_file = os.environ.get("GITHUB_ENV")
+              if m and env_file:
+                  with open(env_file, "a", encoding="utf-8") as f:
+                      f.write(f"APP_VERSION=v{m.group(1)}\n")
           PY
       - name: Stage WhatsApp host (optional)
         shell: bash
@@ -282,8 +310,16 @@ jobs:
           import os, re
           path = "pubspec.yaml"
           text = open(path, encoding="utf-8").read()
-          tag = os.environ.get("APP_VERSION", "").strip().lstrip("v")
-          tag_ver, _, tag_build = tag.partition("+")
+          tag = os.environ.get("APP_VERSION", "").strip()
+          is_tag = bool(re.match(r"^v?\d+\.\d+", tag))
+          if is_tag:
+              tag_ver, _, tag_build = tag.lstrip("v").partition("+")
+          else:
+              # Disparo manual (workflow_dispatch): github.ref_name es la rama
+              # ("main"), no una version. Se conserva la de pubspec.yaml y se
+              # exporta a GITHUB_ENV para que los pasos siguientes la usen en
+              # los nombres de los artefactos.
+              tag_ver, tag_build = "", ""
           if not (tag_build.isdigit() and int(tag_build) > 0):
               tag_build = ""
           def fix(m):
@@ -308,6 +344,12 @@ jobs:
               if line.startswith("version:"):
                   print(line)
                   break
+          if not is_tag:
+              m = re.search(r"(?m)^version:[ \t]*(\S+)", new)
+              env_file = os.environ.get("GITHUB_ENV")
+              if m and env_file:
+                  with open(env_file, "a", encoding="utf-8") as f:
+                      f.write(f"APP_VERSION=v{m.group(1)}\n")
           PY
       - name: Prepare Android signing (optional)
         shell: bash
