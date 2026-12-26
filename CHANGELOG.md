@@ -11,6 +11,18 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.5] - 2026-12-26
+
+### 🐛 Fixed
+- Handle the Android APK install permission flow in the updater
+- Resolve the release keystore path for CI signing
+
+### 📝 Documentation
+- Document Android release signing and updater rules
+
+### 📦 Build
+- Add release signing config and Android build number
+
 ## [1.5.4] - 2026-12-26
 
 ### ✨ Added
