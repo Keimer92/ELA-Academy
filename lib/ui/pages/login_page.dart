@@ -11,9 +11,9 @@ import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
 import '../../services/d1_sync.dart';
 import '../../services/sync_provider.dart';
+import '../components/password_changed_dialog.dart';
 import '../components/user_avatar.dart';
 import '../design/app_dialog.dart';
-import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 
 
@@ -635,7 +635,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
         _error = null;
         _passwordCtrl.clear();
       });
-      AppSnack.success(context, 'Contraseña actualizada. Ya puedes iniciar sesión.');
+      await showPasswordChangedDialog(
+        context,
+        message: 'Ya puedes iniciar sesión con tu nueva contraseña.',
+      );
     }
   }
 

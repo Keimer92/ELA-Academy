@@ -9,6 +9,7 @@ import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
 import '../components/confirm_dialog.dart';
 import '../components/country_phone_field.dart';
+import '../components/password_changed_dialog.dart';
 import '../components/user_avatar.dart';
 import '../design/app_badge.dart';
 import '../design/app_card.dart';
@@ -359,7 +360,11 @@ class _MembersPageState extends ConsumerState<MembersPage> {
       final user = _users.firstWhere((u) => u.id == userId);
       await updateAppUserPassword(userId, sha256Hex(result['newPassword']!));
       if (mounted) {
-        AppSnack.success(context, 'Contraseña de "${user.username ?? user.name}" actualizada');
+        await showPasswordChangedDialog(
+          context,
+          accountName: user.username ?? user.name,
+          message: 'El miembro ya puede iniciar sesión con la nueva contraseña.',
+        );
       }
     }
   }
