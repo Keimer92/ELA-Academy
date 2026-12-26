@@ -54,6 +54,9 @@ android {
 
     buildTypes {
         release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             // Con `key.properties` presente se firma con la clave de release,
             // imprescindible para que las actualizaciones de APK se instalen
             // sobre la versión anterior. Sin él se usa debug (solo pruebas).
