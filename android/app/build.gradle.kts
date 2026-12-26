@@ -6,7 +6,15 @@ plugins {
 
 import java.util.Properties
 
-val keystorePropertiesFile = rootProject.file("app/key.properties")
+// La firma puede vivir en android/key.properties (plantilla estándar de
+// Flutter/Compass CI) o en android/app/key.properties (proyectos antiguos).
+val rootKeystorePropertiesFile = rootProject.file("key.properties")
+val appKeystorePropertiesFile = rootProject.file("app/key.properties")
+val keystorePropertiesFile = if (rootKeystorePropertiesFile.exists()) {
+    rootKeystorePropertiesFile
+} else {
+    appKeystorePropertiesFile
+}
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
@@ -46,9 +54,6 @@ android {
 
     buildTypes {
         release {
-            if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
             // Con `key.properties` presente se firma con la clave de release,
             // imprescindible para que las actualizaciones de APK se instalen
             // sobre la versión anterior. Sin él se usa debug (solo pruebas).

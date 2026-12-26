@@ -432,7 +432,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            mkdir -p android
+            mkdir -p android/app
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             cat > android/key.properties <<EOF
           storePassword=${ANDROID_KEYSTORE_PASSWORD:-}
@@ -440,6 +440,7 @@ jobs:
           keyAlias=${ANDROID_KEY_ALIAS:-}
           storeFile=$RUNNER_TEMP/release.keystore
           EOF
+            cp android/key.properties android/app/key.properties
             echo "Firma Android configurada con android/key.properties"
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 no configurado; el APK se firmará en debug y no podrá actualizarse sobre una instalación previa."
