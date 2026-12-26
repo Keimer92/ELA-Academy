@@ -8,6 +8,7 @@ import 'database/database.dart' show kAppName;
 import 'database/database_provider.dart';
 import 'router/app_router.dart' show appRouterProvider;
 import 'services/auth_provider.dart';
+import 'services/error_reporting.dart';
 import 'services/sync_provider.dart';
 import 'ui/components/debug_density_overlay.dart';
 import 'ui/themes/app_theme.dart';
@@ -33,6 +34,14 @@ class ElaAcademyApp extends ConsumerWidget {
     final activeTheme = ref.watch(activeThemeProvider);
     final dbInit = ref.watch(databaseProvider);
     final authInit = ref.watch(authInitProvider);
+
+    ref.listen(authStateProvider, (_, next) {
+      ErrorReporting.setUser(
+        id: next?.id,
+        username: next?.username,
+        role: next?.role,
+      );
+    });
 
     return dbInit.when(
       loading: () => _loadingApp(activeTheme, themeMode, 'Inicializando base de datos...'),
