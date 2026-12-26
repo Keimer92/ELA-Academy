@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:sentry/sentry.dart';
 
 import 'app_version.dart';
 
@@ -11,11 +11,14 @@ const String _kSentryDsnDefault =
     'https://5bdb89e58c297408074c68da8e795d74@o4512609734164480.ingest.de.sentry.io/4512666813595728';
 const String _kSentryDsnEnv = String.fromEnvironment('SENTRY_DSN');
 
-/// Reporte de errores y crashes a Sentry.
+/// Reporte de errores a Sentry usando el SDK Dart puro (`sentry`).
 ///
-/// Captura automáticamente errores de Flutter (`FlutterError.onError`),
-/// errores asíncronos no controlados (`PlatformDispatcher.onError`) y crashes
-/// nativos en Android mediante las integraciones de `sentry_flutter`.
+/// Se evita `sentry_flutter` a propósito: su plugin nativo de Linux compila
+/// sentry-native y falla cuando la ruta del proyecto contiene espacios.
+/// Aquí se instalan a mano los capturadores de Flutter:
+/// - `FlutterError.onError` (errores de widgets/build)
+/// - `PlatformDispatcher.instance.onError` (errores asíncronos no capturados)
+/// - `runZonedGuarded` (lo instala `Sentry.init` con `appRunner`)
 class ErrorReporting {
   ErrorReporting._();
 
@@ -38,7 +41,7 @@ class ErrorReporting {
     final version = await AppVersion.load();
     final build = await AppVersion.loadBuild();
     try {
-      await SentryFlutter.init(
+      await Sentry.init(
         (options) {
           options.dsn = dsn;
           options.release = 'ela_academy@$version+$build';
@@ -60,7 +63,21 @@ class ErrorReporting {
             return event;
           };
         },
-        appRunner: appRunner,
+        appRunner: () {
+          final previousOnError = FlutterError.onError;
+          FlutterError.onError = (details) {
+            Sentry.captureException(
+              details.exception,
+              stackTrace: details.stack,
+            );
+            previousOnError?.call(details);
+          };
+          PlatformDispatcher.instance.onError = (error, stack) {
+            Sentry.captureException(error, stackTrace: stack);
+            return true;
+          };
+          return appRunner();
+        },
       );
       _initialized = true;
     } catch (_) {
