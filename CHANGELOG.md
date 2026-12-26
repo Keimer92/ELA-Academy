@@ -11,6 +11,14 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.6] - 2026-12-26
+
+### ✨ Added
+- Show the current user in the navigation rail and drawer footer
+
+### 🔧 Maintenance
+- Update `pubspec.yaml`
+
 ## [1.5.5] - 2026-12-26
 
 ### 🐛 Fixed

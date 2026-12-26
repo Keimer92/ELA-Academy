@@ -549,3 +549,71 @@ jobs:
             [ "$tag" = "$APP_VERSION" ] && continue
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" >/dev/null 2>&1 || true
           done
+  notify:
+    name: Notify phone
+    if: ${{ always() }}
+    needs:
+      - build-linux
+      - build-windows
+      - build-android
+      - release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify phone (ntfy)
+        shell: bash
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          CANCELLED: ${{ contains(needs.*.result, 'cancelled') }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NTFY_TOPIC:-}" ]; then
+            echo "NTFY_TOPIC no configurado; sin notificación al teléfono."
+            exit 0
+          fi
+          if [ "${FAILED:-false}" = "true" ]; then
+            RESULT="failure"
+            TITLE="ERROR ${APP_NAME} ${REF_NAME}: workflow falló"
+            PRIORITY="5"
+            TAGS="x"
+          elif [ "${CANCELLED:-false}" = "true" ]; then
+            RESULT="cancelled"
+            TITLE="AVISO ${APP_NAME} ${REF_NAME}: workflow cancelado"
+            PRIORITY="4"
+            TAGS="warning"
+          elif [ "${RELEASE_RESULT:-}" = "success" ]; then
+            RESULT="success"
+            TITLE="OK ${APP_NAME} ${REF_NAME}: release publicado"
+            PRIORITY="3"
+            TAGS="white_check_mark"
+          else
+            RESULT="completed"
+            TITLE="AVISO ${APP_NAME} ${REF_NAME}: workflow terminado"
+            PRIORITY="3"
+            TAGS="information_source"
+          fi
+          BASE="${NTFY_URL:-https://ntfy.sh}"
+          BASE="${BASE%/}"
+          AUTH=()
+          if [ -n "${NTFY_TOKEN:-}" ]; then
+            AUTH=(-H "Authorization: Bearer ${NTFY_TOKEN}")
+          fi
+          DETAILS="$(printf 'Repo: %s\nWorkflow: %s (%s)\nRef: %s\nCommit: %s\nActor: %s\nResultado: %s\nRun: %s' \
+            "${GITHUB_REPOSITORY:-}" "${GITHUB_WORKFLOW:-}" "${GITHUB_EVENT_NAME:-}" \
+            "${REF_NAME:-}" "${GITHUB_SHA:-}" "${GITHUB_ACTOR:-}" "${RESULT}" "${RUN_URL:-}")"
+          if [ "${RESULT}" = "success" ]; then
+            DETAILS="${DETAILS}
+          Release: https://github.com/${GITHUB_REPOSITORY:-}/releases/tag/${REF_NAME:-}"
+          fi
+          curl -fsS -X POST "${AUTH[@]}" \
+            -H "Title: ${TITLE}" \
+            -H "Priority: ${PRIORITY}" \
+            -H "Tags: ${TAGS}" \
+            -H "Click: ${RUN_URL}" \
+            -d "${DETAILS}" \
+            "${BASE}/${NTFY_TOPIC}" || echo "::warning::No se pudo enviar la notificación ntfy"
