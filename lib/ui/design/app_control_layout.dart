@@ -166,7 +166,7 @@ class AppControlRow extends StatelessWidget {
 /// abrir el menú con un ancho propio (`menuWidth`) distinto al del botón: así el
 /// botón puede truncar el valor seleccionado (p. ej. en una fila angosta de
 /// móvil) mientras que el menú muestra el texto completo de cada opción.
-class AppDropdownField<T> extends StatelessWidget {
+class AppDropdownField<T> extends StatefulWidget {
   const AppDropdownField({
     super.key,
     required this.value,
@@ -185,42 +185,73 @@ class AppDropdownField<T> extends StatelessWidget {
   final InputDecoration? decoration;
 
   @override
+  State<AppDropdownField<T>> createState() => _AppDropdownFieldState<T>();
+}
+
+class _AppDropdownFieldState<T> extends State<AppDropdownField<T>> {
+  final FocusNode _focusNode = FocusNode(debugLabel: 'AppDropdownField');
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  /// Abre el menú del `DropdownButton` interno invocando su acción de
+  /// activación. Se usa desde el `GestureDetector` que cubre todo el campo:
+  /// el `InkWell` del `DropdownButton` solo ocupa el área del texto (dentro
+  /// del padding del `InputDecorator`), por lo que en escritorio había que
+  /// pulsar exactamente sobre el nombre para desplegarlo.
+  void _openMenu() {
+    if (widget.onChanged == null) return;
+    final ctx = _focusNode.context;
+    if (ctx == null) return;
+    Actions.maybeInvoke(ctx, const ActivateIntent());
+  }
+
+  @override
   Widget build(BuildContext context) {
     final labels = <String>[
-      for (final item in items)
+      for (final item in widget.items)
         if (item.child is Text) (item.child as Text).data ?? '',
     ];
-    final deco = (decoration ??
+    final deco = (widget.decoration ??
             InputDecoration(
-              labelText: label,
+              labelText: widget.label,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               isDense: true,
             ))
-        .copyWith(enabled: onChanged != null);
-    return InputDecorator(
-      decoration: deco,
-      isEmpty: false,
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isExpanded: true,
-          isDense: true,
-          items: items,
-          onChanged: onChanged,
-          menuWidth: menuWidth,
-          selectedItemBuilder: (context) => [
-            for (final l in labels)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  l,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13),
+        .copyWith(enabled: widget.onChanged != null);
+    final enabled = widget.onChanged != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? _openMenu : null,
+      child: InputDecorator(
+        decoration: deco,
+        isEmpty: false,
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<T>(
+            focusNode: _focusNode,
+            value: widget.value,
+            isExpanded: true,
+            isDense: true,
+            items: widget.items,
+            onChanged: widget.onChanged,
+            menuWidth: widget.menuWidth,
+            selectedItemBuilder: (context) => [
+              for (final l in labels)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
