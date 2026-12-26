@@ -393,6 +393,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     ),
                   ),
+                  _buildRailUser(currentUser, cs),
                   _buildRailVersion(cs),
                 ],
               ),
@@ -530,7 +531,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     ),
                     Divider(height: 1, color: theme.dividerColor),
-                    _buildDrawerFooter(theme),
+                    _buildDrawerFooter(theme, currentUser),
                   ],
                 ),
               ),
@@ -719,6 +720,53 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
+  Widget _buildRailUser(AuthUser? currentUser, ColorScheme cs) {
+    if (currentUser == null) return const SizedBox.shrink();
+    final name = currentUser.username;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, AppSpace.xs),
+      child: Tooltip(
+        message: name,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _openUserMenu(context, currentUser),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildAvatar(username: name, size: 26),
+                  const SizedBox(height: 4),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildRailVersion(ColorScheme cs) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 4, 6, AppSpace.md),
@@ -782,8 +830,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _buildDrawerFooter(ThemeData theme) {
+  Widget _buildDrawerFooter(ThemeData theme, AuthUser? currentUser) {
     final cs = theme.colorScheme;
+    final username = currentUser?.username ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.md,
@@ -898,14 +947,26 @@ class _AppShellState extends ConsumerState<AppShell> {
               const SizedBox(height: 6),
               Padding(
                 padding: const EdgeInsets.only(left: 2),
-                child: Text(
-                  'Keimer',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.4,
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
+                child: Row(
+                  children: [
+                    if (username.isNotEmpty) ...[
+                      _buildAvatar(username: username, size: 22),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: Text(
+                        username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
