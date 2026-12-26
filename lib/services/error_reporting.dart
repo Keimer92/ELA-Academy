@@ -18,7 +18,6 @@ const String _kSentryDsnEnv = String.fromEnvironment('SENTRY_DSN');
 /// Aquí se instalan a mano los capturadores de Flutter:
 /// - `FlutterError.onError` (errores de widgets/build)
 /// - `PlatformDispatcher.instance.onError` (errores asíncronos no capturados)
-/// - `runZonedGuarded` (lo instala `Sentry.init` con `appRunner`)
 class ErrorReporting {
   ErrorReporting._();
 
@@ -63,23 +62,25 @@ class ErrorReporting {
             return event;
           };
         },
-        appRunner: () {
-          final previousOnError = FlutterError.onError;
-          FlutterError.onError = (details) {
-            Sentry.captureException(
-              details.exception,
-              stackTrace: details.stack,
-            );
-            previousOnError?.call(details);
-          };
-          PlatformDispatcher.instance.onError = (error, stack) {
-            Sentry.captureException(error, stackTrace: stack);
-            return true;
-          };
-          return appRunner();
-        },
       );
+      // Sin `appRunner` en `Sentry.init` a propósito: Sentry lo ejecutaría
+      // dentro de un `runZonedGuarded` hijo, distinto de la zona donde
+      // `main()` inicializó los bindings, y Flutter lanza "Zone mismatch" en
+      // `runApp`. Los errores async ya se capturan con PlatformDispatcher.
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = (details) {
+        Sentry.captureException(
+          details.exception,
+          stackTrace: details.stack,
+        );
+        previousOnError?.call(details);
+      };
+      PlatformDispatcher.instance.onError = (error, stack) {
+        Sentry.captureException(error, stackTrace: stack);
+        return true;
+      };
       _initialized = true;
+      await appRunner();
     } catch (_) {
       await appRunner();
     }
