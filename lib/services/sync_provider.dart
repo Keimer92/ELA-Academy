@@ -151,6 +151,14 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
     _ensureSocket();
   }
 
+  /// Un sync puede terminar después de que Riverpod destruya el notifier
+  /// (cierre de sesión, fin de los tests). `StateNotifier` lanza un error si
+  /// se asigna `state` tras `dispose`, así que todo cambio pasa por aquí.
+  void _update(SyncState next) {
+    if (!mounted) return;
+    state = next;
+  }
+
   static const _historyKey = 'sync_history';
   static const _historyLimit = 50;
   List<SyncHistoryEntry> _history = [];
@@ -158,23 +166,24 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
   Future<void> _loadHistory() async {
     try {
       final raw = await getSetting(_historyKey);
-      if (raw == null || raw.isEmpty) return;
+      if (!mounted || raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! List) return;
       _history = decoded
           .whereType<Map>()
           .map((e) => SyncHistoryEntry.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      state = state.copyWith(history: List.unmodifiable(_history));
+      _update(state.copyWith(history: List.unmodifiable(_history)));
     } catch (_) {}
   }
 
   Future<void> _recordHistory(SyncHistoryEntry entry) async {
+    if (!mounted) return;
     _history.insert(0, entry);
     if (_history.length > _historyLimit) {
       _history = _history.sublist(0, _historyLimit);
     }
-    state = state.copyWith(history: List.unmodifiable(_history));
+    _update(state.copyWith(history: List.unmodifiable(_history)));
     try {
       final d = await getDb();
       d.execute(
@@ -187,18 +196,19 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
   Future<void> _loadLastSync() async {
     try {
       final v = await getSetting('last_sync');
+      if (!mounted) return;
       if (v != null) {
-        state = state.copyWith(lastSyncTime: DateTime.tryParse(v));
+        _update(state.copyWith(lastSyncTime: DateTime.tryParse(v)));
       }
     } catch (_) {}
   }
 
   void markDirty() {
-    if (applyingRemoteChanges) return;
+    if (!mounted || applyingRemoteChanges) return;
     _debounce?.cancel();
     _debounce = Timer(_debounceDuration, _runSync);
     if (!state.pending && !state.syncing) {
-      state = state.copyWith(pending: true);
+      _update(state.copyWith(pending: true));
     }
   }
 
@@ -219,6 +229,7 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
   Future<void>? _running;
 
   Future<void> _runSync() {
+    if (!mounted) return Future.value();
     final running = _running;
     if (running != null) return running;
     final future = _doSync();
@@ -227,18 +238,20 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
   }
 
   Future<void> _doSync() async {
-    state = state.copyWith(syncing: true, pending: false, lastError: null);
+    if (!mounted) return;
+    _update(state.copyWith(syncing: true, pending: false, lastError: null));
     if (!await D1Config.isConfigured()) {
-      state = state.copyWith(
+      _update(state.copyWith(
         syncing: false,
         pending: false,
         lastError: 'Sincronización no configurada: falta la URL del worker o la clave.',
-      );
+      ));
       return;
     }
     try {
       final result = await D1SyncEngine().syncNow();
-      state = state.copyWith(
+      if (!mounted) return;
+      _update(state.copyWith(
         syncing: false,
         pending: false,
         lastSyncTime: DateTime.now(),
@@ -248,7 +261,7 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
                 '${result.failed} con conflicto',
         lastPushed: result.pushed,
         lastPulled: result.pulled,
-      );
+      ));
       _ensureSocket();
       await _recordHistory(SyncHistoryEntry(
         time: DateTime.now(),
@@ -263,7 +276,8 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
       ));
     } catch (e) {
       debugPrint('[SYNC] ERROR: $e');
-      state = state.copyWith(syncing: false, pending: false, lastError: e.toString());
+      if (!mounted) return;
+      _update(state.copyWith(syncing: false, pending: false, lastError: e.toString()));
       await _recordHistory(SyncHistoryEntry(
         time: DateTime.now(),
         error: e.toString(),
@@ -273,9 +287,10 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
 
   Future<void> _ensureSocket() async {
     try {
-      if (!await D1Config.isConfigured()) return;
+      if (!mounted || !await D1Config.isConfigured()) return;
       final url = await D1Config.workerUrl;
       final key = await D1Config.schoolKey;
+      if (!mounted) return;
       final signature = '$url|$key';
       if (_socket != null && _socketSignature == signature) return;
       await _socket?.dispose();
@@ -283,10 +298,14 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
         onRemoteChange: _onRemoteChange,
         onStatus: (connected) {
           if (!mounted) return;
-          state = state.copyWith(realtime: connected);
+          _update(state.copyWith(realtime: connected));
           if (connected) _onRemoteChange();
         },
       );
+      if (!mounted) {
+        await socket.dispose();
+        return;
+      }
       _socket = socket;
       _socketSignature = signature;
       await socket.start();
@@ -294,21 +313,23 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
   }
 
   void _onRemoteChange() {
+    if (!mounted) return;
     _remoteDebounce?.cancel();
     _remoteDebounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
       if (!state.syncing) _runSync();
     });
     if (!state.pending && !state.syncing) {
-      state = state.copyWith(pending: true);
+      _update(state.copyWith(pending: true));
     }
   }
 
   Future<void> _initAutoSync() async {
     try {
       final v = await getSetting('auto_sync_enabled');
+      if (!mounted) return;
       if (v != 'false') {
-        state = state.copyWith(autoSyncEnabled: true);
+        _update(state.copyWith(autoSyncEnabled: true));
         _runSync();
       }
     } catch (_) {}

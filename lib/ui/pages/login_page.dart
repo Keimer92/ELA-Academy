@@ -422,9 +422,14 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
   /// Trae usuarios y avatares de la nube al abrir el login. La lista local ya
   /// está visible y se refresca sola cuando el pull termina.
   Future<void> _refreshFromCloud() async {
-    if (!await D1Config.isConfigured()) return;
-    await ref.read(syncStateProvider.notifier).syncNow();
-    if (mounted) await _reloadUsers();
+    try {
+      if (!await D1Config.isConfigured()) return;
+      if (!mounted) return;
+      await ref.read(syncStateProvider.notifier).syncNow();
+      if (mounted) await _reloadUsers();
+    } catch (e) {
+      debugPrint('[LOGIN] No se pudo refrescar desde la nube: $e');
+    }
   }
 
   /// La lista se cargaba solo al abrir la página: si una sincronización traía
