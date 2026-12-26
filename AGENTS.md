@@ -562,6 +562,26 @@ en token o en parámetro del componente; nunca se copia el número.
 - **Historial de recibos enviados (local).** Tabla local `receipt_history` (no está en `D1TableSpec`, no se sincroniza) con `student_name`, `amount`, `sent_at` ISO y `channel` (`whatsapp` o `print`). Se registra con `logReceiptSent()` desde: cola de WhatsApp de escritorio al confirmar envío (`whatsapp_provider.dart`, `_processNext`), envío/compartir en Android (`_sendAndroidReceipt` en `payments_page.dart`) e impresión exitosa (`ReceiptTemplate.printReceipt`). El panel «Recibos enviados» de Inicio (solo con acceso a Pagos) muestra nombre, monto y fecha/hora exacta (`formatExactDateTime`), con selector `AppDropdownField` de últimos 50/80/100 (`getReceiptHistory(limit:)`); se recarga por `dataChangeCallbacks`.
 - **Configuración → logo de recibos y Precio especial.** El logo editable en Configuración es `settings['receipt_logo']` (solo recibos); si está vacío se usa `assets/receipt/ela_emblem.png` (escudo). El logo de la app (`settings['logo']`, launcher/sidebar vía `LogoStore`) no se toca. `ReceiptTemplate`/`ReceiptTemplateMulti` aceptan `logoDataUrl`; `ReceiptRenderer.renderToPng` y los modales de recibo lo leen de `receipt_logo`. La fila «Precio especial» muestra 12 `FilterChip` (resaltados los meses con override; tocarlos selecciona el mes para editarlo) además del dropdown y `_PriceInput`. `_fieldWithAction` usa `Row` con `Expanded` para dejar los botones Guardar siempre a la derecha. El visor de recibo (`receipt_viewer.dart`) es un modal con cabecera degradada, botón de cerrar, fondo decorado, marco tipo papel y pie para acciones; `showReceiptViewer` acepta `eyebrow` y `hint` para reutilizarse (el preview del logo en Configuración lo abre al tocarlo, con zoom y escudo por defecto).
 
+## Firma y actualización Android (regla obligatoria)
+
+- **Nunca publicar un APK firmado en debug.** El release debe firmarse con la
+  misma keystore release que las versiones ya instaladas; si cambia la firma,
+  Android rechaza la actualización con «app not installed». Flutter escribe
+  `android/key.properties` y su copia `android/app/key.properties`; Wails usa
+  `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y
+  `ANDROID_KEY_PASSWORD`, y solo usa `signingConfigs.debug` si no hay keystore.
+- **Verificación automática.** El workflow de release (`.github/workflows/compass-release.yml`,
+  plantilla `internal/tasks/ci_workflow.go` en Compass Go) y los scripts
+  locales de release deben ejecutar `apksigner verify --print-certs` sobre cada
+  `dist/*.apk` y fallar si aparece `CN=Android Debug` con
+  `ANDROID_KEYSTORE_BASE64` configurado. Los cuatro secretos
+  `ANDROID_KEYSTORE_*` deben estar en GitHub Actions.
+- **Actualizador Android.** Antes de descargar, reutilizar el APK en caché si
+  coinciden tamaño y `sha256`. Si falta el permiso «Instalar apps
+  desconocidas», guardar el APK pendiente, abrir Ajustes y devolver
+  `needs_permission`; en `onResume`, si el permiso ya está concedido, relanzar
+  el instalador automáticamente con ese archivo sin volver a descargarlo.
+
 <!-- compass-go:begin -->
 ## Compass Go (herramienta del entorno)
 
