@@ -20,6 +20,8 @@ class MainActivity : FlutterActivity() {
     private val selfieRequestCode = 7412
     private var pendingSelfieResult: MethodChannel.Result? = null
     private var selfieFile: File? = null
+    // APK que espera a que el usuario conceda "instalar apps desconocidas".
+    private var pendingInstallFile: File? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -108,8 +110,7 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         try {
-                            installApk(File(path))
-                            result.success(true)
+                            result.success(installApk(File(path)))
                         } catch (e: Exception) {
                             result.error("install_failed", e.message, null)
                         }
@@ -157,8 +158,27 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
-    /// Abre el instalador del sistema con el APK descargado.
-    private fun installApk(file: File) {
+    override fun onResume() {
+        super.onResume()
+        val pending = pendingInstallFile ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.canRequestPackageInstalls()
+        ) {
+            pendingInstallFile = null
+            try {
+                launchApkInstaller(pending)
+            } catch (_: Exception) {
+                // Si el archivo ya no está o el instalador falla, el usuario
+                // puede reintentar desde el diálogo de actualización (el APK
+                // descargado se reutiliza sin volver a bajarlo).
+            }
+        }
+    }
+
+    /// Abre el instalador del sistema con el APK descargado. Devuelve false si
+    /// faltaba el permiso y se abrieron los Ajustes; al volver con el permiso
+    /// concedido, onResume relanza la instalación automáticamente.
+    private fun installApk(file: File): Boolean {
         if (!file.exists()) {
             throw IllegalStateException("No existe el APK: ${file.absolutePath}")
         }
@@ -166,6 +186,7 @@ class MainActivity : FlutterActivity() {
             !packageManager.canRequestPackageInstalls()
         ) {
             // Android exige autorizar "instalar apps desconocidas" por app.
+            pendingInstallFile = file
             val settings = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:$packageName"),
@@ -173,10 +194,14 @@ class MainActivity : FlutterActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(settings)
-            throw IllegalStateException(
-                "Permite instalar apps desconocidas para ELA Academy y vuelve a intentar la actualización."
-            )
+            return false
         }
+        pendingInstallFile = null
+        launchApkInstaller(file)
+        return true
+    }
+
+    private fun launchApkInstaller(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

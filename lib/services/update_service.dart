@@ -442,6 +442,13 @@ class UpdateService {
     final partial = File(p.join(dir.path, '$fileName.part'));
     final target = File(p.join(dir.path, fileName));
 
+    // Si ya se descargó antes (p. ej. tras habilitar el permiso de instalación
+    // en Android o si el instalador falló) se reutiliza sin volver a bajarlo.
+    if (await _isValidDownload(target, package)) {
+      onProgress?.call(1);
+      return target;
+    }
+
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final request = await client.getUrl(Uri.parse(package.url));
@@ -481,9 +488,10 @@ class UpdateService {
   }
 
   /// Aplica la actualización. En Windows cierra la app y ejecuta el instalador;
-  /// en Android abre el instalador del sistema; en Linux reemplaza el bundle
-  /// del ejecutable y reinicia.
-  static Future<void> apply(File file) async {
+  /// en Android abre el instalador del sistema (o devuelve false si faltaba el
+  /// permiso de instalar apps desconocidas y abrió sus Ajustes); en Linux
+  /// reemplaza el bundle del ejecutable y reinicia.
+  static Future<bool> apply(File file) async {
     if (Platform.isWindows) {
       await _backupBeforeUpdate();
       // Inno Setup pide privilegios de administrador; CreateProcess directo
@@ -519,13 +527,15 @@ class UpdateService {
       exit(0);
     }
     if (Platform.isAndroid) {
-      await const MethodChannel('ela_academy/updater')
-          .invokeMethod<void>('installApk', {'path': file.path});
-      return;
+      final started = await const MethodChannel('ela_academy/updater')
+          .invokeMethod<bool>('installApk', {'path': file.path});
+      // false = faltaba el permiso de instalar apps desconocidas: se abrieron
+      // los Ajustes y el instalador se lanzará solo al volver con el permiso.
+      return started ?? true;
     }
     if (Platform.isLinux) {
       await _applyLinux(file);
-      return;
+      return true;
     }
     throw UpdateException('Las actualizaciones no están disponibles en esta plataforma.');
   }
@@ -723,6 +733,23 @@ exit 1
       await BackupService.exportBackup();
     } catch (_) {
       // No bloquear la actualización por un fallo de respaldo.
+    }
+  }
+
+  /// Comprueba si el archivo ya descargado corresponde al paquete actual.
+  static Future<bool> _isValidDownload(File file, UpdatePackage package) async {
+    try {
+      if (!await file.exists()) return false;
+      final length = await file.length();
+      if (length <= 0) return false;
+      if (package.size > 0 && length != package.size) return false;
+      if (package.sha256.isNotEmpty) {
+        final digest = await sha256.bind(file.openRead()).first;
+        if (digest.toString().toLowerCase() != package.sha256) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

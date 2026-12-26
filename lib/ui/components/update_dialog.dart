@@ -113,6 +113,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   bool _downloading = false;
   double _progress = 0;
   String? _error;
+  String? _notice;
 
   UpdateInfo get _info => widget.info;
 
@@ -121,6 +122,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _downloading = true;
       _progress = 0;
       _error = null;
+      _notice = null;
     });
     try {
       final file = await UpdateService.download(
@@ -131,9 +133,21 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         },
       );
       if (!mounted) return;
-      await UpdateService.apply(file);
+      final started = await UpdateService.apply(file);
+      if (!mounted) return;
+      if (!started) {
+        // Se abrieron los Ajustes de Android para permitir la instalación; al
+        // volver con el permiso, la app relanza el instalador automáticamente.
+        setState(() {
+          _downloading = false;
+          _progress = 0;
+          _notice =
+              'Habilita «Instalar apps desconocidas» para ELA Academy y vuelve a la app: el instalador se abrirá automáticamente.';
+        });
+        return;
+      }
       // En Windows la app se cierra aquí; en Android ya se abrió el instalador.
-      if (mounted) Navigator.of(context).pop();
+      Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -240,6 +254,32 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 : 'Descargando ${(_progress * 100).toStringAsFixed(0)}%',
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (_notice != null) ...[
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: AppSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: colors.warningSurface,
+              borderRadius: AppRadius.inputBorder,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, size: 18, color: colors.warning),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Text(
+                    _notice!,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.warning),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
