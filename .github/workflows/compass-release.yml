@@ -6,6 +6,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -114,7 +115,7 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Install Inno Setup
+      - name: Install Inno Setup 7
         shell: pwsh
         run: choco install innosetup --no-progress -y
       - name: Normalize Flutter version (build number)
@@ -167,6 +168,16 @@ jobs:
           else
             echo "::warning::whatsapp_engine_src/ no encontrado; el build saldrá sin motor de WhatsApp."
           fi
+      - name: Run Flutter tests (Windows)
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          if [ -d test ]; then flutter test; else echo "Sin carpeta test/: se omite flutter test."; fi
+          if [ -d integration_test ]; then
+            flutter config --enable-windows-desktop
+            flutter test integration_test -d windows
+          fi
       - name: Build Windows installer
         shell: pwsh
         run: |
@@ -177,13 +188,16 @@ jobs:
           $release = (Resolve-Path "build\windows\x64\runner\Release").Path
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $iscc = @(
-            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
             "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $iscc) { throw "No se encontró ISCC.exe (Inno Setup)" }
+          if (-not $iscc) { throw "No se encontró ISCC.exe (Inno Setup 7)" }
           $iss = Get-ChildItem -Path installer -Filter *.iss -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iss) {
+            $iss = Get-ChildItem -Path "build\windows\inno" -Filter *.iss -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
           if (-not $iss) {
             $iss = Get-ChildItem -Path . -Filter *.iss -ErrorAction SilentlyContinue | Select-Object -First 1
           }
@@ -336,6 +350,7 @@ jobs:
           if-no-files-found: error
   release:
     name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - build-linux
       - build-windows
