@@ -73,26 +73,89 @@ enum SidebarEffectIntensity {
   }
 }
 
+/// Estilo visual del ítem activo del menú lateral (rail de escritorio y
+/// drawer de Android).
+enum NavActiveStyle {
+  classic(
+    'classic',
+    'Píldora',
+    'Píldora con fondo tonal alrededor del icono y la etiqueta',
+    Icons.crop_square_rounded,
+  ),
+  bar(
+    'bar',
+    'Barra lateral',
+    'Barrita vertical en el borde izquierdo, sin caja de fondo',
+    Icons.border_left_rounded,
+  ),
+  gradient(
+    'gradient',
+    'Degradado',
+    'Píldora con degradado del acento y sombra suave',
+    Icons.gradient_rounded,
+  ),
+  card(
+    'card',
+    'Tarjeta',
+    'Tarjeta tonal elevada con el icono en un círculo tintado',
+    Icons.style_rounded,
+  ),
+  minimal(
+    'minimal',
+    'Minimal',
+    'Sin contenedor: icono relleno, texto en primario y un punto',
+    Icons.radio_button_checked_rounded,
+  ),
+  halo(
+    'halo',
+    'Halo',
+    'Resplandor suave detrás del icono activo',
+    Icons.blur_on_rounded,
+  );
+
+  const NavActiveStyle(this.id, this.label, this.description, this.icon);
+
+  final String id;
+  final String label;
+  final String description;
+  final IconData icon;
+
+  static NavActiveStyle fromId(String? id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return bar;
+  }
+}
+
 class SidebarEffectSettings {
   const SidebarEffectSettings({
     this.type = SidebarEffectType.aurora,
     this.intensity = SidebarEffectIntensity.subtle,
     this.animated = true,
+    this.activeStyle = NavActiveStyle.bar,
+    this.slideIndicator = true,
   });
 
   final SidebarEffectType type;
   final SidebarEffectIntensity intensity;
   final bool animated;
+  final NavActiveStyle activeStyle;
+  final bool slideIndicator;
 
   SidebarEffectSettings copyWith({
     SidebarEffectType? type,
     SidebarEffectIntensity? intensity,
     bool? animated,
+    NavActiveStyle? activeStyle,
+    bool? slideIndicator,
   }) {
     return SidebarEffectSettings(
       type: type ?? this.type,
       intensity: intensity ?? this.intensity,
       animated: animated ?? this.animated,
+      activeStyle: activeStyle ?? this.activeStyle,
+      slideIndicator: slideIndicator ?? this.slideIndicator,
     );
   }
 }
@@ -100,6 +163,8 @@ class SidebarEffectSettings {
 const kSidebarEffectKey = 'sidebar_effect';
 const kSidebarEffectIntensityKey = 'sidebar_effect_intensity';
 const kSidebarEffectAnimatedKey = 'sidebar_effect_animated';
+const kSidebarActiveStyleKey = 'sidebar_active_style';
+const kSidebarIndicatorSlideKey = 'sidebar_indicator_slide';
 
 final sidebarEffectProvider =
     StateProvider<SidebarEffectSettings>((ref) => const SidebarEffectSettings());
@@ -109,10 +174,15 @@ Future<SidebarEffectSettings> loadSidebarEffectSettings() async {
   final intensity =
       SidebarEffectIntensity.fromId(await getSetting(kSidebarEffectIntensityKey));
   final animatedRaw = await getSetting(kSidebarEffectAnimatedKey);
+  final activeStyle =
+      NavActiveStyle.fromId(await getSetting(kSidebarActiveStyleKey));
+  final slideRaw = await getSetting(kSidebarIndicatorSlideKey);
   return SidebarEffectSettings(
     type: type,
     intensity: intensity,
     animated: animatedRaw != 'false',
+    activeStyle: activeStyle,
+    slideIndicator: slideRaw != 'false',
   );
 }
 
@@ -120,6 +190,8 @@ Future<void> saveSidebarEffectSettings(SidebarEffectSettings settings) async {
   await setSetting(kSidebarEffectKey, settings.type.id);
   await setSetting(kSidebarEffectIntensityKey, settings.intensity.id);
   await setSetting(kSidebarEffectAnimatedKey, settings.animated.toString());
+  await setSetting(kSidebarActiveStyleKey, settings.activeStyle.id);
+  await setSetting(kSidebarIndicatorSlideKey, settings.slideIndicator.toString());
 }
 
 /// Pinta el efecto seleccionado ocupando todo el espacio disponible.

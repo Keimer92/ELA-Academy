@@ -18,6 +18,7 @@ import '../design/app_card.dart';
 import '../design/app_control_layout.dart';
 import '../design/app_dialog.dart';
 import '../design/app_loader.dart';
+import '../design/app_nav.dart';
 import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
@@ -1008,6 +1009,26 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
           _SettingsCard(
             flat: _isNarrow,
             children: [
+              _NavActiveStylePicker(
+                style: _sidebarEffect.activeStyle,
+                onChanged: (style) => _updateSidebarEffect(
+                  _sidebarEffect.copyWith(activeStyle: style),
+                ),
+              ),
+              _buildRow(
+                icon: Icons.swap_vert_rounded,
+                title: 'Indicador deslizante',
+                desc: 'El fondo del ítem activo se desliza al cambiar de página',
+                child: Switch(
+                  value: _sidebarEffect.slideIndicator,
+                  onChanged: _sidebarEffect.activeStyle == NavActiveStyle.minimal ||
+                          _sidebarEffect.activeStyle == NavActiveStyle.halo
+                      ? null
+                      : (value) => _updateSidebarEffect(
+                            _sidebarEffect.copyWith(slideIndicator: value),
+                          ),
+                ),
+              ),
               _SidebarEffectPicker(
                 settings: _sidebarEffect,
                 onChanged: _updateSidebarEffect,
@@ -1907,6 +1928,190 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                 ),
         );
       },
+    );
+  }
+}
+
+class _NavActiveStylePicker extends StatelessWidget {
+  const _NavActiveStylePicker({required this.style, required this.onChanged});
+
+  final NavActiveStyle style;
+  final ValueChanged<NavActiveStyle> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.touch_app_outlined,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Estilo del ítem activo',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Cómo se resalta la página seleccionada en el menú',
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final option in NavActiveStyle.values)
+                Tooltip(
+                  message: option.description,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: () => onChanged(option),
+                      borderRadius: BorderRadius.circular(14),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 112,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: style == option
+                              ? Color.alphaBlend(
+                                  cs.primary.withValues(alpha: isDark ? 0.18 : 0.10),
+                                  cs.surface,
+                                )
+                              : cs.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: style == option
+                                ? cs.primary.withValues(alpha: 0.65)
+                                : cs.outlineVariant.withValues(alpha: 0.7),
+                            width: style == option ? 1.4 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              height: 52,
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: cs.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: cs.outlineVariant.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Center(
+                                child: SizedBox(
+                                  width: 44,
+                                  height: 44,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      if (option == NavActiveStyle.minimal ||
+                                          option == NavActiveStyle.halo)
+                                        const SizedBox.shrink()
+                                      else
+                                        Positioned.fill(
+                                          child: NavActiveIndicator(
+                                            style: option,
+                                            expanded: true,
+                                          ),
+                                        ),
+                                      if (option == NavActiveStyle.halo)
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: RadialGradient(
+                                              colors: [
+                                                cs.primary.withValues(alpha: 0.32),
+                                                cs.primary.withValues(alpha: 0),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            option.icon,
+                                            size: 18,
+                                            color: switch (option) {
+                                              NavActiveStyle.gradient => cs.onPrimary,
+                                              NavActiveStyle.classic =>
+                                                cs.onSecondaryContainer,
+                                              _ => cs.primary,
+                                            },
+                                          ),
+                                          if (option == NavActiveStyle.minimal) ...[
+                                            const SizedBox(height: 3),
+                                            Container(
+                                              width: 5,
+                                              height: 5,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: cs.primary,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              option.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: style == option
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: style == option ? cs.primary : cs.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

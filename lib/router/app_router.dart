@@ -384,18 +384,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.only(bottom: AppSpace.md),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < navDests.length; i++)
-                            AppRailItem(
-                              icon: navDests[i].icon,
-                              selectedIcon: navDests[i].selectedIcon,
-                              label: navDests[i].label,
-                              selected: i == navSel,
-                              showLabel: showLabels,
-                              onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
-                            ),
-                        ],
+                      child: _buildRailItems(
+                        navDests,
+                        navSel,
+                        showLabels,
+                        sidebarEffect.activeStyle,
+                        sidebarEffect.slideIndicator,
                       ),
                     ),
                   ),
@@ -526,6 +520,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                             selectedIcon: d.selectedIcon,
                             label: d.label,
                             selected: selected,
+                            activeStyle: sidebarEffect.activeStyle,
                             onTap: () {
                               Navigator.pop(context);
                               widget.navigationShell.goBranch(d.branchIndex);
@@ -667,6 +662,60 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildRailItems(
+    List<_NavDest> navDests,
+    int navSel,
+    bool showLabels,
+    NavActiveStyle activeStyle,
+    bool slideIndicator,
+  ) {
+    final style = AppNavStyle.standard;
+    final itemHeight =
+        showLabels ? style.expandedItemHeight : style.collapsedItemHeight;
+    final extent = itemHeight + style.itemSpacing * 2;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final styleHasSurface = activeStyle == NavActiveStyle.classic ||
+        activeStyle == NavActiveStyle.gradient ||
+        activeStyle == NavActiveStyle.card ||
+        activeStyle == NavActiveStyle.bar;
+    final useSliding = slideIndicator && styleHasSurface;
+    final items = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < navDests.length; i++)
+          AppRailItem(
+            icon: navDests[i].icon,
+            selectedIcon: navDests[i].selectedIcon,
+            label: navDests[i].label,
+            selected: i == navSel,
+            showLabel: showLabels,
+            activeStyle: activeStyle,
+            showSurface: !useSliding,
+            onTap: () => widget.navigationShell.goBranch(navDests[i].branchIndex),
+          ),
+      ],
+    );
+    if (!useSliding || navSel < 0) return items;
+    final top = navSel * extent + style.itemSpacing;
+    return Stack(
+      children: [
+        AnimatedPositioned(
+          duration: reduceMotion ? Duration.zero : AppDurations.normal,
+          curve: Curves.easeOutCubic,
+          left: AppSpace.sm,
+          right: AppSpace.sm,
+          top: top,
+          height: itemHeight,
+          child: IgnorePointer(
+            child: NavActiveIndicator(style: activeStyle, expanded: showLabels),
+          ),
+        ),
+        items,
+      ],
     );
   }
 

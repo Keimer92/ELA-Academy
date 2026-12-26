@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/logo_store.dart';
 import 'app_tokens.dart';
+import 'sidebar_effect.dart';
 
 /// Medidas y transparencias de la navegación lateral.
 ///
@@ -58,8 +59,92 @@ class AppNavStyle {
   static const AppNavStyle standard = AppNavStyle();
 }
 
+/// Fondo del ítem activo, reutilizable para el indicador deslizante del rail.
+class NavActiveIndicator extends StatelessWidget {
+  const NavActiveIndicator({
+    super.key,
+    required this.style,
+    required this.expanded,
+    this.borderRadius,
+  });
+
+  final NavActiveStyle style;
+  final bool expanded;
+  final BorderRadius? borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final radius = borderRadius ?? AppRadius.inputBorder;
+    switch (style) {
+      case NavActiveStyle.classic:
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: cs.secondaryContainer,
+            borderRadius: radius,
+          ),
+        );
+      case NavActiveStyle.gradient:
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [cs.primary, cs.tertiary],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: cs.primary.withValues(alpha: 0.28),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+        );
+      case NavActiveStyle.card:
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHigh,
+            borderRadius: radius,
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.7),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.10),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+        );
+      case NavActiveStyle.bar:
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            width: 4,
+            height: expanded ? 34 : 24,
+            margin: const EdgeInsets.only(left: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [cs.primary, cs.tertiary],
+              ),
+            ),
+          ),
+        );
+      case NavActiveStyle.minimal:
+      case NavActiveStyle.halo:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
 /// Ítem del rail vertical de escritorio: icono (y etiqueta opcional) con
-/// degradado tenue cuando está activo.
+/// el estilo de activo configurado.
 class AppRailItem extends StatelessWidget {
   const AppRailItem({
     super.key,
@@ -70,6 +155,8 @@ class AppRailItem extends StatelessWidget {
     required this.showLabel,
     required this.onTap,
     this.style = AppNavStyle.standard,
+    this.activeStyle = NavActiveStyle.bar,
+    this.showSurface = true,
   });
 
   final IconData icon;
@@ -79,14 +166,160 @@ class AppRailItem extends StatelessWidget {
   final bool showLabel;
   final VoidCallback onTap;
   final AppNavStyle style;
+  final NavActiveStyle activeStyle;
+
+  /// Si es `false`, el fondo del activo lo dibuja el indicador deslizante del
+  /// rail; el ítem solo pinta el contenido.
+  final bool showSurface;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    // Indicador de Material 3: pill `secondaryContainer` en el ítem activo.
-    final fg = selected ? cs.onSecondaryContainer : cs.onSurfaceVariant;
-    final labelFg = selected ? cs.onSurface : cs.onSurfaceVariant;
+    final usesOwnSurface = showSurface &&
+        (activeStyle == NavActiveStyle.classic ||
+            activeStyle == NavActiveStyle.gradient ||
+            activeStyle == NavActiveStyle.card);
+    final fg = switch (activeStyle) {
+      NavActiveStyle.classic =>
+        selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+      NavActiveStyle.gradient =>
+        selected ? cs.onPrimary : cs.onSurfaceVariant,
+      NavActiveStyle.card ||
+      NavActiveStyle.bar ||
+      NavActiveStyle.minimal ||
+      NavActiveStyle.halo =>
+        selected ? cs.primary : cs.onSurfaceVariant,
+    };
+    final labelFg = switch (activeStyle) {
+      NavActiveStyle.classic =>
+        selected ? cs.onSurface : cs.onSurfaceVariant,
+      NavActiveStyle.gradient =>
+        selected ? cs.onPrimary : cs.onSurfaceVariant,
+      NavActiveStyle.card => selected ? cs.onSurface : cs.onSurfaceVariant,
+      NavActiveStyle.bar ||
+      NavActiveStyle.minimal ||
+      NavActiveStyle.halo =>
+        selected ? cs.primary : cs.onSurfaceVariant,
+    };
+
+    final iconWidget = Icon(
+      selected ? selectedIcon : icon,
+      size: style.iconSize,
+      color: fg,
+    );
+
+    Widget iconArea = iconWidget;
+    if (activeStyle == NavActiveStyle.card && selected) {
+      iconArea = SizedBox(
+        width: style.iconSize,
+        height: style.iconSize,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              left: -6,
+              right: -6,
+              top: -6,
+              bottom: -6,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cs.primary.withValues(alpha: 0.14),
+                ),
+              ),
+            ),
+            iconWidget,
+          ],
+        ),
+      );
+    } else if (activeStyle == NavActiveStyle.halo && selected) {
+      iconArea = SizedBox(
+        width: style.iconSize,
+        height: style.iconSize,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              left: -11,
+              right: -11,
+              top: -11,
+              bottom: -11,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      cs.primary.withValues(alpha: 0.32),
+                      cs.primary.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            iconWidget,
+          ],
+        ),
+      );
+    }
+
+    final content = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        iconArea,
+        if (showLabel) ...[
+          SizedBox(height: style.labelSpacing),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: style.labelFontSize,
+                height: 1.15,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: labelFg,
+              ),
+            ),
+          ),
+        ],
+        if (activeStyle == NavActiveStyle.minimal && selected) ...[
+          const SizedBox(height: 3),
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: cs.primary,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    final itemHeight =
+        showLabel ? style.expandedItemHeight : style.collapsedItemHeight;
+
+    Widget inner = SizedBox(height: itemHeight, child: content);
+    if (activeStyle == NavActiveStyle.bar &&
+        showSurface &&
+        selected) {
+      inner = Stack(
+        children: [
+          Positioned.fill(
+            child: NavActiveIndicator(
+              style: NavActiveStyle.bar,
+              expanded: showLabel,
+            ),
+          ),
+          inner,
+        ],
+      );
+    }
 
     final tile = Padding(
       padding: EdgeInsets.symmetric(
@@ -102,39 +335,46 @@ class AppRailItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppDurations.fast,
             curve: Curves.easeOut,
-            height: showLabel ? style.expandedItemHeight : style.collapsedItemHeight,
-            decoration: BoxDecoration(
-              borderRadius: AppRadius.inputBorder,
-              color: selected ? cs.secondaryContainer : Colors.transparent,
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  selected ? selectedIcon : icon,
-                  size: style.iconSize,
-                  color: fg,
-                ),
-                if (showLabel) ...[
-                  SizedBox(height: style.labelSpacing),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: style.labelFontSize,
-                        height: 1.15,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        color: labelFg,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            height: itemHeight,
+            decoration: usesOwnSurface
+                ? BoxDecoration(
+                    borderRadius: AppRadius.inputBorder,
+                    color: selected && activeStyle == NavActiveStyle.classic
+                        ? cs.secondaryContainer
+                        : selected && activeStyle == NavActiveStyle.card
+                            ? cs.surfaceContainerHigh
+                            : null,
+                    gradient: selected && activeStyle == NavActiveStyle.gradient
+                        ? LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [cs.primary, cs.tertiary],
+                          )
+                        : null,
+                    border: selected && activeStyle == NavActiveStyle.card
+                        ? Border.all(
+                            color: cs.outlineVariant.withValues(alpha: 0.7),
+                          )
+                        : null,
+                    boxShadow: selected
+                        ? [
+                            BoxShadow(
+                              color: activeStyle == NavActiveStyle.gradient
+                                  ? cs.primary.withValues(alpha: 0.28)
+                                  : Colors.black.withValues(alpha: 0.10),
+                              blurRadius: activeStyle == NavActiveStyle.gradient
+                                  ? 12
+                                  : 10,
+                              offset: Offset(
+                                0,
+                                activeStyle == NavActiveStyle.gradient ? 4 : 3,
+                              ),
+                            ),
+                          ]
+                        : null,
+                  )
+                : null,
+            child: content,
           ),
         ),
       ),
@@ -159,6 +399,7 @@ class AppDrawerItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.activeStyle = NavActiveStyle.bar,
   });
 
   final IconData icon;
@@ -166,13 +407,81 @@ class AppDrawerItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final NavActiveStyle activeStyle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final fg = selected ? cs.primary : cs.onSurface;
+    final fg = switch (activeStyle) {
+      NavActiveStyle.classic =>
+        selected ? cs.primary : cs.onSurface,
+      NavActiveStyle.gradient =>
+        selected ? cs.onPrimary : cs.onSurface,
+      _ => selected ? cs.primary : cs.onSurface,
+    };
     final radius = BorderRadius.circular(12);
+
+    final iconWidget = Icon(selected ? selectedIcon : icon, size: 20, color: fg);
+    Widget leading = iconWidget;
+    if (activeStyle == NavActiveStyle.card && selected) {
+      leading = Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: cs.primary.withValues(alpha: 0.14),
+        ),
+        child: iconWidget,
+      );
+    } else if (activeStyle == NavActiveStyle.halo && selected) {
+      leading = Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              cs.primary.withValues(alpha: 0.32),
+              cs.primary.withValues(alpha: 0),
+            ],
+          ),
+        ),
+        child: iconWidget,
+      );
+    }
+
+    final row = Row(
+      children: [
+        leading,
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: fg,
+            ),
+          ),
+        ),
+        if (selected && activeStyle == NavActiveStyle.classic)
+          Icon(Icons.chevron_right_rounded, size: 17, color: cs.primary),
+        if (selected && activeStyle == NavActiveStyle.minimal)
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: cs.primary,
+            ),
+          ),
+      ],
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -185,46 +494,73 @@ class AppDrawerItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppDurations.fast,
             curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: 11,
+            padding: EdgeInsets.fromLTRB(
+              activeStyle == NavActiveStyle.bar ? AppSpace.sm : AppSpace.md,
+              activeStyle == NavActiveStyle.card && selected ? 6 : 11,
+              AppSpace.md,
+              activeStyle == NavActiveStyle.card && selected ? 6 : 11,
             ),
             decoration: BoxDecoration(
               borderRadius: radius,
-              gradient: selected
+              color: selected && activeStyle == NavActiveStyle.classic
+                  ? cs.secondaryContainer
+                  : selected && activeStyle == NavActiveStyle.card
+                      ? cs.surfaceContainerHigh
+                      : null,
+              gradient: selected && activeStyle == NavActiveStyle.gradient
                   ? LinearGradient(
-                      colors: [
-                        cs.primary.withValues(alpha: 0.16),
-                        cs.primary.withValues(alpha: 0.06),
-                      ],
+                      colors: [cs.primary, cs.tertiary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     )
                   : null,
-              border: selected
-                  ? Border.all(color: cs.primary.withValues(alpha: 0.22))
+              border: selected && activeStyle == NavActiveStyle.card
+                  ? Border.all(color: cs.outlineVariant.withValues(alpha: 0.7))
                   : null,
+              boxShadow: selected && activeStyle == NavActiveStyle.gradient
+                  ? [
+                      BoxShadow(
+                        color: cs.primary.withValues(alpha: 0.28),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : selected && activeStyle == NavActiveStyle.card
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.10),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
             ),
-            child: Row(
-              children: [
-                Icon(selected ? selectedIcon : icon, size: 20, color: fg),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: fg,
-                    ),
-                  ),
-                ),
-                if (selected)
-                  Icon(Icons.chevron_right_rounded, size: 17, color: cs.primary),
-              ],
-            ),
+            child: activeStyle == NavActiveStyle.bar && selected
+                ? Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        top: 2,
+                        bottom: 2,
+                        child: Container(
+                          width: 3.5,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [cs.primary, cs.tertiary],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: AppSpace.sm),
+                        child: row,
+                      ),
+                    ],
+                  )
+                : row,
           ),
         ),
       ),
