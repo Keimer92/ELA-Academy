@@ -2742,26 +2742,49 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 const flexSum = 6.05;
                 final unit = ((tableW - 48) / flexSum).clamp(40.0, 400.0);
                 double cw(int i) => unit * flex[i];
+                final neededW = 48.0 + unit * flexSum;
+                final contentW = neededW > tableW ? neededW : tableW;
                 // Los meses no cobrables (p. ej. diciembre) no se listan.
                 final visibleMonths = [
                   for (int i = 0; i < 12; i++)
                     if (!_isMonthExcluded(i)) i,
                 ];
-                final table = DataTable(
-                horizontalMargin: 16,
-                showCheckboxColumn: false,
-                columnSpacing: 4,
-                headingRowHeight: 40,
-                dataRowMinHeight: 46,
-                dataRowMaxHeight: 46,
-                columns: [
-                  DataColumn(label: SizedBox(width: cw(0), child: const Text('Mes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: cw(1), child: const Text('Estado', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: cw(2), child: const Text('Monto', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: cw(3), child: const Text('Multa', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                  DataColumn(label: SizedBox(width: cw(4), child: const Text('Total', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 10)))),
-                ],
-                rows: visibleMonths.map((i) {
+                const headerStyle = TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 10,
+                );
+                const colGap = SizedBox(width: 4);
+                Widget cell(int col, Widget child) =>
+                    SizedBox(width: cw(col), child: child);
+
+                // Cabecera fija: no se desplaza con las filas al hacer scroll.
+                final header = Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: theme.dividerColor.withValues(alpha: 0.31),
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      cell(0, const Text('Mes', style: headerStyle)),
+                      colGap,
+                      cell(1, const Text('Estado', style: headerStyle)),
+                      colGap,
+                      cell(2, const Text('Monto', style: headerStyle)),
+                      colGap,
+                      cell(3, const Text('Multa', style: headerStyle)),
+                      colGap,
+                      cell(4, const Text('Total', style: headerStyle)),
+                    ],
+                  ),
+                );
+
+                Widget buildRow(int i) {
                   final month = _months[i];
                   final status = _monthStatus(studentId, i);
                   final exempt = _isExempt(studentId, i);
@@ -2807,48 +2830,115 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     statusLabel = 'Impago';
                   }
 
-                  return DataRow(
-                    onSelectChanged: (_) => _handleMonthTap(student, i),
-                    cells: [
-                      DataCell(Text(month, style: const TextStyle(fontSize: 11))),
-                      DataCell(Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(statusIcon, size: 14, color: statusColor),
-                          const SizedBox(width: 4),
-                          Text(statusLabel, style: TextStyle(fontSize: 10, color: statusColor)),
-                        ],
-                      )),
-                      DataCell(Text(
-                        payment != null ? _money(payment.amount - payment.discount) : '—',
-                        style: const TextStyle(fontSize: 11),
-                      )),
-                      DataCell(Text(
-                        fine > 0 ? _money(fine) : '—',
-                        style: TextStyle(fontSize: 11, color: fine > 0 ? _colors.warning : null),
-                      )),
-                      DataCell(Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            total > 0 ? _money(total) : '—',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                                color: status == 'paid' ? _colors.success : null),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(Icons.chevron_right, size: 16,
-                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
-                        ],
-                      )),
-                    ],
+                  return InkWell(
+                    onTap: () => _handleMonthTap(student, i),
+                    child: SizedBox(
+                      height: 46,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(
+                          children: [
+                            cell(
+                              0,
+                              Text(month, style: const TextStyle(fontSize: 11)),
+                            ),
+                            colGap,
+                            cell(
+                              1,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(statusIcon, size: 14, color: statusColor),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    statusLabel,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: statusColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            colGap,
+                            cell(
+                              2,
+                              Text(
+                                payment != null
+                                    ? _money(payment.amount - payment.discount)
+                                    : '—',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            colGap,
+                            cell(
+                              3,
+                              Text(
+                                fine > 0 ? _money(fine) : '—',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: fine > 0 ? _colors.warning : null,
+                                ),
+                              ),
+                            ),
+                            colGap,
+                            cell(
+                              4,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    total > 0 ? _money(total) : '—',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: status == 'paid'
+                                          ? _colors.success
+                                          : null,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.chevron_right,
+                                    size: 16,
+                                    color: theme
+                                        .colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   );
-                }).toList(),
-                );
+                }
+
+                // Scroll horizontal para toda la tabla (cabecera + filas
+                // alineadas) y vertical solo para las filas: la cabecera de
+                // columnas queda siempre visible.
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.only(bottom: 72),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: table,
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: contentW,
+                    height: tableConstraints.maxHeight,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.only(bottom: 72),
+                            child: Column(
+                              children: [
+                                for (final i in visibleMonths) buildRow(i),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },
