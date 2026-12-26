@@ -1310,7 +1310,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             theme,
             Icons.person_outline,
             'Los profesores deben existir ya en el sistema',
-            'El Excel no los crea. Créalos en Personas antes de importar.',
+            'El Excel no los crea. Créalos en Miembros antes de importar.',
           ),
           _warningItem(
             theme,
@@ -1399,7 +1399,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     return s.replaceAll(RegExp(r'\s+'), '_');
   }
 
-  /// Normaliza nombres de personas para compararlos: sin tildes, sin signos,
+  /// Normaliza nombres para compararlos: sin tildes, sin signos,
   /// espacios colapsados y sin títulos ("Prof.", "Profesor", "Lic.").
   String _normName(String raw) {
     var s = raw.trim().toLowerCase();

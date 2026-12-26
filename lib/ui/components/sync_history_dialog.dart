@@ -207,7 +207,7 @@ const _entityOrder = <String>[
 ];
 
 const _entityLabels = <String, String>{
-  'users': 'Personas y profesores',
+  'users': 'Miembros y profesores',
   'curso': 'Cursos',
   'level': 'Niveles',
   'modality': 'Modalidades',

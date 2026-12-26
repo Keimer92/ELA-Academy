@@ -319,8 +319,8 @@ Future<void> _ensureSchema(Database d) async {
   }
   await _migrateGradeDropFk(d);
   await _migrateD1Config(d);
-  _migratePeopleMergeV1(d);
-  _backfillPeopleColumns(d);
+  _migrateMembersMergeV1(d);
+  _backfillMembersColumns(d);
   _migrateDropLegacyTeacherColumns(d);
   _backfillSyncIds(d);
   _backfillEnrollmentDates(d);
@@ -691,12 +691,13 @@ Future<void> _migrateGradeDropFk(Database d) async {
   } catch (_) {}
 }
 
-bool _peopleMergeDone(Database d) {
+bool _membersMergeDone(Database d) {
   try {
     final rows = d.select(
-      "SELECT value FROM settings WHERE key = 'people_merge_v1' LIMIT 1",
+      "SELECT value FROM settings WHERE key IN ('members_merge_v1', 'people_merge_v1') "
+      "AND value = '1' LIMIT 1",
     );
-    return rows.isNotEmpty && rows.first['value'] == '1';
+    return rows.isNotEmpty;
   } catch (_) {
     return false;
   }
@@ -704,16 +705,17 @@ bool _peopleMergeDone(Database d) {
 
 /// Fase 2: fusión física. Reapunta `student`/`curso` de `teacher.id` a
 /// `users.id`, copia el flag de profesor y archiva la tabla `teacher` como
-/// `teacher_legacy_merge_v1`. Idempotente por el flag `people_merge_v1`.
-void _migratePeopleMergeV1(Database d) {
-  if (_peopleMergeDone(d)) return;
+/// `teacher_legacy_merge_v1`. Idempotente por el flag `members_merge_v1`
+/// (se acepta el antiguo `people_merge_v1` para bases existentes).
+void _migrateMembersMergeV1(Database d) {
+  if (_membersMergeDone(d)) return;
   try {
     final exists = d.select(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'teacher'",
     );
     if (exists.isEmpty) {
       d.execute(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('people_merge_v1', '1', ?)",
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('members_merge_v1', '1', ?)",
         [now()],
       );
       return;
@@ -782,7 +784,7 @@ void _migratePeopleMergeV1(Database d) {
       d.execute('UPDATE users SET teacher_id = NULL, teacher_sync_id = NULL');
       d.execute('ALTER TABLE teacher RENAME TO teacher_legacy_merge_v1');
       d.execute(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('people_merge_v1', '1', ?)",
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('members_merge_v1', '1', ?)",
         [now()],
       );
       // Forzar un pull/push completo contra el esquema nuevo.
@@ -801,8 +803,8 @@ void _migratePeopleMergeV1(Database d) {
 /// Fase 1: rellena los campos de profesor en `users` a partir de las filas
 /// todavía existentes en `teacher`. Es idempotente: no sobrescribe valores
 /// que el usuario ya tenga, y el `is_teacher` se deriva del vínculo real.
-void _backfillPeopleColumns(Database d) {
-  if (_peopleMergeDone(d)) return;
+void _backfillMembersColumns(Database d) {
+  if (_membersMergeDone(d)) return;
   try {
     d.execute('''
       UPDATE users SET
@@ -975,8 +977,8 @@ Future<void> recreateSchema(Database d) async {
   }
   await _migrateGradeDropFk(d);
   await _migrateD1Config(d);
-  _migratePeopleMergeV1(d);
-  _backfillPeopleColumns(d);
+  _migrateMembersMergeV1(d);
+  _backfillMembersColumns(d);
   _migrateDropLegacyTeacherColumns(d);
 }
 
@@ -1337,7 +1339,7 @@ Future<CreatedTeacher> createTeacherWithUser({
         role == 'Administrador' ? 'Administrador' : 'Staff',
         sha256Hex(plainPassword),
         // Un profesor nuevo arranca con lo mínimo: las páginas base del Staff
-        // (asistencia, notas, estudiantes, personas, información) más lo que
+        // (asistencia, notas, estudiantes, members, información) más lo que
         // el administrador conceda después. Nunca pagos, usuarios o ajustes.
         '["students"]',
         email,
@@ -2657,9 +2659,9 @@ class UserRecord {
   });
 }
 
-/// Fila de la página unificada «Personas». `id` es siempre el de `users` y,
+/// Fila de la página unificada «Miembros». `id` es siempre el de `users` y,
 /// para un profesor, coincide con `student.teacher_id`.
-class PersonRow {
+class MemberRow {
   final int id;
   final String? syncId;
   final String name;
@@ -2672,7 +2674,7 @@ class PersonRow {
   final String? address;
   final int studentCount;
 
-  const PersonRow({
+  const MemberRow({
     required this.id,
     this.syncId,
     required this.name,
@@ -2687,7 +2689,7 @@ class PersonRow {
   });
 }
 
-Future<List<PersonRow>> listPeople() async {
+Future<List<MemberRow>> listMembers() async {
   final d = await getDb();
   return d
       .select(
@@ -2701,7 +2703,7 @@ Future<List<PersonRow>> listPeople() async {
         'WHERE u.deleted_at IS NULL ORDER BY u.name ASC',
       )
       .map(
-        (r) => PersonRow(
+        (r) => MemberRow(
           id: r['id'] as int,
           syncId: r['sync_id'] as String?,
           name: r['name'] as String,

@@ -16,5 +16,5 @@ Usuarios activos en la base de datos local (`ela_academy.db`) al 2026-12-24.
 - El campo **Usuario** es el valor exacto que se escribe en el inicio de sesión (respetando mayúsculas y espacios).
 - Las contraseñas se guardan en la base de datos únicamente como **hash SHA-256**, por lo que no se pueden recuperar desde la app ni desde la base de datos.
 - La única contraseña en texto plano disponible es la de **Pedro Barrera** (`keimer00`), tomada del archivo `Contraseñas Teachers.txt`.
-- Si necesitas recuperar el acceso de los demás usuarios, un **Administrador** puede restablecer su contraseña desde **Personas → Editar persona → Contraseña**.
+- Si necesitas recuperar el acceso de los demás usuarios, un **Administrador** puede restablecer su contraseña desde **Miembros → Editar miembro → Contraseña** (no pide la contraseña anterior).
 - Este archivo contiene credenciales: no lo compartas ni lo publiques en repositorios públicos.

@@ -38,7 +38,7 @@ class AuthUser {
     'students',
     'attendance',
     'grades',
-    'people',
+    'members',
     'levels',
     'info',
   };

@@ -45,13 +45,13 @@ Funciona **primero en local**: todos los datos se guardan en SQLite en el dispos
 - Expediente del estudiante en un modal con pestañas de **Resumen, Pagos, Asistencia, Notas e Historial**.
 - Los estudiantes **Retirados** se pueden eliminar definitivamente (hard delete local y en la nube).
 
-### Personas y usuarios
+### Miembros y usuarios
 
-- Modelo unificado de **Personas**: una misma cuenta puede ser Administrador o Staff, y además tener el rol de **profesor**.
+- Modelo unificado de **Miembros**: una misma cuenta puede ser Administrador o Staff, y además tener el rol de **profesor**.
 - Creación de profesores con su propia cuenta de acceso, contraseña y permisos.
 - Roles **Administrador** y **Staff** con permisos configurables por página.
 - Recuperación de contraseña mediante **pregunta de seguridad** (respuesta guardada con hash).
-- Avatar, cambio de nombre de usuario, contraseña y datos de contacto.
+- Avatar, cambio de nombre de usuario, contraseña (sin pedir la anterior) y datos de contacto.
 
 ### Niveles y Cursos
 
@@ -171,7 +171,7 @@ ELA Academy/
 │   ├── services/               # auth, sync D1, WhatsApp, respaldos, certificados, recordatorios, actualizaciones
 │   ├── router/                 # GoRouter con guardia de autenticación y shell de navegación
 │   ├── ui/
-│   │   ├── pages/              # inicio, estudiantes, personas, niveles y cursos, pagos, asistencia, notas, configuración, información
+│   │   ├── pages/              # inicio, estudiantes, miembros, niveles y cursos, pagos, asistencia, notas, configuración, información
 │   │   ├── components/         # diálogos, recibos, avatares, iconos de marca, visor de sync
 │   │   ├── design/             # tokens de diseño y navegación
 │   │   └── themes/             # acentos y modo claro/oscuro

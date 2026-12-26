@@ -30,13 +30,13 @@ const _alwaysEnabledPages = [
   'attendance',
   'grades',
   'levels',
-  'people',
+  'members',
   'info',
 ];
 
 final _pageLabels = <String, String>{
   'students': 'Estudiantes',
-  'people': 'Personas',
+  'members': 'Miembros',
   'teachers': 'Profesores',
   'levels': 'Niveles y Cursos',
   'payments': 'Pagos',
@@ -46,17 +46,17 @@ final _pageLabels = <String, String>{
   'settings': 'Configuración',
 };
 
-/// Página única de «Personas»: profesores y usuarios independientes viven en
+/// Página única de «Miembros»: profesores y usuarios independientes viven en
 /// la misma lista y se crean/editan con un solo formulario.
-class PeoplePage extends ConsumerStatefulWidget {
-  const PeoplePage({super.key});
+class MembersPage extends ConsumerStatefulWidget {
+  const MembersPage({super.key});
 
   @override
-  ConsumerState<PeoplePage> createState() => _PeoplePageState();
+  ConsumerState<MembersPage> createState() => _MembersPageState();
 }
 
-class _PeoplePageState extends ConsumerState<PeoplePage> {
-  List<PersonRow> _users = [];
+class _MembersPageState extends ConsumerState<MembersPage> {
+  List<MemberRow> _users = [];
   final Map<int, List<String>> _userPerms = {};
   bool _loading = true;
   String _query = '';
@@ -91,14 +91,14 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     return u != null && !u.isAdmin;
   }
 
-  bool _isMe(PersonRow p) {
+  bool _isMe(MemberRow p) {
     final u = ref.read(authStateProvider);
     if (u == null) return false;
     if (u.teacherId != null) return u.teacherId == p.id;
     return p.name.toLowerCase() == u.username.toLowerCase();
   }
 
-  List<PersonRow> get _visibleUsers {
+  List<MemberRow> get _visibleUsers {
     var items = _staffMode ? _users.where(_isMe).toList() : _users;
     if (_query.trim().isEmpty) return items;
     final q = _query.trim().toLowerCase();
@@ -116,7 +116,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final users = await listPeople();
+      final users = await listMembers();
       if (mounted) {
         setState(() {
           _users = users;
@@ -231,7 +231,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           context,
           isTeacher
               ? 'Profesor "$name" creado con su usuario'
-              : 'Persona "$name" creada',
+              : 'Miembro "$name" creado',
         );
       }
     } catch (e) {
@@ -240,7 +240,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           context,
           e.toString().contains('teacher.email')
               ? 'Ya existe un profesor con ese correo electrónico.'
-              : 'No se pudo crear la persona.',
+              : 'No se pudo crear el miembro.',
         );
       }
     }
@@ -249,7 +249,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
 
   // ── Edit ──
 
-  Future<void> _edit(PersonRow p) async {
+  Future<void> _edit(MemberRow p) async {
     final result = await _showEditForm(p);
     if (result == null) return;
     final updatedName = result['name'] ?? p.name;
@@ -284,7 +284,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         address: result['address'],
       );
     }
-    // El id de la persona es también el de su cuenta: actualizar el rol aquí
+    // El id del miembro es también el de su cuenta: actualizar el rol aquí
     // cubre tanto a profesores como a usuarios independientes.
     if (!_staffMode || !nowTeacher) {
       await updateAppUser(
@@ -354,7 +354,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   // ── Password Change ──
 
   Future<void> _openPassword(int userId) async {
-    final result = await _showPasswordForm(userId);
+    final result = await _showPasswordForm();
     if (result != null) {
       final user = _users.firstWhere((u) => u.id == userId);
       await updateAppUserPassword(userId, sha256Hex(result['newPassword']!));
@@ -366,7 +366,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
 
   // ── Delete ──
 
-  Future<void> _delete(PersonRow u) async {
+  Future<void> _delete(MemberRow u) async {
     final teacherId = u.isTeacher ? u.id : null;
     final displayName = u.username ?? u.name;
     if (teacherId != null) {
@@ -380,7 +380,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           icon: Icons.block_outlined,
           maxWidth: 420,
           content: Text(
-            'La persona "$displayName" tiene $studentCount estudiante'
+            'El miembro "$displayName" tiene $studentCount estudiante'
             '${studentCount != 1 ? 's' : ''} asignado${studentCount != 1 ? 's' : ''}.\n\n'
             'Reasigna los estudiantes antes de continuar.',
           ),
@@ -397,7 +397,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     if (!mounted) return;
     final ok = await ConfirmDialog.show(
       context,
-      title: 'Eliminar persona',
+      title: 'Eliminar miembro',
       message: teacherId != null
           ? '¿Eliminar a "$displayName" y su perfil de profesor?\n\n'
               'Se eliminarán ambos registros. No tiene estudiantes asignados.'
@@ -410,7 +410,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
           context,
           teacherId != null
               ? 'Profesor "$displayName" eliminado'
-              : 'Persona "$displayName" eliminada',
+              : 'Miembro "$displayName" eliminado',
         );
       }
       await _load();
@@ -447,7 +447,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         ],
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AppDialogFrame(
-          title: 'Nueva persona',
+          title: 'Nuevo miembro',
           subtitle: 'Crea la cuenta y decide si también es profesor',
           icon: Icons.person_add_alt_1_rounded,
           maxWidth: 440,
@@ -649,7 +649,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               onPressed: () {
                 final name = nameCtrl.text.trim();
                 if (name.isEmpty) {
-                  AppSnack.warning(ctx, 'Escribe el nombre de la persona');
+                  AppSnack.warning(ctx, 'Escribe el nombre del miembro');
                   return;
                 }
                 if (passwordCtrl.text.trim().isEmpty) {
@@ -659,14 +659,14 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       curve: Curves.easeOut);
                   return;
                 }
-                // El avatar es obligatorio al crear una persona nueva. El aviso
+                // El avatar es obligatorio al crear un miembro nuevo. El aviso
                 // inline queda arriba del scroll, así que también se muestra
                 // flotante y se vuelve al inicio del formulario.
                 if (selectedAvatar == null || selectedAvatar!.isEmpty) {
                   setDialogState(
-                    () => avatarError = 'Elige un avatar para la nueva persona',
+                    () => avatarError = 'Elige un avatar para el nuevo miembro',
                   );
-                  AppSnack.warning(ctx, 'Elige un avatar para la nueva persona');
+                  AppSnack.warning(ctx, 'Elige un avatar para el nuevo miembro');
                   scrollCtrl.animateTo(0,
                       duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOut);
@@ -701,7 +701,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     return result;
   }
 
-  Future<Map<String, String?>?> _showEditForm(PersonRow user) async {
+  Future<Map<String, String?>?> _showEditForm(MemberRow user) async {
     var selectedRole = user.role;
     var nameCtrl = TextEditingController(text: user.name);
     var usernameCtrl = TextEditingController(text: user.username ?? '');
@@ -1050,21 +1050,19 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     return result;
   }
 
-  Future<Map<String, String>?> _showPasswordForm(int userId) async {
-    final currentCtrl = TextEditingController();
+  Future<Map<String, String>?> _showPasswordForm() async {
     final newCtrl = TextEditingController();
-    String? currentError;
     String? newError;
     var obscure = true;
 
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (ctx) => _ControllerDisposer(
-        controllers: [currentCtrl, newCtrl],
+        controllers: [newCtrl],
         child: StatefulBuilder(
           builder: (ctx, setDialogState) => AppDialogFrame(
             title: 'Cambiar contraseña',
-            subtitle: 'Confirma la contraseña actual y escribe la nueva',
+            subtitle: 'Escribe la nueva contraseña del miembro',
             icon: Icons.lock_reset_rounded,
             maxWidth: 360,
             content: Column(
@@ -1072,21 +1070,6 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               children: [
                 TextField(
                   autofocus: true,
-                  controller: currentCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Contraseña actual',
-                    prefixIcon: const Icon(Icons.lock_outline, size: 19),
-                    errorText: currentError,
-                  ),
-                  obscureText: true,
-                  onChanged: (_) {
-                    if (currentError != null) {
-                      setDialogState(() => currentError = null);
-                    }
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextField(
                   controller: newCtrl,
                   decoration: InputDecoration(
                     labelText: 'Nueva contraseña',
@@ -1116,20 +1099,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               ),
               FilledButton(
                 onPressed: () async {
-                  final current = currentCtrl.text;
                   final next = newCtrl.text.trim();
                   if (next.isEmpty) {
                     setDialogState(() => newError = 'Ingresa la nueva contraseña');
-                    return;
-                  }
-                  if (current.isEmpty) {
-                    setDialogState(() => currentError = 'Ingresa la contraseña actual');
-                    return;
-                  }
-                  final ok = await verifyAppUserPassword(userId, current);
-                  if (!ctx.mounted) return;
-                  if (!ok) {
-                    setDialogState(() => currentError = 'Contraseña actual incorrecta');
                     return;
                   }
                   Navigator.of(ctx).pop({'newPassword': next});
@@ -1165,9 +1137,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                   0,
                 ),
                 child: AppPageHeader(
-                  title: 'Personas',
+                  title: 'Miembros',
                   subtitle:
-                      '${_visibleUsers.length} persona${_visibleUsers.length != 1 ? 's' : ''} · usuarios y profesores',
+                      '${_visibleUsers.length} miembro${_visibleUsers.length != 1 ? 's' : ''} · usuarios y profesores',
                   icon: Icons.people_alt_outlined,
                   padding: EdgeInsets.zero,
                   actions: [
@@ -1175,7 +1147,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                       FilledButton.icon(
                         onPressed: _create,
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Nueva persona'),
+                        label: const Text('Nuevo miembro'),
                       ),
                   ],
                 ),
@@ -1193,7 +1165,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                               child: FilledButton.icon(
                                 onPressed: _create,
                                 icon: const Icon(Icons.add_rounded, size: 17),
-                                label: const Text('Nueva persona', style: TextStyle(fontSize: 12.5)),
+                                label: const Text('Nuevo miembro', style: TextStyle(fontSize: 12.5)),
                                 style: FilledButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 12),
                                   visualDensity: VisualDensity.compact,
@@ -1244,7 +1216,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // En móvil se omite: es informativo y ocupa la parte alta de la
-        // pantalla, donde la lista de personas necesita el espacio.
+        // pantalla, donde la lista de miembros necesita el espacio.
         if (!_staffMode && !isMobile) ...[
         // Staff permissions section
         Padding(
@@ -1314,9 +1286,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
   Widget _buildEmpty(ThemeData theme) {
     return AppEmptyState(
       icon: Icons.person_off_outlined,
-      title: 'No hay personas registradas',
+      title: 'No hay miembros registrados',
       message: 'Crea la primera cuenta para dar acceso al sistema.',
-      actionLabel: 'Nueva persona',
+      actionLabel: 'Nuevo miembro',
       onAction: _create,
       compact: true,
     );
@@ -1324,12 +1296,12 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
 
   Widget _buildUserCardList(ThemeData theme, AuthUser? currentUser) {
     final cs = theme.colorScheme;
-    final people = _visibleUsers;
+    final members = _visibleUsers;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
-      itemCount: people.length,
+      itemCount: members.length,
       itemBuilder: (context, i) {
-        final u = people[i];
+        final u = members[i];
         final perms = _userPerms[u.id] ?? const <String>[];
         final isSelf = currentUser?.id == u.id;
         return Padding(
@@ -1404,7 +1376,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                     actions: [
                       AppRowAction(
                         icon: Icons.edit_outlined,
-                        tooltip: 'Editar persona',
+                        tooltip: 'Editar miembro',
                         onPressed: () => _edit(u),
                       ),
                       AppRowAction(
@@ -1447,7 +1419,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
               Icon(Icons.people_outline_rounded, size: 16, color: cs.onSurfaceVariant),
               const SizedBox(width: 6),
               Text(
-                '${_visibleUsers.length} persona${_visibleUsers.length != 1 ? 's' : ''}',
+                '${_visibleUsers.length} miembro${_visibleUsers.length != 1 ? 's' : ''}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: cs.onSurfaceVariant,
@@ -1512,7 +1484,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 actions: [
                   AppRowAction(
                     icon: Icons.edit_outlined,
-                    tooltip: 'Editar persona',
+                    tooltip: 'Editar miembro',
                     onPressed: () => _edit(u),
                   ),
                   AppRowAction(
@@ -1543,7 +1515,7 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
         : AppBadge.info(role, icon: Icons.badge_outlined, dense: true);
   }
 
-  Widget _linkedLabel(PersonRow u, ThemeData theme) {
+  Widget _linkedLabel(MemberRow u, ThemeData theme) {
     // Un administrador que también da clase se muestra como profesor: su rol
     // ya aparece en la columna «Rol».
     if (u.isTeacher) {

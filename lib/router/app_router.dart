@@ -35,7 +35,7 @@ import '../ui/pages/login_page.dart';
 import '../ui/pages/payments_page.dart';
 import '../ui/pages/students_page.dart';
 import '../ui/pages/cloud_setup_page.dart';
-import '../ui/pages/people_page.dart';
+import '../ui/pages/members_page.dart';
 import '../ui/pages/welcome_page.dart';
 import '../ui/components/whatsapp_topbar_button.dart';
 
@@ -55,7 +55,7 @@ const _allDests = <_NavDest>[
   _NavDest(Icons.calendar_month_outlined, Icons.calendar_month, 'Asistencia', '/attendance', 'attendance', 2),
   _NavDest(Icons.grade_outlined, Icons.grade, 'Notas', '/grades', 'grades', 3),
   _NavDest(Icons.people_outline, Icons.people, 'Estudiantes', '/students', 'students', 4),
-  _NavDest(Icons.people_alt_outlined, Icons.people_alt, 'Personas', '/people', 'people', 5),
+  _NavDest(Icons.people_alt_outlined, Icons.people_alt, 'Miembros', '/members', 'members', 5),
   _NavDest(Icons.layers_outlined, Icons.layers, 'Niveles y Cursos', '/levels', 'levels', 6),
   _NavDest(Icons.settings_outlined, Icons.settings, 'Configuración', '/settings', 'settings', 7),
   _NavDest(Icons.info_outline, Icons.info, 'Información', '/info', null, 8),
@@ -156,7 +156,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: '/attendance', builder: (_, _) => const AttendancePage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/grades', builder: (_, _) => const GradesPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/students', builder: (_, _) => const StudentsPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/people', builder: (_, _) => const PeoplePage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/members', builder: (_, _) => const MembersPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/levels', builder: (_, _) => const LevelsCoursesPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/settings', builder: (_, _) => const GeneralPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/info', builder: (_, _) => const InfoPage())]),
