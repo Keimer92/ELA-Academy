@@ -108,7 +108,16 @@ jobs:
           SLUG="$(printf '%s' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')"
           [ -n "$SLUG" ] || SLUG="app"
           flutter pub get
-          flutter build linux --release
+          for attempt in 1 2 3; do
+            if flutter build linux --release; then break; fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::flutter build linux falló tras 3 intentos" >&2
+              exit 1
+            fi
+            echo "::warning::flutter build linux falló (intento $attempt); limpiando y reintentando..."
+            rm -rf build/linux
+            sleep 5
+          done
           BUNDLE="build/linux/x64/release/bundle"
           mkdir -p dist
           tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C "$BUNDLE" .
