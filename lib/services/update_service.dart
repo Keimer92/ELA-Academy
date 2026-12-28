@@ -487,6 +487,30 @@ class UpdateService {
     }
   }
 
+  /// Android: inicia la descarga del APK en segundo plano mediante un
+  /// servicio en primer plano que muestra el progreso en la barra de
+  /// notificaciones (icono de la app, barra y botón Cancelar). Al terminar,
+  /// la capa nativa instala la actualización y reinicia la app.
+  static Future<void> startAndroidBackgroundDownload(UpdateInfo info) async {
+    final package = info.packageForPlatform;
+    if (package == null) {
+      throw UpdateException('No hay un paquete de actualización para esta plataforma.');
+    }
+    try {
+      await const MethodChannel('ela_academy/updater').invokeMethod<void>(
+        'startBackgroundDownload',
+        {
+          'url': package.url,
+          'fileName': _fileName(package.url, info.version),
+          'sha256': package.sha256,
+          'versionLabel': info.version,
+        },
+      );
+    } on PlatformException catch (e) {
+      throw UpdateException(e.message ?? 'No se pudo iniciar la descarga.');
+    }
+  }
+
   /// Aplica la actualización. En Windows cierra la app y ejecuta el instalador;
   /// en Android abre el instalador del sistema (o devuelve false si faltaba el
   /// permiso de instalar apps desconocidas y abrió sus Ajustes); en Linux

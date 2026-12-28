@@ -6,6 +6,7 @@ import '../../services/app_version.dart';
 import '../../services/update_service.dart';
 import '../design/app_badge.dart';
 import '../design/app_dialog.dart';
+import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 import '../design/app_icons.dart';
 
@@ -119,6 +120,28 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   UpdateInfo get _info => widget.info;
 
   Future<void> _start() async {
+    // En Android la descarga va a la barra de notificaciones del sistema y la
+    // instalación/reinicio se hacen solos; no se mantiene un modal abierto.
+    if (Platform.isAndroid) {
+      try {
+        await UpdateService.startAndroidBackgroundDownload(_info);
+        if (!mounted) return;
+        final navContext = appNavigatorKey.currentContext;
+        Navigator.of(context).pop();
+        if (navContext != null && navContext.mounted) {
+          AppSnack.info(
+            navContext,
+            'Descargando la actualización en las notificaciones. Puedes seguir usando la app.',
+          );
+        }
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _error = e is UpdateException ? e.message : 'No se pudo actualizar: $e';
+        });
+      }
+      return;
+    }
     setState(() {
       _downloading = true;
       _progress = 0;

@@ -1,10 +1,13 @@
 package com.keimerlabs.ela_academy
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
@@ -18,10 +21,43 @@ class MainActivity : FlutterActivity() {
     private val channelName = "ela_academy/files"
     private val updaterChannelName = "ela_academy/updater"
     private val selfieRequestCode = 7412
+    private val notifPermissionRequestCode = 7413
     private var pendingSelfieResult: MethodChannel.Result? = null
     private var selfieFile: File? = null
     // APK que espera a que el usuario conceda "instalar apps desconocidas".
     private var pendingInstallFile: File? = null
+    // Descarga pendiente de iniciar mientras se concede POST_NOTIFICATIONS.
+    private var pendingUpdateDownload: Array<String>? = null
+
+    companion object {
+        const val EXTRA_PENDING_APK = "pending_apk"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        UpdateNotifications.manager(this).cancel(UpdateNotifications.RESULT_NOTIF_ID)
+        handlePendingApk(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        UpdateNotifications.manager(this).cancel(UpdateNotifications.RESULT_NOTIF_ID)
+        handlePendingApk(intent)
+        maybeLaunchPendingInstall()
+    }
+
+    private fun handlePendingApk(intent: Intent?) {
+        val path = intent?.getStringExtra(EXTRA_PENDING_APK) ?: return
+        val file = File(path)
+        if (!file.exists()) return
+        pendingInstallFile = file
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            requestInstallPermission(file)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -115,9 +151,78 @@ class MainActivity : FlutterActivity() {
                             result.error("install_failed", e.message, null)
                         }
                     }
+                    "startBackgroundDownload" -> {
+                        val url = call.argument<String>("url")
+                        val fileName = call.argument<String>("fileName")
+                        val sha256 = call.argument<String>("sha256") ?: ""
+                        val label = call.argument<String>("versionLabel") ?: ""
+                        if (url.isNullOrEmpty() || fileName.isNullOrEmpty()) {
+                            result.error("bad_args", "url y fileName son obligatorios", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            startBackgroundDownload(url, fileName, sha256, label)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("download_failed", e.message, null)
+                        }
+                    }
+                    "cancelBackgroundDownload" -> {
+                        UpdateDownloadService.cancel(this)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
+
+        // La descarga puede terminar sin permiso de instalación: se abre
+        // Ajustes desde la actividad y al volver se lanza el instalador.
+        UpdateInstallState.permissionHandler = { file ->
+            runOnUiThread {
+                try {
+                    requestInstallPermission(file)
+                } catch (_: Exception) {
+                    UpdateInstallState.permissionHandler = null
+                    ApkInstallHelper.requestPermission(this, file)
+                }
+            }
+        }
+    }
+
+    private fun startBackgroundDownload(
+        url: String,
+        fileName: String,
+        sha256: String,
+        label: String,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingUpdateDownload = arrayOf(url, fileName, sha256, label)
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                notifPermissionRequestCode,
+            )
+            return
+        }
+        UpdateDownloadService.start(this, url, fileName, sha256, label)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == notifPermissionRequestCode) {
+            val pending = pendingUpdateDownload
+            pendingUpdateDownload = null
+            if (pending != null) {
+                UpdateDownloadService.start(this, pending[0], pending[1], pending[2], pending[3])
+            }
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     private fun launchSelfieCapture(result: MethodChannel.Result) {
@@ -160,6 +265,17 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        UpdateInstallState.activityResumed = true
+        UpdateNotifications.manager(this).cancel(UpdateNotifications.RESULT_NOTIF_ID)
+        maybeLaunchPendingInstall()
+    }
+
+    override fun onPause() {
+        UpdateInstallState.activityResumed = false
+        super.onPause()
+    }
+
+    private fun maybeLaunchPendingInstall() {
         val pending = pendingInstallFile ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.canRequestPackageInstalls()
@@ -175,6 +291,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onDestroy() {
+        UpdateInstallState.permissionHandler = null
+        super.onDestroy()
+    }
+
+    /// Abre los Ajustes para permitir "instalar apps desconocidas".
+    private fun requestInstallPermission(file: File) {
+        pendingInstallFile = file
+        val settings = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:$packageName"),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(settings)
+    }
+
     /// Abre el instalador del sistema con el APK descargado. Devuelve false si
     /// faltaba el permiso y se abrieron los Ajustes; al volver con el permiso
     /// concedido, onResume relanza la instalación automáticamente.
@@ -186,14 +319,7 @@ class MainActivity : FlutterActivity() {
             !packageManager.canRequestPackageInstalls()
         ) {
             // Android exige autorizar "instalar apps desconocidas" por app.
-            pendingInstallFile = file
-            val settings = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:$packageName"),
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(settings)
+            requestInstallPermission(file)
             return false
         }
         pendingInstallFile = null
