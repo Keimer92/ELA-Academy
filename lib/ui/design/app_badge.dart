@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Tono semántico de una etiqueta o insignia.
 enum AppTone { success, warning, info, danger, neutral, primary }
@@ -66,7 +67,7 @@ class AppBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: dense ? 11 : 13, color: fg),
+            AppIcon(icon, size: dense ? 11 : 13, color: fg),
             const SizedBox(width: 4),
           ],
           Text(
@@ -109,7 +110,7 @@ class AppInfoChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 15, color: theme.colorScheme.onSurfaceVariant),
+            AppIcon(icon, size: 15, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 6),
           ],
           Text(
@@ -184,7 +185,7 @@ class AppPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 15, color: fg),
+            AppIcon(icon, size: 15, color: fg),
             const SizedBox(width: 6),
           ],
           Text(

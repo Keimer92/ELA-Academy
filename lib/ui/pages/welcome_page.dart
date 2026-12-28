@@ -10,6 +10,7 @@ import '../../services/d1_sync.dart';
 import '../../services/sync_provider.dart';
 import '../../services/welcome_store.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Pantalla de bienvenida que se muestra al arrancar la app.
 ///
@@ -295,7 +296,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
             shape: BoxShape.circle,
             color: color.withValues(alpha: 0.14),
           ),
-          child: Icon(
+          child: AppIcon(
             ok ? Icons.check_rounded : Icons.cloud_off_outlined,
             color: color,
             size: 32,
@@ -323,7 +324,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: _goToLogin,
-            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+            icon: const AppIcon(Icons.arrow_forward_rounded, size: 18),
             label: const Text('Ir al inicio de sesión'),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -384,7 +385,7 @@ class _Logo extends StatelessWidget {
         child: Image.asset(
           'assets/icons/English ELA Academy Icon.png',
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Icon(
+          errorBuilder: (_, _, _) => AppIcon(
             Icons.school_rounded,
             size: size * 0.5,
             color: Theme.of(context).colorScheme.primary,

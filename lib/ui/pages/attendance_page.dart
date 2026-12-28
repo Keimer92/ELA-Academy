@@ -21,6 +21,7 @@ import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
+import '../design/app_icons.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -518,7 +519,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
+                                  AppIcon(
                                     Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
                                     size: 16,
                                   ),
@@ -614,7 +615,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                   if (dirtyCount > 0) _dirtyChip(theme, dirtyCount),
                   OutlinedButton.icon(
                     onPressed: filtered.isEmpty ? null : _markAllPresent,
-                    icon: const Icon(Icons.done_all, size: 16),
+                    icon: const AppIcon(Icons.done_all, size: 16),
                     label: const Text('Todos presentes', style: TextStyle(fontSize: 12)),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -632,7 +633,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                     onPressed: _reportSaturdays.isNotEmpty && filtered.isNotEmpty
                         ? () => _printReport()
                         : null,
-                    icon: Icon(
+                    icon: AppIcon(
                       Platform.isAndroid ? Icons.picture_as_pdf : Icons.print,
                       size: 16,
                     ),
@@ -729,7 +730,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.calendar_today, size: 15),
+            const AppIcon(Icons.calendar_today, size: 15),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
@@ -933,10 +934,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       controller: _searchCtrl,
       decoration: InputDecoration(
         hintText: 'Buscar estudiante...',
-        prefixIcon: const Icon(Icons.search, size: 18),
+        prefixIcon: const AppIcon(Icons.search, size: 18),
         suffixIcon: _query.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.close, size: 18),
+                icon: const AppIcon(Icons.close, size: 18),
                 onPressed: () => _searchCtrl.clear(),
               )
             : null,
@@ -958,7 +959,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.people_outline, size: 15, color: theme.colorScheme.onSurfaceVariant),
+          AppIcon(Icons.people_outline, size: 15, color: theme.colorScheme.onSurfaceVariant),
           const SizedBox(width: 5),
           Text('${filtered.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
         ],
@@ -976,7 +977,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.edit_outlined, size: 15, color: theme.colorScheme.primary),
+          AppIcon(Icons.edit_outlined, size: 15, color: theme.colorScheme.primary),
           const SizedBox(width: 5),
           Text('$dirtyCount', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
         ],
@@ -1508,13 +1509,13 @@ class _SaturdayPickerDialogState extends State<_SaturdayPickerDialog> {
           IconButton(
             tooltip: 'Mes anterior',
             onPressed: _month.isAfter(_firstMonth) ? () => _moveMonth(-1) : null,
-            icon: const Icon(Icons.chevron_left),
+            icon: const AppIcon(Icons.chevron_left),
             visualDensity: VisualDensity.compact,
           ),
           IconButton(
             tooltip: 'Mes siguiente',
             onPressed: _month.isBefore(_lastMonth) ? () => _moveMonth(1) : null,
-            icon: const Icon(Icons.chevron_right),
+            icon: const AppIcon(Icons.chevron_right),
             visualDensity: VisualDensity.compact,
           ),
         ],

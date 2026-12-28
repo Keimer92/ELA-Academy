@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Estado vacío reutilizable: icono, título, mensaje y acción opcional.
 class AppEmptyState extends StatelessWidget {
@@ -44,7 +45,7 @@ class AppEmptyState extends StatelessWidget {
                 color: cs.primary.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(compact ? 16 : 20),
               ),
-              child: Icon(
+              child: AppIcon(
                 icon,
                 size: compact ? 26 : 32,
                 color: cs.primary.withValues(alpha: 0.75),
@@ -75,7 +76,7 @@ class AppEmptyState extends StatelessWidget {
               const SizedBox(height: AppSpace.lg),
               FilledButton.tonalIcon(
                 onPressed: onAction,
-                icon: Icon(actionIcon ?? Icons.add_rounded, size: 18),
+                icon: AppIcon(actionIcon ?? Icons.add_rounded, size: 18),
                 label: Text(actionLabel!),
               ),
             ],

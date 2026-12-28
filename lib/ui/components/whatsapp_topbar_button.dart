@@ -14,6 +14,7 @@ import '../design/app_tokens.dart';
 import '../themes/app_theme.dart';
 import 'brand_icons.dart';
 import 'receipt_toggle_button.dart';
+import '../design/app_icons.dart';
 
 class WhatsAppTopbarButton extends ConsumerStatefulWidget {
   const WhatsAppTopbarButton({super.key});
@@ -482,7 +483,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
       list.add(Center(
         child: TextButton.icon(
           onPressed: () => setState(() => _usePairingCode = !_usePairingCode),
-          icon: Icon(_usePairingCode ? Icons.qr_code : Icons.keyboard, size: 16),
+          icon: AppIcon(_usePairingCode ? Icons.qr_code : Icons.keyboard, size: 16),
           label: Text(
             _usePairingCode ? 'Usar código QR' : 'Usar código de vinculación',
             style: const TextStyle(fontSize: 12),
@@ -583,7 +584,7 @@ class _WADropdownState extends ConsumerState<_WADropdown> {
               controller: _pairingCtrl,
               decoration: const InputDecoration(
                 labelText: 'Código de 8 dígitos',
-                prefixIcon: Icon(Icons.pin),
+                prefixIcon: AppIcon(Icons.pin),
                 hintText: 'XXXX-XXXX',
                 isDense: true,
               ),

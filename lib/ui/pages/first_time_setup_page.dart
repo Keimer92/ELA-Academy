@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../design/app_card.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 class FirstTimeSetupPage extends StatefulWidget {
   const FirstTimeSetupPage({super.key});
@@ -116,7 +117,7 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
                             ),
                           ],
                         ),
-                        child: const Icon(
+                        child: const AppIcon(
                           Icons.admin_panel_settings_rounded,
                           size: 34,
                           color: Colors.white,
@@ -145,7 +146,7 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
                       controller: _nameCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Nombre del administrador',
-                        prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
+                        prefixIcon: AppIcon(Icons.person_outline_rounded, size: 19),
                       ),
                     ),
                     const SizedBox(height: AppSpace.lg),
@@ -154,9 +155,9 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
                       obscureText: _obscurePass,
                       decoration: InputDecoration(
                         labelText: 'Contraseña',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+                        prefixIcon: const AppIcon(Icons.lock_outline_rounded, size: 19),
                         suffixIcon: IconButton(
-                          icon: Icon(
+                          icon: AppIcon(
                             _obscurePass
                                 ? Icons.visibility_off_outlined
                                 : Icons.visibility_outlined,
@@ -172,9 +173,9 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
                       obscureText: _obscureConfirm,
                       decoration: InputDecoration(
                         labelText: 'Confirmar contraseña',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+                        prefixIcon: const AppIcon(Icons.lock_outline_rounded, size: 19),
                         suffixIcon: IconButton(
-                          icon: Icon(
+                          icon: AppIcon(
                             _obscureConfirm
                                 ? Icons.visibility_off_outlined
                                 : Icons.visibility_outlined,
@@ -199,7 +200,7 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.error_outline, size: 17, color: colors.danger),
+                            AppIcon(Icons.error_outline, size: 17, color: colors.danger),
                             const SizedBox(width: AppSpace.sm),
                             Expanded(
                               child: Text(

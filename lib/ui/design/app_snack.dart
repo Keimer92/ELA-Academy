@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Navigator raíz de la app: permite mostrar toasts desde lugares sin
 /// `BuildContext` propio (p. ej. eventos de servicios) usando este contexto.
@@ -58,7 +59,7 @@ abstract final class AppSnack {
                   color: accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(icon, size: 18, color: accent),
+                child: AppIcon(icon, size: 18, color: accent),
               ),
               const SizedBox(width: AppSpace.md),
               Expanded(

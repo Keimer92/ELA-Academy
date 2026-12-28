@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../design/app_dialog.dart';
+import '../design/app_icons.dart';
 
 class Country {
   final String iso;
@@ -164,7 +165,7 @@ class CountryPhoneField extends StatelessWidget {
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
-                Icon(Icons.arrow_drop_down, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                AppIcon(Icons.arrow_drop_down, size: 18, color: theme.colorScheme.onSurfaceVariant),
               ],
             ),
           ),

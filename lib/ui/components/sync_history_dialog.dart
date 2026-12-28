@@ -5,6 +5,7 @@ import '../../services/d1_sync.dart';
 import '../../services/sync_provider.dart';
 import '../../utils/date_format.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 Future<void> showSyncHistoryDialog(BuildContext context) {
   return showDialog(
@@ -39,7 +40,7 @@ Widget _syncHeader(
               color: cs.onPrimary.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(Icons.cloud_sync_outlined,
+            child: AppIcon(Icons.cloud_sync_outlined,
                 size: 21, color: cs.onPrimary),
           ),
           const SizedBox(width: 12),
@@ -167,7 +168,7 @@ class _SyncHistoryDialog extends ConsumerWidget {
                                 height: 16,
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2))
-                            : const Icon(Icons.sync_rounded, size: 17),
+                            : const AppIcon(Icons.sync_rounded, size: 17),
                         label: Text(state.syncing
                             ? 'Sincronizando...'
                             : 'Sincronizar ahora'),
@@ -230,7 +231,7 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
         padding: const EdgeInsets.only(top: AppSpace.sm),
         child: Row(
           children: [
-            Icon(
+            AppIcon(
               state.realtime ? Icons.bolt : Icons.cloud_off_outlined,
               size: 16,
               color: state.realtime ? colors.success : theme.colorScheme.onSurfaceVariant,
@@ -260,7 +261,7 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 15, color: colors.danger),
+              AppIcon(Icons.error_outline, size: 15, color: colors.danger),
               const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
@@ -294,7 +295,7 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.history_toggle_off,
+                    AppIcon(Icons.history_toggle_off,
                         size: 36,
                         color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
                     const SizedBox(height: AppSpace.sm),
@@ -317,7 +318,7 @@ Widget _body(BuildContext context, ThemeData theme, SyncState state) {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
+                        AppIcon(
                           failed ? Icons.error_outline : Icons.check_circle_outline,
                           size: 16,
                           color: failed ? colors.danger : colors.success,
@@ -563,7 +564,7 @@ Widget _changeRow(BuildContext context, ThemeData theme, D1SyncChange change) {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 1),
-          child: Icon(icon, size: 13, color: color),
+          child: AppIcon(icon, size: 13, color: color),
         ),
         const SizedBox(width: 6),
         Expanded(

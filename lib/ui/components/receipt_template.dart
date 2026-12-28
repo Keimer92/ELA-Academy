@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../database/database.dart';
 import '../../utils/date_format.dart';
+import '../design/app_icons.dart';
 
 
 const _navy = Color(0xFF1B2F7A);
@@ -582,7 +583,7 @@ class _ReceiptCard extends StatelessWidget {
       width: 108,
       height: 108,
       fit: BoxFit.contain,
-      errorBuilder: (_, _, _) => const Icon(Icons.school, size: 64, color: _navy),
+      errorBuilder: (_, _, _) => const AppIcon(Icons.school, size: 64, color: _navy),
     );
     if (custom == null) return fallback;
     return Image.memory(

@@ -12,6 +12,7 @@ import '../../services/d1_sync.dart';
 import '../design/app_card.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 class CloudSetupPage extends StatefulWidget {
   const CloudSetupPage({super.key});
@@ -208,7 +209,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                                   ),
                                 ],
                               ),
-                              child: const Icon(
+                              child: const AppIcon(
                                 Icons.cloud_outlined,
                                 size: 32,
                                 color: Colors.white,
@@ -238,7 +239,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                             decoration: const InputDecoration(
                               labelText: 'URL del worker',
                               hintText: 'https://...workers.dev',
-                              prefixIcon: Icon(Icons.link_rounded, size: 19),
+                              prefixIcon: AppIcon(Icons.link_rounded, size: 19),
                             ),
                           ),
                           const SizedBox(height: AppSpace.md),
@@ -247,14 +248,14 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                             obscureText: true,
                             decoration: const InputDecoration(
                               labelText: 'Clave de sincronización',
-                              prefixIcon: Icon(Icons.key_outlined, size: 19),
+                              prefixIcon: AppIcon(Icons.key_outlined, size: 19),
                             ),
                           ),
                           if (_databaseId != null) ...[
                             const SizedBox(height: AppSpace.md),
                             Row(
                               children: [
-                                Icon(
+                                AppIcon(
                                   Icons.storage_rounded,
                                   size: 15,
                                   color: cs.onSurfaceVariant,
@@ -289,7 +290,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
+                                  AppIcon(
                                     _testOk == true
                                         ? Icons.check_circle_rounded
                                         : _testOk == false
@@ -322,7 +323,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                           const SizedBox(height: AppSpace.xl),
                           OutlinedButton.icon(
                             onPressed: _testing || _syncing ? null : _importKey,
-                            icon: const Icon(Icons.file_open_outlined, size: 18),
+                            icon: const AppIcon(Icons.file_open_outlined, size: 18),
                             label: const Text('Importar archivo .key'),
                           ),
                           const SizedBox(height: AppSpace.sm),
@@ -330,7 +331,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                             onPressed: _testing ? null : _test,
                             icon: _testing
                                 ? const AppButtonLoader(size: 16)
-                                : const Icon(Icons.wifi_find_rounded, size: 18),
+                                : const AppIcon(Icons.wifi_find_rounded, size: 18),
                             label: Text(_testing ? 'Probando...' : 'Probar conexión'),
                           ),
                           const SizedBox(height: AppSpace.sm),
@@ -338,7 +339,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                             onPressed: _syncing ? null : _saveAndSync,
                             icon: _syncing
                                 ? const AppButtonLoader(size: 17)
-                                : const Icon(Icons.cloud_sync_outlined, size: 18),
+                                : const AppIcon(Icons.cloud_sync_outlined, size: 18),
                             label: Text(
                               _syncing ? 'Sincronizando...' : 'Guardar y sincronizar',
                             ),
@@ -346,7 +347,7 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
                           const SizedBox(height: AppSpace.xs),
                           TextButton.icon(
                             onPressed: _syncing ? null : _useOffline,
-                            icon: const Icon(Icons.offline_bolt_outlined, size: 18),
+                            icon: const AppIcon(Icons.offline_bolt_outlined, size: 18),
                             label: const Text('Usar sin conexión'),
                           ),
                         ],

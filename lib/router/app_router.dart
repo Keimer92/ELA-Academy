@@ -38,27 +38,29 @@ import '../ui/pages/cloud_setup_page.dart';
 import '../ui/pages/members_page.dart';
 import '../ui/pages/welcome_page.dart';
 import '../ui/components/whatsapp_topbar_button.dart';
+import '../ui/design/app_icons.dart';
 
 class _NavDest {
   final IconData icon;
   final IconData selectedIcon;
+  final String iconAsset;
   final String label;
   final String route;
   final String? pageKey;
   final int branchIndex;
-  const _NavDest(this.icon, this.selectedIcon, this.label, this.route, this.pageKey, this.branchIndex);
+  const _NavDest(this.icon, this.selectedIcon, this.iconAsset, this.label, this.route, this.pageKey, this.branchIndex);
 }
 
 const _allDests = <_NavDest>[
-  _NavDest(Icons.home_outlined, Icons.home, 'Inicio', '/', null, 0),
-  _NavDest(Icons.payments_outlined, Icons.payments, 'Pagos', '/payments', 'payments', 1),
-  _NavDest(Icons.calendar_month_outlined, Icons.calendar_month, 'Asistencia', '/attendance', 'attendance', 2),
-  _NavDest(Icons.grade_outlined, Icons.grade, 'Notas', '/grades', 'grades', 3),
-  _NavDest(Icons.people_outline, Icons.people, 'Estudiantes', '/students', 'students', 4),
-  _NavDest(Icons.people_alt_outlined, Icons.people_alt, 'Miembros', '/members', 'members', 5),
-  _NavDest(Icons.layers_outlined, Icons.layers, 'Niveles y Cursos', '/levels', 'levels', 6),
-  _NavDest(Icons.settings_outlined, Icons.settings, 'Configuración', '/settings', 'settings', 7),
-  _NavDest(Icons.info_outline, Icons.info, 'Información', '/info', null, 8),
+  _NavDest(Icons.home_outlined, Icons.home, 'assets/icons/color/home.png', 'Inicio', '/', null, 0),
+  _NavDest(Icons.payments_outlined, Icons.payments, 'assets/icons/color/payments.png', 'Pagos', '/payments', 'payments', 1),
+  _NavDest(Icons.calendar_month_outlined, Icons.calendar_month, 'assets/icons/color/attendance.png', 'Asistencia', '/attendance', 'attendance', 2),
+  _NavDest(Icons.grade_outlined, Icons.grade, 'assets/icons/color/grades.png', 'Notas', '/grades', 'grades', 3),
+  _NavDest(Icons.people_outline, Icons.people, 'assets/icons/color/students.png', 'Estudiantes', '/students', 'students', 4),
+  _NavDest(Icons.people_alt_outlined, Icons.people_alt, 'assets/icons/color/members.png', 'Miembros', '/members', 'members', 5),
+  _NavDest(Icons.layers_outlined, Icons.layers, 'assets/icons/color/levels.png', 'Niveles y Cursos', '/levels', 'levels', 6),
+  _NavDest(Icons.settings_outlined, Icons.settings, 'assets/icons/color/settings.png', 'Configuración', '/settings', 'settings', 7),
+  _NavDest(Icons.info_outline, Icons.info, 'assets/icons/color/info.png', 'Información', '/info', null, 8),
 ];
 
 class _RouterNotifier extends ChangeNotifier {
@@ -519,6 +521,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           return AppDrawerItem(
                             icon: d.icon,
                             selectedIcon: d.selectedIcon,
+                            iconAsset: d.iconAsset,
                             label: d.label,
                             selected: selected,
                             activeStyle: sidebarEffect.activeStyle,
@@ -650,7 +653,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: SizedBox(
                       width: 34,
                       height: 34,
-                      child: Icon(
+                      child: AppIcon(
                         Icons.close_rounded,
                         size: 18,
                         color: cs.onPrimary,
@@ -691,6 +694,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           AppRailItem(
             icon: navDests[i].icon,
             selectedIcon: navDests[i].selectedIcon,
+            iconAsset: navDests[i].iconAsset,
             label: navDests[i].label,
             selected: i == navSel,
             showLabel: showLabels,
@@ -802,7 +806,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                         )
                       else
-                        Icon(Icons.verified_outlined, size: 11, color: cs.primary),
+                        AppIcon(Icons.verified_outlined, size: 11, color: cs.primary),
                       const SizedBox(width: 3),
                       Flexible(
                         child: Text(
@@ -886,7 +890,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                               color: cs.primary.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Icon(
+                            child: AppIcon(
                               Icons.verified_outlined,
                               size: 14,
                               color: cs.primary,
@@ -931,7 +935,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                               ),
                             )
                           else
-                            Icon(
+                            AppIcon(
                               Icons.refresh_rounded,
                               size: 16,
                               color: cs.primary,
@@ -978,7 +982,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             borderRadius: BorderRadius.circular(AppRadius.pill),
             color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
           ),
-          child: Icon(Icons.palette_outlined, size: 18, color: accent.light),
+          child: AppIcon(Icons.palette_outlined, size: 18, color: accent.light),
         ),
       ),
     );
@@ -1249,7 +1253,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
               ),
               const SizedBox(width: 2),
-              Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: cs.onSurfaceVariant),
+              AppIcon(Icons.keyboard_arrow_down_rounded, size: 18, color: cs.onSurfaceVariant),
             ],
           ),
         ),
@@ -1366,7 +1370,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right_rounded,
+                AppIcon(Icons.chevron_right_rounded,
                     size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
               ],
             ),
@@ -1466,7 +1470,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       color: cs.onPrimary.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: Icon(Icons.check_rounded,
+                    child: AppIcon(Icons.check_rounded,
                         size: 16, color: cs.onPrimary),
                   ),
                 ],
@@ -1523,7 +1527,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 color: colors.dangerSurface,
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: Icon(Icons.logout_rounded,
+                              child: AppIcon(Icons.logout_rounded,
                                   size: 18, color: colors.danger),
                             ),
                             const SizedBox(width: 10),
@@ -1645,7 +1649,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 color: cs.onPrimary.withValues(alpha: 0.18),
                                 borderRadius: BorderRadius.circular(13),
                               ),
-                              child: Icon(Icons.palette_outlined,
+                              child: AppIcon(Icons.palette_outlined,
                                   size: 21, color: cs.onPrimary),
                             ),
                             const SizedBox(width: 12),
@@ -1732,20 +1736,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   ButtonSegment(
                                     value: ThemeMode.system,
                                     label: Text('Sistema'),
-                                    icon: Icon(
+                                    icon: AppIcon(
                                         Icons.brightness_auto_outlined,
                                         size: 16),
                                   ),
                                   ButtonSegment(
                                     value: ThemeMode.light,
                                     label: Text('Claro'),
-                                    icon: Icon(Icons.light_mode_outlined,
+                                    icon: AppIcon(Icons.light_mode_outlined,
                                         size: 16),
                                   ),
                                   ButtonSegment(
                                     value: ThemeMode.dark,
                                     label: Text('Oscuro'),
-                                    icon: Icon(Icons.dark_mode_outlined,
+                                    icon: AppIcon(Icons.dark_mode_outlined,
                                         size: 16),
                                   ),
                                 ],
@@ -1841,7 +1845,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                                           ),
                                         ),
                                         if (isActive)
-                                          Icon(Icons.check_rounded,
+                                          AppIcon(Icons.check_rounded,
                                               size: 15, color: cs.primary),
                                       ],
                                     ),
@@ -1989,7 +1993,7 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
                           color: cs.onPrimary.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(13),
                         ),
-                        child: Icon(Icons.switch_account_rounded,
+                        child: AppIcon(Icons.switch_account_rounded,
                             size: 21, color: cs.onPrimary),
                       ),
                       const SizedBox(width: 12),
@@ -2070,12 +2074,12 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
                         decoration: InputDecoration(
                           labelText: 'Contraseña',
                           prefixIcon:
-                              const Icon(Icons.lock_outline_rounded, size: 19),
+                              const AppIcon(Icons.lock_outline_rounded, size: 19),
                           suffixIcon: IconButton(
                             tooltip: _obscure
                                 ? 'Mostrar contraseña'
                                 : 'Ocultar contraseña',
-                            icon: Icon(
+                            icon: AppIcon(
                               _obscure
                                   ? Icons.visibility_outlined
                                   : Icons.visibility_off_outlined,
@@ -2114,7 +2118,7 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
                                   color: colors.danger.withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: Icon(Icons.error_outline_rounded,
+                                child: AppIcon(Icons.error_outline_rounded,
                                     size: 18, color: colors.danger),
                               ),
                               const SizedBox(width: 10),
@@ -2161,7 +2165,7 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
                                       child: CircularProgressIndicator(
                                           strokeWidth: 2),
                                     )
-                                  : const Icon(Icons.login_rounded, size: 18),
+                                  : const AppIcon(Icons.login_rounded, size: 18),
                               label: Text(_loading ? 'Cambiando...' : 'Cambiar'),
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size(0, 44),

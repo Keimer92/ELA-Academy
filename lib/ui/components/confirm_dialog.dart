@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/app_dialog.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Diálogo de confirmación de la app.
 ///
@@ -135,7 +136,7 @@ class _ConfirmDialogState extends State<ConfirmDialog> {
                       color: colors.danger.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(
+                    child: AppIcon(
                       Icons.error_outline_rounded,
                       size: 18,
                       color: colors.danger,

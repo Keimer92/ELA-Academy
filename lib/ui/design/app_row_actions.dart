@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Acción individual de fila: icono + tooltip + callback.
 class AppRowAction {
@@ -59,7 +60,7 @@ class AppRowActions extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: spacing / 2),
             child: IconButton(
               onPressed: a.onPressed,
-              icon: Icon(a.icon, size: 19),
+              icon: AppIcon(a.icon, size: 19),
               color: resolve(a),
               tooltip: a.tooltip,
               visualDensity: VisualDensity.compact,
@@ -72,7 +73,7 @@ class AppRowActions extends StatelessWidget {
         if (overflow.isNotEmpty)
           PopupMenuButton<int>(
             tooltip: 'Más acciones',
-            icon: Icon(
+            icon: AppIcon(
               Icons.more_horiz_rounded,
               size: 19,
               color: theme.colorScheme.onSurfaceVariant,
@@ -85,7 +86,7 @@ class AppRowActions extends StatelessWidget {
                   value: i,
                   child: Row(
                     children: [
-                      Icon(overflow[i].icon, size: 18, color: resolve(overflow[i])),
+                      AppIcon(overflow[i].icon, size: 18, color: resolve(overflow[i])),
                       const SizedBox(width: AppSpace.md),
                       Text(overflow[i].tooltip),
                     ],

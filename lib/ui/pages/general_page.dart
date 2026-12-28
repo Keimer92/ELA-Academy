@@ -25,6 +25,7 @@ import '../design/app_tokens.dart';
 import '../design/sidebar_effect.dart';
 import '../../utils/date_format.dart';
 import '../components/receipt_viewer.dart';
+import '../design/app_icons.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -571,13 +572,13 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
 
     final isWindows = _isWindows;
     final tabs = <Widget>[
-      const Tab(icon: Icon(Icons.settings_outlined, size: 20), text: 'General'),
+      const Tab(icon: AppIcon(Icons.settings_outlined, size: 20), text: 'General'),
       if (isWindows)
-        const Tab(icon: Icon(Icons.print_outlined, size: 20), text: 'Impresora'),
-      const Tab(icon: Icon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
-      const Tab(icon: Icon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
+        const Tab(icon: AppIcon(Icons.print_outlined, size: 20), text: 'Impresora'),
+      const Tab(icon: AppIcon(Icons.message_outlined, size: 20), text: 'WhatsApp'),
+      const Tab(icon: AppIcon(Icons.backup_outlined, size: 20), text: 'Respaldos'),
       if (isAdmin)
-        const Tab(icon: Icon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
+        const Tab(icon: AppIcon(Icons.warning_amber_rounded, size: 20), text: 'Peligro'),
     ];
     final views = <Widget>[
       _buildGeneralTab(theme),
@@ -1374,7 +1375,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                                     onPressed: _backupBusy ? null : _createBackup,
                                     icon: _backupBusy
                                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                        : const Icon(Icons.save_alt, size: 18),
+                                        : const AppIcon(Icons.save_alt, size: 18),
                                     label: Text(_backupBusy ? 'Guardando...' : 'Crear respaldo ahora'),
                                   ),
                                 ),
@@ -1382,7 +1383,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                                   height: 38,
                                   child: OutlinedButton.icon(
                                     onPressed: _backupPath.isEmpty ? null : _openBackupsFolder,
-                                    icon: const Icon(Icons.folder_open, size: 18),
+                                    icon: const AppIcon(Icons.folder_open, size: 18),
                                     label: const Text('Abrir carpeta'),
                                   ),
                                 ),
@@ -1398,7 +1399,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                                     onPressed: _backupBusy ? null : _createBackup,
                                     icon: _backupBusy
                                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                        : const Icon(Icons.save_alt, size: 18),
+                                        : const AppIcon(Icons.save_alt, size: 18),
                                     label: Text(_backupBusy ? 'Guardando...' : 'Crear respaldo ahora'),
                                   ),
                                 ),
@@ -1406,7 +1407,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                                   height: 38,
                                   child: OutlinedButton.icon(
                                     onPressed: _backupPath.isEmpty ? null : _openBackupsFolder,
-                                    icon: const Icon(Icons.folder_open, size: 18),
+                                    icon: const AppIcon(Icons.folder_open, size: 18),
                                     label: const Text('Abrir carpeta'),
                                   ),
                                 ),
@@ -1443,7 +1444,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                               height: 38,
                               child: OutlinedButton.icon(
                                 onPressed: _backupBusy ? null : _pickBackupFile,
-                                icon: const Icon(Icons.folder_zip_outlined, size: 18),
+                                icon: const AppIcon(Icons.folder_zip_outlined, size: 18),
                                 label: const Text('Seleccionar archivo…'),
                               ),
                             ),
@@ -1490,13 +1491,13 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: ListTile(
                             dense: true,
-                            leading: Icon(Icons.storage_outlined, size: 20, color: theme.colorScheme.primary),
+                            leading: AppIcon(Icons.storage_outlined, size: 20, color: theme.colorScheme.primary),
                             title: Text(file.uri.pathSegments.last, style: const TextStyle(fontSize: 13)),
                             subtitle: Text(
                               '${_formatBackupDate(stat.modified)} · ${_formatSize(stat.size)}',
                               style: const TextStyle(fontSize: 12),
                             ),
-                            trailing: const Icon(Icons.upload_file_outlined, size: 18),
+                            trailing: const AppIcon(Icons.upload_file_outlined, size: 18),
                             onTap: _backupBusy ? null : () => _inspectBackup(file.path),
                           ),
                         );
@@ -1766,7 +1767,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                         color: theme.colorScheme.error.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
+                      child: AppIcon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -1805,7 +1806,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                           color: theme.colorScheme.error.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
+                        child: AppIcon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1873,7 +1874,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                         color: t.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
+                      child: AppIcon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1907,7 +1908,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                             color: t.colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Icon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
+                          child: AppIcon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -1957,7 +1958,7 @@ class _NavActiveStylePicker extends StatelessWidget {
                   color: cs.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(
+                child: AppIcon(
                   Icons.touch_app_outlined,
                   size: 18,
                   color: cs.onSurfaceVariant,
@@ -2061,7 +2062,7 @@ class _NavActiveStylePicker extends StatelessWidget {
                                       Column(
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         children: [
-                                          Icon(
+                                          AppIcon(
                                             option.icon,
                                             size: 18,
                                             color: switch (option) {
@@ -2140,7 +2141,7 @@ class _SidebarEffectPicker extends StatelessWidget {
                   color: cs.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(
+                child: AppIcon(
                   Icons.palette_outlined,
                   size: 18,
                   color: cs.onSurfaceVariant,
@@ -2272,7 +2273,7 @@ class _SidebarEffectOption extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
+                    AppIcon(
                       type.icon,
                       size: 14,
                       color: selected ? cs.primary : cs.onSurfaceVariant,
@@ -2400,7 +2401,7 @@ class _SectionTitle extends StatelessWidget {
               color: t.colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
+            child: AppIcon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -2479,7 +2480,7 @@ class _SmallButton extends StatelessWidget {
       height: 32,
       child: FilledButton.tonalIcon(
         onPressed: onPressed,
-        icon: const Icon(Icons.upload_outlined, size: 16),
+        icon: const AppIcon(Icons.upload_outlined, size: 16),
         label: child,
         style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
       ),
@@ -2510,7 +2511,7 @@ class _CheckIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Icon(Icons.check, size: 18, color: AppColors.of(context).success);
+    return AppIcon(Icons.check, size: 18, color: AppColors.of(context).success);
   }
 }
 

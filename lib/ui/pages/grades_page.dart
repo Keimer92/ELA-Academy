@@ -24,6 +24,7 @@ import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
+import '../design/app_icons.dart';
 
 class GradesPage extends ConsumerStatefulWidget {
   const GradesPage({super.key});
@@ -579,7 +580,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                 for (final t in options)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.school_outlined, size: 20),
+                    leading: const AppIcon(Icons.school_outlined, size: 20),
                     title: Text(_teacherName(t.id)),
                     onTap: () => closeAppDialog(context, t.id),
                   ),
@@ -724,7 +725,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                     },
                     decoration: const InputDecoration(
                       labelText: 'Fecha de entrega',
-                      prefixIcon: Icon(Icons.calendar_today, size: 18),
+                      prefixIcon: AppIcon(Icons.calendar_today, size: 18),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -734,8 +735,8 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                         ? templatePath!.split(Platform.pathSeparator).last
                         : 'Seleccionar plantilla PPTX...'),
                     subtitle: const Text('Plantilla de PowerPoint'),
-                    leading: const Icon(Icons.file_present),
-                    trailing: const Icon(Icons.folder_open),
+                    leading: const AppIcon(Icons.file_present),
+                    trailing: const AppIcon(Icons.folder_open),
                     onTap: () async {
                       final pick = await FilePicker.pickFiles(
                         type: FileType.custom,
@@ -950,7 +951,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                               FilledButton.tonalIcon(
                                 onPressed: _handleCertClick,
                                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                                icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+                                icon: const AppIcon(Icons.workspace_premium_outlined, size: 16),
                                 label: const Text('Certificados', style: TextStyle(fontSize: 13)),
                               ),
                             SearchOverlayButton(
@@ -993,7 +994,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                           FilledButton.tonalIcon(
                             onPressed: _handleCertClick,
                             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-                            icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+                            icon: const AppIcon(Icons.workspace_premium_outlined, size: 16),
                             label: const Text('Certificados', style: TextStyle(fontSize: 13)),
                           ),
                         ..._buildFilterDropdowns(theme, false),
@@ -1129,7 +1130,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                   height: AppControlMetrics.controlHeight,
                   child: FilledButton.tonalIcon(
                     onPressed: _handleCertClick,
-                    icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+                    icon: const AppIcon(Icons.workspace_premium_outlined, size: 16),
                     label: const Text('Certificados', style: TextStyle(fontSize: 13)),
                   ),
                 ),
@@ -1150,10 +1151,10 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       controller: _searchCtrl,
       decoration: InputDecoration(
         hintText: 'Buscar estudiante...',
-        prefixIcon: const Icon(Icons.search, size: 18),
+        prefixIcon: const AppIcon(Icons.search, size: 18),
         suffixIcon: _query.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.clear, size: 18),
+                icon: const AppIcon(Icons.clear, size: 18),
                 onPressed: () {
                   _searchCtrl.clear();
                   setState(() => _query = '');

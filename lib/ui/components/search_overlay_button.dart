@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../design/app_icons.dart';
 
 class SearchOverlayButton extends StatefulWidget {
   const SearchOverlayButton({
@@ -69,7 +70,7 @@ class _SearchOverlayButtonState extends State<SearchOverlayButton> {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const AppIcon(Icons.arrow_back),
                   onPressed: _close,
                   tooltip: 'Cerrar búsqueda',
                 ),
@@ -94,7 +95,7 @@ class _SearchOverlayButtonState extends State<SearchOverlayButton> {
                 ),
                 if (_controller.text.isNotEmpty)
                   IconButton(
-                    icon: const Icon(Icons.close, size: 20),
+                    icon: const AppIcon(Icons.close, size: 20),
                     tooltip: 'Limpiar',
                     onPressed: () {
                       _controller.clear();
@@ -103,7 +104,7 @@ class _SearchOverlayButtonState extends State<SearchOverlayButton> {
                     },
                   ),
                 IconButton(
-                  icon: const Icon(Icons.check),
+                  icon: const AppIcon(Icons.check),
                   tooltip: 'Listo',
                   onPressed: _close,
                 ),
@@ -134,7 +135,7 @@ class _SearchOverlayButtonState extends State<SearchOverlayButton> {
             ),
             color: active ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35) : null,
           ),
-          child: Icon(
+          child: AppIcon(
             Icons.search,
             size: 20,
             color: active ? theme.colorScheme.primary : null,

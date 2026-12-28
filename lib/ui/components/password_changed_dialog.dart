@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/app_dialog.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Modal informativo cuando una contraseña se cambió correctamente. Sigue el
 /// marco visual común de los diálogos de la app (mismo estilo que el modal
@@ -33,7 +34,7 @@ Future<void> showPasswordChangedDialog(
             ),
             child: Row(
               children: [
-                Icon(
+                AppIcon(
                   Icons.check_circle_rounded,
                   color: colors.success,
                   size: 28,

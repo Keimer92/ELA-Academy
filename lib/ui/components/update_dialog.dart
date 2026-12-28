@@ -7,6 +7,7 @@ import '../../services/update_service.dart';
 import '../design/app_badge.dart';
 import '../design/app_dialog.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Modal informativo cuando la comprobación confirma que ya se tiene la
 /// última versión. Sigue el marco visual común de los diálogos de la app.
@@ -36,7 +37,7 @@ Future<void> showUpToDateDialog(
             ),
             child: Row(
               children: [
-                Icon(
+                AppIcon(
                   Icons.check_circle_rounded,
                   color: colors.success,
                   size: 28,
@@ -176,7 +177,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           children: [
             AppBadge('Instalada: ${_installed ?? '…'}', tone: AppTone.neutral),
             const SizedBox(width: AppSpace.sm),
-            Icon(Icons.arrow_forward_rounded,
+            AppIcon(Icons.arrow_forward_rounded,
                 size: 14, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: AppSpace.sm),
             AppBadge('Nueva: ${_info.label}', tone: AppTone.success),
@@ -271,7 +272,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.info_outline, size: 18, color: colors.warning),
+                AppIcon(Icons.info_outline, size: 18, color: colors.warning),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
@@ -297,7 +298,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.error_outline, size: 18, color: colors.danger),
+                AppIcon(Icons.error_outline, size: 18, color: colors.danger),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(

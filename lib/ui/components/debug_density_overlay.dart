@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import '../design/app_icons.dart';
 
 /// Simulador de densidad para probar el layout en Android sin cambiar de
 /// dispositivo.
@@ -135,7 +136,7 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.straighten, size: 14, color: foreground),
+              AppIcon(Icons.straighten, size: 14, color: foreground),
               const SizedBox(width: 6),
               Text(
                 active ? '${_simulatedWidth!.round()} dp' : 'DPI',
@@ -175,7 +176,7 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.straighten, size: 15, color: cs.primary),
+                        AppIcon(Icons.straighten, size: 15, color: cs.primary),
                         const SizedBox(width: 8),
                         Text(
                           'Simular densidad',
@@ -216,7 +217,7 @@ class _DebugDensityOverlayState extends State<DebugDensityOverlay> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            Icon(
+            AppIcon(
               selected ? Icons.check_circle : Icons.smartphone,
               size: 16,
               color: selected ? cs.primary : cs.onSurfaceVariant,

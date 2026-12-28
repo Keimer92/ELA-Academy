@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Contenedor base con el estilo de tarjeta de la app: superficie tonal de
 /// Material 3 (`surfaceContainerLow`), radio 12 y un filo muy tenue, sin sombra.
@@ -129,7 +130,7 @@ class SectionCard extends StatelessWidget {
                         color: theme.colorScheme.secondaryContainer,
                         borderRadius: AppRadius.inputBorder,
                       ),
-                      child: Icon(
+                      child: AppIcon(
                         icon,
                         size: 19,
                         color: theme.colorScheme.onSecondaryContainer,

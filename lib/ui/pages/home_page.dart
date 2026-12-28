@@ -13,6 +13,7 @@ import '../design/app_card.dart';
 import '../design/app_control_layout.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -626,7 +627,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16),
+              AppIcon(icon, size: 16),
               const SizedBox(width: 5),
               Text(label, style: const TextStyle(fontSize: 12.5)),
             ],
@@ -702,7 +703,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   color: cs.primary.withValues(alpha: 0.10),
                   borderRadius: AppRadius.inputBorder,
                 ),
-                child: Icon(Icons.search_rounded, size: 19, color: cs.primary),
+                child: AppIcon(Icons.search_rounded, size: 19, color: cs.primary),
               ),
               const SizedBox(width: AppSpace.md),
               Expanded(
@@ -736,12 +737,12 @@ class _HomePageState extends ConsumerState<HomePage> {
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Nombre o nivel…',
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              prefixIcon: const AppIcon(Icons.search_rounded, size: 20),
               suffixIcon: _searchQuery.isEmpty
                   ? null
                   : IconButton(
                       tooltip: 'Limpiar',
-                      icon: const Icon(Icons.close_rounded, size: 18),
+                      icon: const AppIcon(Icons.close_rounded, size: 18),
                       onPressed: _clearSearch,
                     ),
               isDense: true,
@@ -875,7 +876,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ],
                 ),
               ),
-              Icon(
+              AppIcon(
                 Icons.chevron_right_rounded,
                 size: 18,
                 color: cs.onSurfaceVariant.withValues(alpha: 0.6),
@@ -973,13 +974,13 @@ class _HomePageState extends ConsumerState<HomePage> {
         '${reminded > 0 ? ' $reminded ya recordado${reminded == 1 ? '' : 's'} hoy.' : ''}';
     final action = FilledButton.icon(
       onPressed: () => context.go('/payments?mode=pending'),
-      icon: const Icon(Icons.notifications_active_outlined, size: 16),
+      icon: const AppIcon(Icons.notifications_active_outlined, size: 16),
       label: const Text('Ver pendientes', style: TextStyle(fontSize: 12)),
       style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
     );
     final info = Row(
       children: [
-        Icon(Icons.notifications_active_outlined, size: 20, color: colors.info),
+        AppIcon(Icons.notifications_active_outlined, size: 20, color: colors.info),
         const SizedBox(width: AppSpace.md),
         Expanded(
           child: Column(
@@ -1082,7 +1083,7 @@ class _Panel extends StatelessWidget {
                     color: cs.primary.withValues(alpha: 0.10),
                     borderRadius: AppRadius.inputBorder,
                   ),
-                  child: Icon(icon, size: 19, color: cs.primary),
+                  child: AppIcon(icon, size: 19, color: cs.primary),
                 ),
                 const SizedBox(width: AppSpace.md),
                 Expanded(
@@ -1143,7 +1144,7 @@ class _Panel extends StatelessWidget {
                         ),
                       ),
                       const Spacer(),
-                      Icon(
+                      AppIcon(
                         Icons.arrow_forward_rounded,
                         size: 16,
                         color: onAction == null
@@ -1345,7 +1346,7 @@ class _OverduePanel extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.check_circle_outline_rounded, size: 18, color: colors.success),
+                  AppIcon(Icons.check_circle_outline_rounded, size: 18, color: colors.success),
                   const SizedBox(width: AppSpace.sm),
                   Text(
                     'Sin retrasos registrados',
@@ -1449,7 +1450,7 @@ class _KpiCard extends StatelessWidget {
               color: color.withValues(alpha: 0.12),
               borderRadius: AppRadius.inputBorder,
             ),
-            child: Icon(icon, size: 19, color: color),
+            child: AppIcon(icon, size: 19, color: color),
           ),
           const SizedBox(width: AppSpace.md),
           Expanded(
@@ -1664,7 +1665,7 @@ class _PromotePanel extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.check_circle_outline_rounded,
+                  AppIcon(Icons.check_circle_outline_rounded,
                       size: 18, color: colors.success),
                   const SizedBox(width: AppSpace.sm),
                   Text(
@@ -1810,7 +1811,7 @@ class _ReceiptHistoryPanel extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.outbox_outlined,
+                  AppIcon(Icons.outbox_outlined,
                       size: 18, color: cs.onSurfaceVariant),
                   const SizedBox(width: AppSpace.sm),
                   Text(
@@ -1851,7 +1852,7 @@ class _ReceiptHistoryPanel extends StatelessWidget {
                               color: accent.withValues(alpha: 0.12),
                               borderRadius: AppRadius.inputBorder,
                             ),
-                            child: Icon(
+                            child: AppIcon(
                               isPrint
                                   ? Icons.print_outlined
                                   : Icons.mark_email_read_outlined,

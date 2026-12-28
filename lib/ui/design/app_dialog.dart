@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Marco visual de cualquier diálogo de la app.
 ///
@@ -59,7 +60,7 @@ class AppDialogFrame extends StatelessWidget {
                 color: foreground.withValues(alpha: 0.18),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, size: 21, color: foreground),
+              child: AppIcon(icon, size: 21, color: foreground),
             ),
             const SizedBox(width: 12),
           ],
@@ -387,7 +388,7 @@ class _AppFormDialogState extends State<_AppFormDialog> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.error_outline, size: 18, color: colors.danger),
+                AppIcon(Icons.error_outline, size: 18, color: colors.danger),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(

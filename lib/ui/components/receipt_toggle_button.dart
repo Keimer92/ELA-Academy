@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
+import '../design/app_icons.dart';
 
 class ReceiptToggleButton extends ConsumerStatefulWidget {
   const ReceiptToggleButton({super.key});
@@ -69,7 +70,7 @@ class _ReceiptToggleButtonState extends ConsumerState<ReceiptToggleButton> {
                       ? theme.colorScheme.primaryContainer.withValues(alpha: 0.47)
                       : theme.colorScheme.onSurface.withValues(alpha: 0.04),
                 ),
-                child: Icon(Icons.receipt_long_outlined, size: 18, color: color),
+                child: AppIcon(Icons.receipt_long_outlined, size: 18, color: color),
               ),
             ),
             if (_enabled)

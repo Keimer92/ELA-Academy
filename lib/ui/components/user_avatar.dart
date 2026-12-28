@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/avatar_store.dart';
 import 'selfie_camera_page.dart';
+import '../design/app_icons.dart';
 
 /// Resuelve el valor guardado por [AvatarStore] a un `ImageProvider`:
 /// - `data:image/...` → imagen subida, guardada en base64 (sincroniza).
@@ -174,7 +175,7 @@ Future<String?> showAvatarPicker(
                           color: cs.onPrimary.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(13),
                         ),
-                        child: Icon(Icons.face_retouching_natural,
+                        child: AppIcon(Icons.face_retouching_natural,
                             size: 21, color: cs.onPrimary),
                       ),
                       const SizedBox(width: 12),
@@ -280,7 +281,7 @@ Future<String?> showAvatarPicker(
                                 Navigator.of(ctx).pop(shot);
                               }
                             },
-                            icon: const Icon(Icons.photo_camera_outlined,
+                            icon: const AppIcon(Icons.photo_camera_outlined,
                                 size: 17),
                             label: const Text('Tomar selfie'),
                             style: FilledButton.styleFrom(
@@ -299,7 +300,7 @@ Future<String?> showAvatarPicker(
                               Navigator.of(ctx).pop(path);
                             }
                           },
-                          icon: const Icon(Icons.upload_file_outlined,
+                          icon: const AppIcon(Icons.upload_file_outlined,
                               size: 17),
                           label: const Text('Subir imagen'),
                           style: OutlinedButton.styleFrom(
@@ -312,7 +313,7 @@ Future<String?> showAvatarPicker(
                         if (allowClear && current != null && current.isNotEmpty)
                           TextButton.icon(
                             onPressed: () => Navigator.of(ctx).pop(''),
-                            icon: Icon(Icons.delete_outline_rounded,
+                            icon: AppIcon(Icons.delete_outline_rounded,
                                 size: 16, color: cs.error),
                             label: Text(
                               'Quitar avatar',

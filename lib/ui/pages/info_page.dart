@@ -8,6 +8,7 @@ import '../components/update_dialog.dart';
 import '../design/app_card.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 class InfoPage extends StatelessWidget {
   const InfoPage({super.key});
@@ -208,7 +209,7 @@ class _GlassChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: Colors.white),
+          AppIcon(icon, size: 14, color: Colors.white),
           const SizedBox(width: 6),
           Text(
             label,
@@ -336,7 +337,7 @@ class _StatCard extends StatelessWidget {
               color: cs.primary.withValues(alpha: 0.10),
               borderRadius: AppRadius.inputBorder,
             ),
-            child: Icon(stat.icon, size: 22, color: cs.primary),
+            child: AppIcon(stat.icon, size: 22, color: cs.primary),
           ),
           const SizedBox(width: AppSpace.md),
           Expanded(
@@ -403,7 +404,7 @@ class _TechSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.layers_outlined, size: 20, color: theme.colorScheme.primary),
+            AppIcon(Icons.layers_outlined, size: 20, color: theme.colorScheme.primary),
             const SizedBox(width: AppSpace.sm),
             Text(
               'Tecnologías',
@@ -454,7 +455,7 @@ class _TechCard extends StatelessWidget {
               color: cs.primary.withValues(alpha: 0.10),
               borderRadius: AppRadius.inputBorder,
             ),
-            child: Icon(tech.icon, size: 20, color: cs.primary),
+            child: AppIcon(tech.icon, size: 20, color: cs.primary),
           ),
           const SizedBox(height: AppSpace.md),
           Text(
@@ -488,7 +489,7 @@ class _Credits extends StatelessWidget {
     return AppCard(
       child: Column(
         children: [
-          Icon(Icons.favorite_rounded, size: 20, color: cs.primary),
+          AppIcon(Icons.favorite_rounded, size: 20, color: cs.primary),
           const SizedBox(height: AppSpace.sm),
           Text(
             'Hecho por Pedro Luis Barrera Arostegui (Keimer)',
@@ -595,7 +596,7 @@ class _UpdatesCardState extends State<_UpdatesCard> {
             color: cs.primary.withValues(alpha: 0.10),
             borderRadius: AppRadius.inputBorder,
           ),
-          child: Icon(
+          child: AppIcon(
             Icons.system_update_alt_rounded,
             size: 20,
             color: cs.primary,

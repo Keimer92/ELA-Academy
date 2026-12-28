@@ -2,6 +2,7 @@ import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/avatar_store.dart';
+import '../design/app_icons.dart';
 
 /// Abre una cámara dentro de la app (frontal si existe) para tomar un selfie.
 /// Devuelve el avatar comprimido como data URI base64, o `null` si se cancela.
@@ -152,7 +153,7 @@ class _SelfieCameraPageState extends State<SelfieCameraPage> {
               child: IconButton(
                 tooltip: 'Volver',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
+                icon: const AppIcon(Icons.close_rounded, color: Colors.white),
               ),
             ),
             if (controller != null && _error == null)
@@ -179,7 +180,7 @@ class _SelfieCameraPageState extends State<SelfieCameraPage> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(
+                          : const AppIcon(
                               Icons.camera_alt_rounded,
                               color: Colors.white,
                               size: 32,

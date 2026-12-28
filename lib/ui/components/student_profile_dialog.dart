@@ -4,6 +4,7 @@ import '../../database/database.dart';
 import '../../services/billing_config.dart';
 import '../../utils/date_format.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 const _monthNames = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -343,7 +344,7 @@ class _StudentProfileDialogState extends State<_StudentProfileDialog> {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    avatar: Icon(
+                                    avatar: AppIcon(
                                       _tabs[i].$1,
                                       size: 15,
                                       color: _tab == i
@@ -474,7 +475,7 @@ class _StudentProfileDialogState extends State<_StudentProfileDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 34, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
+          AppIcon(icon, size: 34, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
           const SizedBox(height: 8),
           Text(
             text,
@@ -783,7 +784,7 @@ class _StudentProfileDialogState extends State<_StudentProfileDialog> {
           _card(context, [
             Row(
               children: [
-                Icon(
+                AppIcon(
                   switch (a['status']) {
                     'present' => Icons.check_circle_outline_rounded,
                     'absent' => Icons.cancel_outlined,

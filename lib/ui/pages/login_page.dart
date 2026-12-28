@@ -15,6 +15,7 @@ import '../components/password_changed_dialog.dart';
 import '../components/user_avatar.dart';
 import '../design/app_dialog.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -236,7 +237,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                           CircleAvatar(
                             radius: 26,
                             backgroundColor: theme.colorScheme.primaryContainer,
-                            child: Icon(Icons.person_outline,
+                            child: AppIcon(Icons.person_outline,
                                 size: 26, color: theme.colorScheme.primary),
                           )
                         else
@@ -248,7 +249,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => const CircleAvatar(
                                 radius: 26,
-                                child: Icon(Icons.person_outline, size: 26),
+                                child: AppIcon(Icons.person_outline, size: 26),
                               ),
                             ),
                           ),
@@ -262,7 +263,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                               setD(() => selectedAvatar =
                                   picked.isEmpty ? null : picked);
                             },
-                            icon: const Icon(Icons.face_retouching_natural, size: 18),
+                            icon: const AppIcon(Icons.face_retouching_natural, size: 18),
                             label: Text(
                               selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
                               style: const TextStyle(fontSize: 13),
@@ -277,7 +278,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       autofocus: true,
                       decoration: const InputDecoration(
                         labelText: 'Nombre',
-                        prefixIcon: Icon(Icons.person_outline),
+                        prefixIcon: AppIcon(Icons.person_outline),
                       ),
                       onChanged: (v) {
                         if (usernameTouched) return;
@@ -294,7 +295,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       decoration: const InputDecoration(
                         labelText: 'Usuario',
                         helperText: 'Con este usuario iniciarás sesión.',
-                        prefixIcon: Icon(Icons.account_circle_outlined),
+                        prefixIcon: AppIcon(Icons.account_circle_outlined),
                       ),
                       onChanged: (_) => usernameTouched = true,
                     ),
@@ -305,9 +306,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       decoration: InputDecoration(
                         labelText: 'Contraseña',
                         helperText: 'Mínimo 6 caracteres',
-                        prefixIcon: const Icon(Icons.lock_outline),
+                        prefixIcon: const AppIcon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          icon: Icon(obscure
+                          icon: AppIcon(obscure
                               ? Icons.visibility_off
                               : Icons.visibility),
                           onPressed: () => setD(() => obscure = !obscure),
@@ -320,7 +321,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                       obscureText: obscure,
                       decoration: const InputDecoration(
                         labelText: 'Confirmar contraseña',
-                        prefixIcon: Icon(Icons.lock_outline),
+                        prefixIcon: AppIcon(Icons.lock_outline),
                       ),
                     ),
                     if (error != null) ...[
@@ -569,7 +570,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                     helperText: 'Mínimo 6 caracteres',
                     isDense: true,
                     suffixIcon: IconButton(
-                      icon: Icon(obscure ? Icons.visibility_off : Icons.visibility),
+                      icon: AppIcon(obscure ? Icons.visibility_off : Icons.visibility),
                       onPressed: () => setD(() => obscure = !obscure),
                     ),
                   ),
@@ -723,7 +724,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                   decoration: InputDecoration(
                     labelText: 'Usuario',
                     prefixIcon: _selectedUserRecord == null
-                        ? const Icon(Icons.person_outline)
+                        ? const AppIcon(Icons.person_outline)
                         : Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: UserAvatar(
@@ -803,9 +804,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
                     obscureText: _obscure,
                     decoration: InputDecoration(
                       labelText: 'Contraseña',
-                      prefixIcon: const Icon(Icons.lock_outline),
+                      prefixIcon: const AppIcon(Icons.lock_outline),
                       suffixIcon: IconButton(
-                        icon: Icon(_obscure
+                        icon: AppIcon(_obscure
                             ? Icons.visibility_off
                             : Icons.visibility),
                         onPressed: () => setState(() => _obscure = !_obscure),
@@ -1312,7 +1313,7 @@ class _FeatureChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.90)),
+        AppIcon(icon, size: 15, color: Colors.white.withValues(alpha: 0.90)),
         const SizedBox(width: 6),
         Text(
           label,
@@ -1346,7 +1347,7 @@ class _Feature extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
             ),
-            child: Icon(icon, size: 17, color: Colors.white),
+            child: AppIcon(icon, size: 17, color: Colors.white),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1377,7 +1378,7 @@ class _Logo extends StatelessWidget {
     final image = Image.asset(
       'assets/icons/English ELA Academy Icon.png',
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => Icon(
+      errorBuilder: (_, _, _) => AppIcon(
         Icons.school_rounded,
         size: size * 0.55,
         color: Theme.of(context).colorScheme.primary,
@@ -1445,7 +1446,7 @@ class _InlineError extends StatelessWidget {
               color: colors.danger.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(Icons.error_outline_rounded,
+            child: AppIcon(Icons.error_outline_rounded,
                 size: 18, color: colors.danger),
           ),
           const SizedBox(width: 10),

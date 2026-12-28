@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/logo_store.dart';
+import 'app_icons.dart';
 import 'app_tokens.dart';
 import 'sidebar_effect.dart';
 
@@ -154,6 +155,7 @@ class AppRailItem extends StatelessWidget {
     required this.selected,
     required this.showLabel,
     required this.onTap,
+    this.iconAsset,
     this.style = AppNavStyle.standard,
     this.activeStyle = NavActiveStyle.bar,
     this.showSurface = true,
@@ -161,6 +163,7 @@ class AppRailItem extends StatelessWidget {
 
   final IconData icon;
   final IconData selectedIcon;
+  final String? iconAsset;
   final String label;
   final bool selected;
   final bool showLabel;
@@ -203,11 +206,17 @@ class AppRailItem extends StatelessWidget {
         selected ? cs.primary : cs.onSurfaceVariant,
     };
 
-    final iconWidget = Icon(
-      selected ? selectedIcon : icon,
-      size: style.iconSize,
-      color: fg,
-    );
+    final iconWidget = iconAsset != null
+        ? ColorIconAsset(
+            iconAsset!,
+            size: style.iconSize + 4,
+            opacity: selected ? 1 : 0.88,
+          )
+        : AppIcon(
+            selected ? selectedIcon : icon,
+            size: style.iconSize,
+            color: fg,
+          );
 
     Widget iconArea = iconWidget;
     if (activeStyle == NavActiveStyle.card && selected) {
@@ -399,11 +408,13 @@ class AppDrawerItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.iconAsset,
     this.activeStyle = NavActiveStyle.bar,
   });
 
   final IconData icon;
   final IconData selectedIcon;
+  final String? iconAsset;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -422,7 +433,13 @@ class AppDrawerItem extends StatelessWidget {
     };
     final radius = BorderRadius.circular(12);
 
-    final iconWidget = Icon(selected ? selectedIcon : icon, size: 20, color: fg);
+    final iconWidget = iconAsset != null
+        ? ColorIconAsset(
+            iconAsset!,
+            size: 24,
+            opacity: selected ? 1 : 0.88,
+          )
+        : AppIcon(selected ? selectedIcon : icon, size: 20, color: fg);
     Widget leading = iconWidget;
     if (activeStyle == NavActiveStyle.card && selected) {
       leading = Container(
@@ -470,7 +487,7 @@ class AppDrawerItem extends StatelessWidget {
           ),
         ),
         if (selected && activeStyle == NavActiveStyle.classic)
-          Icon(Icons.chevron_right_rounded, size: 17, color: cs.primary),
+          AppIcon(Icons.chevron_right_rounded, size: 17, color: cs.primary),
         if (selected && activeStyle == NavActiveStyle.minimal)
           Container(
             width: 6,
@@ -589,7 +606,7 @@ class AppBrandMark extends StatelessWidget {
   final bool withShadow;
 
   Widget _defaultIcon() =>
-      Icon(icon, color: Colors.white, size: iconSize ?? size * 0.55);
+      AppIcon(icon, color: Colors.white, size: iconSize ?? size * 0.55);
 
   @override
   Widget build(BuildContext context) {

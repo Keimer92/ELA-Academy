@@ -4,6 +4,7 @@ import '../../services/activation_service.dart';
 import '../design/app_dialog.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Diálogo de activación de licencia. Devuelve `true` si se activó.
 class ActivationDialog extends StatefulWidget {
@@ -76,7 +77,7 @@ class _ActivationDialogState extends State<ActivationDialog> {
             textCapitalization: TextCapitalization.characters,
             decoration: const InputDecoration(
               labelText: 'Clave de activación',
-              prefixIcon: Icon(Icons.vpn_key_outlined, size: 19),
+              prefixIcon: AppIcon(Icons.vpn_key_outlined, size: 19),
             ),
             onSubmitted: (_) => _activate(),
           ),

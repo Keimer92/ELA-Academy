@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../design/app_icons.dart';
 
 /// Visor de recibo como card modal (escritorio y Android). Mantiene la firma
 /// `showReceiptViewer<T>(context, {title, receipt, actions})`.
@@ -104,7 +105,7 @@ class _ReceiptViewerDialog extends StatelessWidget {
                           color: cs.onPrimary.withValues(alpha: 0.24),
                         ),
                       ),
-                      child: Icon(Icons.receipt_long_rounded,
+                      child: AppIcon(Icons.receipt_long_rounded,
                           size: 22, color: cs.onPrimary),
                     ),
                     const SizedBox(width: 13),
@@ -146,7 +147,7 @@ class _ReceiptViewerDialog extends StatelessWidget {
                         child: SizedBox(
                           width: 36,
                           height: 36,
-                          child: Icon(Icons.close_rounded,
+                          child: AppIcon(Icons.close_rounded,
                               size: 19, color: cs.onPrimary),
                         ),
                       ),
@@ -166,7 +167,7 @@ class _ReceiptViewerDialog extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.zoom_in_rounded,
+                          AppIcon(Icons.zoom_in_rounded,
                               size: 14, color: cs.onPrimary),
                           const SizedBox(width: 5),
                           Text(

@@ -27,6 +27,7 @@ import '../design/app_page_header.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
+import '../design/app_icons.dart';
 
 extension _FirstOrNull<T> on List<T> {
   T? firstWhereOrNull(bool Function(T) test) {
@@ -1258,7 +1259,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                   : 'Error: No se pudo imprimir');
                             }
                           },
-                    icon: const Icon(Icons.print_outlined, size: 17),
+                    icon: const AppIcon(Icons.print_outlined, size: 17),
                     label: Text(sending ? 'Enviando...' : 'Imprimir'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 44),
@@ -1465,7 +1466,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.info_outline_rounded,
+                      AppIcon(Icons.info_outline_rounded,
                           size: 18, color: colors.info),
                       const SizedBox(width: 10),
                       Expanded(
@@ -1494,7 +1495,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           Navigator.of(ctx).pop();
                           _openEditModal(payment!);
                         },
-                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        icon: const AppIcon(Icons.edit_outlined, size: 16),
                         label: const Text('Editar'),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 42),
@@ -1512,7 +1513,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           Navigator.of(ctx).pop();
                           _showReceiptDialog(payment!);
                         },
-                        icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                        icon: const AppIcon(Icons.receipt_long_outlined, size: 16),
                         label: const Text('Ver recibo'),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 42),
@@ -1551,7 +1552,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     Navigator.of(ctx).pop();
                     _deletePaymentFlow(payment!);
                   },
-                  icon: Icon(Icons.delete_outline_rounded,
+                  icon: AppIcon(Icons.delete_outline_rounded,
                       size: 16, color: colors.danger),
                   label: Text('Eliminar pago',
                       style: TextStyle(color: colors.danger, fontSize: 12.5)),
@@ -1562,7 +1563,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                     Navigator.of(ctx).pop();
                     _handleExemption(student.id, monthIdx);
                   },
-                  icon: Icon(Icons.block, size: 16, color: colors.warning),
+                  icon: AppIcon(Icons.block, size: 16, color: colors.warning),
                   label: const Text('Quitar exoneración'),
                   style: FilledButton.styleFrom(
                     backgroundColor: colors.warningSurface,
@@ -1584,7 +1585,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             await toggleExemption(student.id, month, _year);
                             if (mounted) _load();
                           },
-                          icon: const Icon(Icons.block, size: 16),
+                          icon: const AppIcon(Icons.block, size: 16),
                           label: const Text('Exonerar'),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(0, 42),
@@ -1604,7 +1605,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                           _openPaymentModal(student,
                               defaultMonthIdx: monthIdx, singleMonth: true);
                         },
-                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        icon: const AppIcon(Icons.payments_outlined, size: 16),
                         label: const Text('Pagar'),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 42),
@@ -1781,7 +1782,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                 amountCtrl.clear();
                                 setDialogState(() {});
                               },
-                        icon: Icon(
+                        icon: AppIcon(
                           _editingExpenseId != null
                               ? Icons.check_rounded
                               : Icons.add_rounded,
@@ -1850,7 +1851,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13)),
                               IconButton(
-                                icon: const Icon(Icons.edit_outlined, size: 16),
+                                icon: const AppIcon(Icons.edit_outlined, size: 16),
                                 onPressed: () {
                                   conceptCtrl.text = e.concept;
                                   amountCtrl.text = e.amount.toStringAsFixed(2);
@@ -1863,7 +1864,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                 visualDensity: VisualDensity.compact,
                               ),
                               IconButton(
-                                icon: Icon(Icons.delete_outline_rounded,
+                                icon: AppIcon(Icons.delete_outline_rounded,
                                     size: 17, color: colors.danger),
                                 onPressed: () async {
                                   final ok = await ConfirmDialog.show(context,
@@ -2168,7 +2169,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                 color: color.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 15, color: color),
+              child: AppIcon(icon, size: 15, color: color),
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -2220,7 +2221,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           children: [
             Row(
               children: [
-                Icon(icon, size: 13, color: color),
+                AppIcon(icon, size: 13, color: color),
                 const SizedBox(width: 3),
                 Expanded(
                   child: Text(
@@ -2279,7 +2280,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
+              const AppIcon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
               const SizedBox(width: 5),
               Text(
                 'Exonerar meses',
@@ -2324,7 +2325,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: color),
+            AppIcon(icon, size: 16, color: color),
             const SizedBox(width: 6),
             Text(
               label,
@@ -2387,7 +2388,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         child: SizedBox(
           width: side,
           height: side,
-          child: Icon(
+          child: AppIcon(
             icon,
             size: 20,
             color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.3),
@@ -2427,10 +2428,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       controller: _searchCtrl,
       decoration: InputDecoration(
         hintText: 'Buscar...',
-        prefixIcon: const Icon(Icons.search, size: 18),
+        prefixIcon: const AppIcon(Icons.search, size: 18),
         suffixIcon: _query.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.clear, size: 16),
+                icon: const AppIcon(Icons.clear, size: 16),
                 onPressed: () { _searchCtrl.clear(); setState(() => _query = ''); },
               )
             : null,
@@ -2601,7 +2602,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                             width: 28,
                             height: 28,
                             child: IconButton(
-                              icon: const Icon(Icons.payments_outlined, size: 16),
+                              icon: const AppIcon(Icons.payments_outlined, size: 16),
                               tooltip: 'Cobrar',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -2685,7 +2686,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               children: [
                 if (isMobile)
                   IconButton(
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const AppIcon(Icons.arrow_back),
                     onPressed: () => setState(() => _selectedStudentId = null),
                     tooltip: 'Volver a lista',
                   ),
@@ -2723,7 +2724,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                         student,
                         defaultMonthIdx: _defaultPaymentMonthIdx(student.id),
                       ),
-                      icon: const Icon(Icons.add, size: 16),
+                      icon: const AppIcon(Icons.add, size: 16),
                       label: const Text('Registrar pago', style: TextStyle(fontSize: 12)),
                       style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
                     ),
@@ -2848,7 +2849,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(statusIcon, size: 14, color: statusColor),
+                                  AppIcon(statusIcon, size: 14, color: statusColor),
                                   const SizedBox(width: 4),
                                   Text(
                                     statusLabel,
@@ -2898,7 +2899,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                     ),
                                   ),
                                   const SizedBox(width: 2),
-                                  Icon(
+                                  AppIcon(
                                     Icons.chevron_right,
                                     size: 16,
                                     color: theme
@@ -3091,7 +3092,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         children: [
           Row(
             children: [
-              Icon(icon, size: compact ? 13 : 16, color: color),
+              AppIcon(icon, size: compact ? 13 : 16, color: color),
               SizedBox(width: compact ? 4 : 6),
               Flexible(
                 child: Text(
@@ -3652,7 +3653,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       ),
       child: Row(
         children: [
-          Icon(Icons.notifications_active_outlined,
+          AppIcon(Icons.notifications_active_outlined,
               size: 18, color: colors.info),
           const SizedBox(width: 10),
           Expanded(
@@ -3793,7 +3794,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.check_circle, size: 44, color: _colors.success),
+                AppIcon(Icons.check_circle, size: 44, color: _colors.success),
                 const SizedBox(height: 10),
                 Text(
                   'No hay estudiantes con este nivel de retraso',
@@ -3953,7 +3954,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       onPressed: overdue.isEmpty
           ? null
           : () => _openPaymentModal(student, allPending: true),
-      icon: const Icon(Icons.done_all, size: 16),
+      icon: const AppIcon(Icons.done_all, size: 16),
       label: const Text('Cobrar todos', style: TextStyle(fontSize: 12)),
     );
 
@@ -3970,7 +3971,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             children: [
               if (isMobile)
                 IconButton(
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const AppIcon(Icons.arrow_back),
                   onPressed: () => setState(() => _selectedStudentId = null),
                   tooltip: 'Volver a la lista',
                 ),
@@ -4066,7 +4067,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                       ),
                       child: Row(
                         children: [
-                          Icon(
+                          AppIcon(
                             isAdv ? Icons.schedule : Icons.radio_button_unchecked,
                             size: 16,
                             color: accent.withValues(alpha: 0.5),
@@ -4282,7 +4283,7 @@ class _ModernCardDialog extends StatelessWidget {
                               color: cs.onPrimary.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(13),
                             ),
-                            child: Icon(icon, size: 21, color: cs.onPrimary),
+                            child: AppIcon(icon, size: 21, color: cs.onPrimary),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -4490,7 +4491,7 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
                               color: cs.onPrimary.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(13),
                             ),
-                            child: Icon(Icons.payments_rounded,
+                            child: AppIcon(Icons.payments_rounded,
                                 size: 21, color: cs.onPrimary),
                           ),
                           const SizedBox(width: 12),
@@ -4619,7 +4620,7 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.warning_amber_rounded,
+                              AppIcon(Icons.warning_amber_rounded,
                                   size: 16, color: colors.warning),
                               const SizedBox(width: 8),
                               Expanded(
@@ -4653,7 +4654,7 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
                           labelText: 'Fecha de pago',
                           isDense: true,
                           border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.calendar_today, size: 16),
+                          prefixIcon: AppIcon(Icons.calendar_today, size: 16),
                           contentPadding: EdgeInsets.symmetric(
                               horizontal: 12, vertical: 11),
                         ),
@@ -4714,7 +4715,7 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
                                       child: CircularProgressIndicator(
                                           strokeWidth: 2),
                                     )
-                                  : const Icon(Icons.check_rounded, size: 18),
+                                  : const AppIcon(Icons.check_rounded, size: 18),
                               label: Text(
                                   _submitting ? 'Guardando...' : 'Registrar pago'),
                               style: FilledButton.styleFrom(
@@ -4914,7 +4915,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                               color: cs.onPrimary.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(13),
                             ),
-                            child: Icon(
+                            child: AppIcon(
                               isEditing
                                   ? Icons.edit_rounded
                                   : Icons.payments_rounded,
@@ -5019,7 +5020,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                               ),
                               child: Row(
                                 children: [
-                                  Icon(Icons.calendar_month_outlined,
+                                  AppIcon(Icons.calendar_month_outlined,
                                       size: 16, color: cs.primary),
                                   const SizedBox(width: 8),
                                   Expanded(
@@ -5082,7 +5083,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                                           ),
                                           child: Row(
                                             children: [
-                                              Icon(
+                                              AppIcon(
                                                 checked
                                                     ? Icons.check_circle_rounded
                                                     : Icons.circle_outlined,
@@ -5164,7 +5165,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                             ),
                             child: Row(
                               children: [
-                                Icon(Icons.warning_amber_rounded,
+                                AppIcon(Icons.warning_amber_rounded,
                                     size: 16, color: colors.warning),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -5198,7 +5199,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                             labelText: 'Fecha de pago',
                             isDense: true,
                             border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.calendar_today, size: 16),
+                            prefixIcon: AppIcon(Icons.calendar_today, size: 16),
                             contentPadding: EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 11),
                           ),
@@ -5276,7 +5277,7 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                                         height: 14,
                                         child: CircularProgressIndicator(strokeWidth: 2),
                                       )
-                                    : const Icon(Icons.check_rounded, size: 18),
+                                    : const AppIcon(Icons.check_rounded, size: 18),
                                 label: Text(
                                   _submitting
                                       ? 'Guardando...'
@@ -5408,12 +5409,12 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
             segments: const [
               ButtonSegment(
                 value: false,
-                icon: Icon(Icons.block_outlined, size: 15),
+                icon: AppIcon(Icons.block_outlined, size: 15),
                 label: Text('Exonerar'),
               ),
               ButtonSegment(
                 value: true,
-                icon: Icon(Icons.lock_open_rounded, size: 15),
+                icon: AppIcon(Icons.lock_open_rounded, size: 15),
                 label: Text('Quitar exoneración'),
               ),
             ],
@@ -5445,7 +5446,7 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      AppIcon(
                         _allSelected
                             ? Icons.check_circle_rounded
                             : Icons.circle_outlined,
@@ -5500,7 +5501,7 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              AppIcon(
                                 checked
                                     ? Icons.check_circle_rounded
                                     : Icons.circle_outlined,
@@ -5552,7 +5553,7 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline_rounded,
+                  AppIcon(Icons.info_outline_rounded,
                       size: 16, color: cs.primary),
                   const SizedBox(width: 8),
                   Expanded(
@@ -5599,7 +5600,7 @@ class _BulkExemptionDialogState extends State<_BulkExemptionDialog> {
                               remove: _remove,
                             ),
                           ),
-                  icon: Icon(
+                  icon: AppIcon(
                     _remove ? Icons.lock_open_rounded : Icons.block_outlined,
                     size: 17,
                   ),

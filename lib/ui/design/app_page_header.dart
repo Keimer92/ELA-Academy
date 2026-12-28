@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_tokens.dart';
+import './app_icons.dart';
 
 /// Cabecera estándar de página: título, subtítulo y acciones.
 ///
@@ -36,7 +37,7 @@ class AppPageHeader extends StatelessWidget {
               color: theme.colorScheme.primary.withValues(alpha: 0.10),
               borderRadius: AppRadius.inputBorder,
             ),
-            child: Icon(icon, size: 21, color: theme.colorScheme.primary),
+            child: AppIcon(icon, size: 21, color: theme.colorScheme.primary),
           ),
           const SizedBox(width: AppSpace.md),
         ],

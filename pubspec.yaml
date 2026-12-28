@@ -60,6 +60,7 @@ flutter:
   assets:
     - pubspec.yaml
     - assets/icons/
+    - assets/icons/color/
     - assets/avatars/
     - assets/avatars_formal/
     - assets/brand/

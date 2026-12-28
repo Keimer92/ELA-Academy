@@ -25,6 +25,7 @@ import '../design/app_row_actions.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
 import '../../utils/date_format.dart';
+import '../design/app_icons.dart';
 
 class _NameCapitalizer extends TextInputFormatter {
   @override
@@ -432,7 +433,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     inputFormatters: [_NameCapitalizer()],
                     decoration: const InputDecoration(
                       labelText: 'Nombre completo',
-                      prefixIcon: Icon(Icons.person_outline, size: 20),
+                      prefixIcon: AppIcon(Icons.person_outline, size: 20),
                     ),
                     validator: (v) => v == null || v.trim().isEmpty ? 'Requerido' : null,
                   ),
@@ -441,7 +442,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     controller: emailCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Correo electrónico',
-                      prefixIcon: Icon(Icons.email_outlined, size: 20),
+                      prefixIcon: AppIcon(Icons.email_outlined, size: 20),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -470,7 +471,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     },
                     decoration: const InputDecoration(
                       labelText: 'Fecha de nacimiento',
-                      prefixIcon: Icon(Icons.cake_outlined, size: 20),
+                      prefixIcon: AppIcon(Icons.cake_outlined, size: 20),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -493,7 +494,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     decoration: const InputDecoration(
                       labelText: 'Fecha de inscripción',
                       helperText: 'Desde este mes el sistema empieza a cobrar',
-                      prefixIcon: Icon(Icons.event_available_outlined, size: 20),
+                      prefixIcon: AppIcon(Icons.event_available_outlined, size: 20),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -505,7 +506,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     initialValue: _cursos.any((c) => c.id == cursoId) ? cursoId : null,
                     decoration: InputDecoration(
                       labelText: 'Curso',
-                      prefixIcon: const Icon(Icons.class_outlined, size: 20),
+                      prefixIcon: const AppIcon(Icons.class_outlined, size: 20),
                       helperText: modality == null
                           ? 'Sin curso: la modalidad la define el curso'
                           : 'Modalidad del curso: $modality',
@@ -547,7 +548,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         : null,
                     decoration: InputDecoration(
                       labelText: 'Profesor',
-                      prefixIcon: const Icon(Icons.school_outlined, size: 20),
+                      prefixIcon: const AppIcon(Icons.school_outlined, size: 20),
                       helperText: cursoId == null
                           ? 'Elige el curso para ver sus profesores'
                           : showAllTeachers
@@ -585,7 +586,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Row(
                           children: [
-                            Icon(
+                            AppIcon(
                               showAllTeachers
                                   ? Icons.check_box_rounded
                                   : Icons.check_box_outline_blank_rounded,
@@ -613,7 +614,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     initialValue: _levels.any((l) => l.name == level) ? level : null,
                     decoration: const InputDecoration(
                       labelText: 'Nivel *',
-                      prefixIcon: Icon(Icons.bar_chart_outlined, size: 20),
+                      prefixIcon: AppIcon(Icons.bar_chart_outlined, size: 20),
                       helperText: 'Por defecto, el nivel que lleva el profesor',
                     ),
                     items: _levels.map((l) => DropdownMenuItem(
@@ -630,7 +631,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     initialValue: ['Masculino', 'Femenino'].contains(gender) ? gender : null,
                     decoration: const InputDecoration(
                       labelText: 'Género',
-                      prefixIcon: Icon(Icons.people_outline, size: 20),
+                      prefixIcon: AppIcon(Icons.people_outline, size: 20),
                     ),
                     items: ['Masculino', 'Femenino'].map((g) => DropdownMenuItem(
                       value: g,
@@ -644,7 +645,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(Icons.history, size: 16, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                        AppIcon(Icons.history, size: 16, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                         const SizedBox(width: 8),
                         const Text('Historial de cursos',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -662,7 +663,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Row(
                           children: [
-                            Icon(
+                            AppIcon(
                               h.isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
                               size: 14,
                               color: h.isCurrent
@@ -697,7 +698,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(Icons.swap_horiz, size: 16, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                        AppIcon(Icons.swap_horiz, size: 16, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                         const SizedBox(width: 8),
                         const Text('Historial de profesores',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -715,7 +716,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Row(
                           children: [
-                            Icon(
+                            AppIcon(
                               h.isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
                               size: 14,
                               color: h.isCurrent
@@ -1355,7 +1356,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: theme.colorScheme.primary),
+          AppIcon(icon, size: 16, color: theme.colorScheme.primary),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1853,7 +1854,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.school_outlined, size: 15),
+                                    const AppIcon(Icons.school_outlined, size: 15),
                                     const SizedBox(width: 6),
                                     Expanded(child: Text(teacherDisplay(e.key), style: const TextStyle(fontSize: 13))),
                                     Text('${e.value}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
@@ -2409,7 +2410,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                             if (!_isStaff) ...[
                               OutlinedButton.icon(
                                 onPressed: _downloadTemplate,
-                                icon: const Icon(Icons.description_outlined, size: 16),
+                                icon: const AppIcon(Icons.description_outlined, size: 16),
                                 label: const Text('Plantilla', style: TextStyle(fontSize: 11)),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -2418,7 +2419,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                               ),
                               OutlinedButton.icon(
                                 onPressed: _triggerFileImport,
-                                icon: const Icon(Icons.file_upload_outlined, size: 16),
+                                icon: const AppIcon(Icons.file_upload_outlined, size: 16),
                                 label: const Text('Importar', style: TextStyle(fontSize: 11)),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -2427,14 +2428,14 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                               ),
                               IconButton(
                                 onPressed: _showHelpModal,
-                                icon: const Icon(Icons.help_outline, size: 18),
+                                icon: const AppIcon(Icons.help_outline, size: 18),
                                 tooltip: 'Ayuda formato Excel',
                                 visualDensity: VisualDensity.compact,
                               ),
                             ],
                             FilledButton.icon(
                               onPressed: _create,
-                              icon: const Icon(Icons.add, size: 16),
+                              icon: const AppIcon(Icons.add, size: 16),
                               label: const Text('Nuevo', style: TextStyle(fontSize: 11)),
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -2456,10 +2457,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                             controller: _searchCtrl,
                             decoration: InputDecoration(
                               hintText: 'Buscar estudiante...',
-                              prefixIcon: const Icon(Icons.search, size: 20),
+                              prefixIcon: const AppIcon(Icons.search, size: 20),
                               suffixIcon: _query.isNotEmpty
                                   ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
+                                      icon: const AppIcon(Icons.clear, size: 18),
                                       onPressed: () {
                                         _searchCtrl.clear();
                                         setState(() => _query = '');
@@ -2477,24 +2478,24 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                         if (!_isStaff) ...[
                           OutlinedButton.icon(
                             onPressed: _downloadTemplate,
-                            icon: const Icon(Icons.description_outlined, size: 18),
+                            icon: const AppIcon(Icons.description_outlined, size: 18),
                             label: const Text('Plantilla', style: TextStyle(fontSize: 12)),
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton.icon(
                             onPressed: _triggerFileImport,
-                            icon: const Icon(Icons.file_upload_outlined, size: 18),
+                            icon: const AppIcon(Icons.file_upload_outlined, size: 18),
                             label: const Text('Importar', style: TextStyle(fontSize: 12)),
                           ),
                           IconButton(
                             onPressed: _showHelpModal,
-                            icon: const Icon(Icons.help_outline, size: 20),
+                            icon: const AppIcon(Icons.help_outline, size: 20),
                             tooltip: 'Ayuda formato Excel',
                           ),
                         ],
                         FilledButton.icon(
                           onPressed: _create,
-                          icon: const Icon(Icons.add, size: 18),
+                          icon: const AppIcon(Icons.add, size: 18),
                           label: const Text('Nuevo'),
                         ),
                       ],
@@ -2556,7 +2557,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             value: o.$1,
             child: Row(
               children: [
-                Icon(o.$3, size: 16, color: o.$4),
+                AppIcon(o.$3, size: 16, color: o.$4),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(o.$2, style: const TextStyle(fontSize: 13)),
@@ -2570,7 +2571,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                 ),
                 if (_statusFilter == o.$1) ...[
                   const SizedBox(width: 6),
-                  Icon(Icons.check, size: 16, color: theme.colorScheme.primary),
+                  AppIcon(Icons.check, size: 16, color: theme.colorScheme.primary),
                 ],
               ],
             ),
@@ -2588,7 +2589,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(current.$3, size: compact ? 14 : 16, color: current.$4),
+            AppIcon(current.$3, size: compact ? 14 : 16, color: current.$4),
             SizedBox(width: compact ? 5 : 8),
             Flexible(
               child: Text(
@@ -2602,7 +2603,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
               ),
             ),
             SizedBox(width: compact ? 2 : 4),
-            Icon(
+            AppIcon(
               Icons.expand_more,
               size: compact ? 16 : 18,
               color: theme.colorScheme.onSurfaceVariant,
@@ -2636,7 +2637,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.add, size: 14),
+                      AppIcon(Icons.add, size: 14),
                       SizedBox(width: 3),
                       Text('Nuevo', style: TextStyle(fontSize: 11)),
                     ],
@@ -2656,7 +2657,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       visualDensity: VisualDensity.compact,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Icon(Icons.description_outlined, size: 16),
+                    child: const AppIcon(Icons.description_outlined, size: 16),
                   ),
                 ),
               ),
@@ -2673,14 +2674,14 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       visualDensity: VisualDensity.compact,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Icon(Icons.file_upload_outlined, size: 16),
+                    child: const AppIcon(Icons.file_upload_outlined, size: 16),
                   ),
                 ),
               ),
               const SizedBox(width: 2),
               IconButton(
                 onPressed: _showHelpModal,
-                icon: const Icon(Icons.help_outline, size: 18),
+                icon: const AppIcon(Icons.help_outline, size: 18),
                 tooltip: 'Ayuda formato Excel',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
@@ -3138,25 +3139,25 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     final actions = <Widget>[
       OutlinedButton.icon(
         onPressed: _batchGraduate,
-        icon: const Icon(Icons.workspace_premium_outlined, size: 16),
+        icon: const AppIcon(Icons.workspace_premium_outlined, size: 16),
         label: const Text('Graduar'),
         style: OutlinedButton.styleFrom(foregroundColor: colors.info),
       ),
       OutlinedButton.icon(
         onPressed: _batchRetire,
-        icon: const Icon(Icons.exit_to_app_outlined, size: 16),
+        icon: const AppIcon(Icons.exit_to_app_outlined, size: 16),
         label: const Text('Retirar'),
         style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
       ),
       OutlinedButton.icon(
         onPressed: _batchReactivate,
-        icon: const Icon(Icons.undo_rounded, size: 16),
+        icon: const AppIcon(Icons.undo_rounded, size: 16),
         label: const Text('Reactivar'),
       ),
       if (!_isStaff)
         OutlinedButton.icon(
           onPressed: _batchTeacher,
-          icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+          icon: const AppIcon(Icons.swap_horiz_rounded, size: 16),
           label: const Text('Cambiar profesor'),
         ),
     ];

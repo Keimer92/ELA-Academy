@@ -21,6 +21,7 @@ import '../design/app_page_header.dart';
 import '../design/app_row_actions.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Staff/profesores: lista cerrada. Pagos y Configuración no se conceden nunca
 /// a una cuenta Staff (se comprueba en `AuthUser.hasPageAccess`).
@@ -165,7 +166,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
               padding: const EdgeInsets.only(bottom: AppSpace.xs),
               child: Row(
                 children: [
-                  Icon(
+                  AppIcon(
                     Icons.check_circle_outline_rounded,
                     size: 18,
                     color: theme.colorScheme.primary,
@@ -472,7 +473,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                         CircleAvatar(
                           radius: 26,
                           backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
-                          child: Icon(Icons.person_outline,
+                          child: AppIcon(Icons.person_outline,
                               size: 26, color: Theme.of(ctx).colorScheme.primary),
                         )
                       else
@@ -484,7 +485,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const CircleAvatar(
                               radius: 26,
-                              child: Icon(Icons.person_outline, size: 26),
+                              child: AppIcon(Icons.person_outline, size: 26),
                             ),
                           ),
                         ),
@@ -499,7 +500,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                               if (selectedAvatar != null) avatarError = null;
                             });
                           },
-                          icon: const Icon(Icons.face_retouching_natural, size: 18),
+                          icon: const AppIcon(Icons.face_retouching_natural, size: 18),
                           label: Text(selectedAvatar == null ? 'Elegir avatar *' : 'Cambiar avatar',
                               style: const TextStyle(fontSize: 13)),
                         ),
@@ -520,7 +521,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: Icon(Icons.person_outline)),
+                    decoration: const InputDecoration(labelText: 'Nombre', prefixIcon: AppIcon(Icons.person_outline)),
                     onChanged: (v) {
                       if (usernameTouched) return;
                       final text = v.trim();
@@ -537,7 +538,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                       labelText: 'Usuario (login)',
                       hintText: 'Se llena con el nombre',
                       helperText: 'Puedes cambiarlo si quieres personalizarlo.',
-                      prefixIcon: Icon(Icons.account_circle_outlined),
+                      prefixIcon: AppIcon(Icons.account_circle_outlined),
                     ),
                     onChanged: (v) {
                       usernameTouched = v.trim().isNotEmpty &&
@@ -560,7 +561,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                       decoration: const InputDecoration(
                         labelText: 'Correo electrónico',
                         hintText: 'ejemplo@correo.com',
-                        prefixIcon: Icon(Icons.email_outlined),
+                        prefixIcon: AppIcon(Icons.email_outlined),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -576,7 +577,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Dirección',
-                        prefixIcon: Icon(Icons.location_on_outlined),
+                        prefixIcon: AppIcon(Icons.location_on_outlined),
                       ),
                     ),
                   ],
@@ -584,7 +585,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                   DropdownButtonFormField<String>(
                     initialValue: selectedRole,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Rol', prefixIcon: Icon(Icons.badge_outlined)),
+                    decoration: const InputDecoration(labelText: 'Rol', prefixIcon: AppIcon(Icons.badge_outlined)),
                     items: const [
                       DropdownMenuItem(value: 'Administrador', child: Text('Administrador')),
                       DropdownMenuItem(value: 'Staff', child: Text('Staff')),
@@ -600,11 +601,11 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                     controller: passwordCtrl,
                     decoration: InputDecoration(
                       labelText: 'Contraseña inicial (requerida)',
-                      prefixIcon: const Icon(Icons.lock_outline),
+                      prefixIcon: const AppIcon(Icons.lock_outline),
                       errorText: passwordError,
                       suffixIcon: IconButton(
                         tooltip: obscurePassword ? 'Mostrar contraseña' : 'Ocultar contraseña',
-                        icon: Icon(
+                        icon: AppIcon(
                           obscurePassword
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
@@ -753,7 +754,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                         CircleAvatar(
                           radius: 26,
                           backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
-                          child: Icon(Icons.person_outline,
+                          child: AppIcon(Icons.person_outline,
                               size: 26, color: Theme.of(ctx).colorScheme.primary),
                         )
                       else
@@ -765,7 +766,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const CircleAvatar(
                               radius: 26,
-                              child: Icon(Icons.person_outline, size: 26),
+                              child: AppIcon(Icons.person_outline, size: 26),
                             ),
                           ),
                         ),
@@ -777,7 +778,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                             if (picked == null) return;
                             setDialogState(() => selectedAvatar = picked.isEmpty ? null : picked);
                           },
-                          icon: const Icon(Icons.face_retouching_natural, size: 18),
+                          icon: const AppIcon(Icons.face_retouching_natural, size: 18),
                           label: Text(selectedAvatar == null ? 'Elegir avatar' : 'Cambiar avatar',
                               style: const TextStyle(fontSize: 13)),
                         ),
@@ -789,7 +790,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Nombre',
-                      prefixIcon: const Icon(Icons.person_outline),
+                      prefixIcon: const AppIcon(Icons.person_outline),
                       errorText: nameError,
                     ),
                     onChanged: (v) {
@@ -808,7 +809,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                     decoration: const InputDecoration(
                       labelText: 'Usuario (login)',
                       helperText: 'Puedes cambiarlo si quieres personalizarlo.',
-                      prefixIcon: Icon(Icons.account_circle_outlined),
+                      prefixIcon: AppIcon(Icons.account_circle_outlined),
                     ),
                     onChanged: (v) {
                       usernameTouched = v.trim().isNotEmpty &&
@@ -836,7 +837,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                       keyboardType: TextInputType.emailAddress,
                       decoration: const InputDecoration(
                         labelText: 'Correo electrónico',
-                        prefixIcon: Icon(Icons.email_outlined),
+                        prefixIcon: AppIcon(Icons.email_outlined),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -852,7 +853,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Dirección',
-                        prefixIcon: Icon(Icons.location_on_outlined),
+                        prefixIcon: AppIcon(Icons.location_on_outlined),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -860,7 +861,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                   DropdownButtonFormField<String>(
                     initialValue: selectedRole,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Rol', prefixIcon: Icon(Icons.badge_outlined)),
+                    decoration: const InputDecoration(labelText: 'Rol', prefixIcon: AppIcon(Icons.badge_outlined)),
                     items: const [
                       DropdownMenuItem(value: 'Administrador', child: Text('Administrador')),
                       DropdownMenuItem(value: 'Staff', child: Text('Staff')),
@@ -875,7 +876,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(
+                        AppIcon(
                           Icons.verified_user_outlined,
                           size: 16,
                           color: AppColors.of(context).success,
@@ -927,7 +928,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Icon(Icons.help_outline, size: 18,
+                      AppIcon(Icons.help_outline, size: 18,
                           color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                       const SizedBox(width: 8),
                       const Text('Pregunta de seguridad',
@@ -1078,10 +1079,10 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                   controller: newCtrl,
                   decoration: InputDecoration(
                     labelText: 'Nueva contraseña',
-                    prefixIcon: const Icon(Icons.lock_reset_outlined, size: 19),
+                    prefixIcon: const AppIcon(Icons.lock_reset_outlined, size: 19),
                     errorText: newError,
                     suffixIcon: IconButton(
-                      icon: Icon(
+                      icon: AppIcon(
                         obscure
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
@@ -1151,7 +1152,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                     if (!_staffMode && !isMobile)
                       FilledButton.icon(
                         onPressed: _create,
-                        icon: const Icon(Icons.add_rounded, size: 18),
+                        icon: const AppIcon(Icons.add_rounded, size: 18),
                         label: const Text('Nuevo miembro'),
                       ),
                   ],
@@ -1169,7 +1170,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                               height: AppControlMetrics.controlHeight,
                               child: FilledButton.icon(
                                 onPressed: _create,
-                                icon: const Icon(Icons.add_rounded, size: 17),
+                                icon: const AppIcon(Icons.add_rounded, size: 17),
                                 label: const Text('Nuevo miembro', style: TextStyle(fontSize: 12.5)),
                                 style: FilledButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1210,7 +1211,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
       onChanged: (v) => setState(() => _query = v),
       decoration: const InputDecoration(
         hintText: 'Buscar por nombre o usuario',
-        prefixIcon: Icon(Icons.search_rounded, size: 20),
+        prefixIcon: AppIcon(Icons.search_rounded, size: 20),
         isDense: true,
       ),
     );
@@ -1421,7 +1422,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
           ),
           child: Row(
             children: [
-              Icon(Icons.people_outline_rounded, size: 16, color: cs.onSurfaceVariant),
+              AppIcon(Icons.people_outline_rounded, size: 16, color: cs.onSurfaceVariant),
               const SizedBox(width: 6),
               Text(
                 '${_visibleUsers.length} miembro${_visibleUsers.length != 1 ? 's' : ''}',
@@ -1619,7 +1620,7 @@ class _ModernCardDialog extends StatelessWidget {
                           color: cs.onPrimary.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(13),
                         ),
-                        child: Icon(icon, size: 21, color: cs.onPrimary),
+                        child: AppIcon(icon, size: 21, color: cs.onPrimary),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

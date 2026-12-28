@@ -15,6 +15,7 @@ import '../design/app_page_header.dart';
 import '../design/app_row_actions.dart';
 import '../design/app_snack.dart';
 import '../design/app_tokens.dart';
+import '../design/app_icons.dart';
 
 /// Niveles + Cursos en una sola pantalla.
 ///
@@ -538,7 +539,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Icon(
+                        AppIcon(
                           Icons.check_circle_outline,
                           size: 15,
                           color: AppColors.of(ctx).success,
@@ -825,7 +826,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                               ),
                               child: Row(
                                 children: [
-                                  Icon(
+                                  AppIcon(
                                     Icons.school_outlined,
                                     size: 16,
                                     color: Theme.of(ctx).colorScheme.primary,
@@ -968,7 +969,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                         TextField(
                           decoration: const InputDecoration(
                             hintText: 'Buscar estudiante…',
-                            prefixIcon: Icon(Icons.search, size: 18),
+                            prefixIcon: AppIcon(Icons.search, size: 18),
                             isDense: true,
                             border: InputBorder.none,
                           ),
@@ -1258,7 +1259,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: color),
+              AppIcon(icon, size: 15, color: color),
               const SizedBox(width: 6),
               Text(
                 label,
@@ -1301,7 +1302,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       ),
       child: Row(
         children: [
-          Icon(Icons.groups_outlined, size: 18, color: cs.onSurfaceVariant),
+          AppIcon(Icons.groups_outlined, size: 18, color: cs.onSurfaceVariant),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
@@ -1337,7 +1338,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             ),
             child: Row(
               children: [
-                Icon(Icons.layers_outlined, size: 18, color: cs.primary),
+                AppIcon(Icons.layers_outlined, size: 18, color: cs.primary),
                 const SizedBox(width: AppSpace.sm),
                 Text(
                   'Niveles',
@@ -1447,7 +1448,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
             ),
             child: Row(
               children: [
-                Icon(Icons.class_outlined, size: 18, color: cs.primary),
+                AppIcon(Icons.class_outlined, size: 18, color: cs.primary),
                 const SizedBox(width: AppSpace.sm),
                 Text(
                   'Cursos',
@@ -1555,7 +1556,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
         Tooltip(
           message:
               'Un curso dura $_durationYears años (ej. 2026-${2026 + _durationYears - 1}) y abarca los ${_levels.length} niveles',
-          child: Icon(
+          child: AppIcon(
             Icons.info_outline,
             size: 18,
             color: theme.colorScheme.onSurfaceVariant,
@@ -1628,7 +1629,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           Tooltip(
             message:
                 'Un curso dura $_durationYears años (ej. 2026-${2026 + _durationYears - 1}) y abarca los ${_levels.length} niveles',
-            child: Icon(
+            child: AppIcon(
               Icons.info_outline,
               size: 18,
               color: theme.colorScheme.onSurfaceVariant,
@@ -1745,7 +1746,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              AppIcon(
                                 Icons.person_outline,
                                 size: 11,
                                 color: colors.neutral,
@@ -1786,7 +1787,7 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
           ),
           if (compact)
             PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, size: 18),
+              icon: const AppIcon(Icons.more_vert, size: 18),
               tooltip: 'Acciones',
               onSelected: (v) {
                 switch (v) {
