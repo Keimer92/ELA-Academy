@@ -56,22 +56,7 @@ class _ReceiptToggleButtonState extends ConsumerState<ReceiptToggleButton> {
           children: [
             GestureDetector(
               onTap: _toggle,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: _enabled
-                        ? color.withValues(alpha: 0.35)
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.08),
-                  ),
-                  color: _enabled
-                      ? theme.colorScheme.primaryContainer.withValues(alpha: 0.47)
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.04),
-                ),
-                child: AppIcon(Icons.receipt_long_outlined, size: 18, color: color),
-              ),
+              child: AppIcon(Icons.receipt_long_outlined, size: 26, color: color),
             ),
             if (_enabled)
               Positioned(

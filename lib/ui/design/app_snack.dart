@@ -52,15 +52,7 @@ abstract final class AppSnack {
           backgroundColor: theme.colorScheme.surfaceContainerHigh,
           content: Row(
             children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: AppIcon(icon, size: 18, color: accent),
-              ),
+              AppIcon(icon, size: 22, color: accent),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Text(

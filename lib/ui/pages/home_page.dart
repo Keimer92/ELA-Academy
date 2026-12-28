@@ -696,15 +696,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: cs.primary.withValues(alpha: 0.10),
-                  borderRadius: AppRadius.inputBorder,
-                ),
-                child: AppIcon(Icons.search_rounded, size: 19, color: cs.primary),
-              ),
+              AppIcon(Icons.search_rounded, size: 26, color: cs.primary),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Column(
@@ -1076,15 +1068,7 @@ class _Panel extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: cs.primary.withValues(alpha: 0.10),
-                    borderRadius: AppRadius.inputBorder,
-                  ),
-                  child: AppIcon(icon, size: 19, color: cs.primary),
-                ),
+                AppIcon(icon, size: 26, color: cs.primary),
                 const SizedBox(width: AppSpace.md),
                 Expanded(
                   child: Column(
@@ -1443,15 +1427,7 @@ class _KpiCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpace.md + 2),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: AppRadius.inputBorder,
-            ),
-            child: AppIcon(icon, size: 19, color: color),
-          ),
+          AppIcon(icon, size: 27, color: color),
           const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
@@ -1845,21 +1821,13 @@ class _ReceiptHistoryPanel extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.12),
-                              borderRadius: AppRadius.inputBorder,
-                            ),
-                            child: AppIcon(
+                          AppIcon(
                               isPrint
                                   ? Icons.print_outlined
                                   : Icons.mark_email_read_outlined,
-                              size: 16,
+                              size: 23,
                               color: accent,
                             ),
-                          ),
                           const SizedBox(width: AppSpace.md),
                           Expanded(
                             child: Column(

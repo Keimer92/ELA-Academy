@@ -30,15 +30,7 @@ class AppPageHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (icon != null) ...[
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withValues(alpha: 0.10),
-              borderRadius: AppRadius.inputBorder,
-            ),
-            child: AppIcon(icon, size: 21, color: theme.colorScheme.primary),
-          ),
+          AppIcon(icon, size: 29, color: theme.colorScheme.primary),
           const SizedBox(width: AppSpace.md),
         ],
         Expanded(

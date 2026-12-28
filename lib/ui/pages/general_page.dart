@@ -1761,14 +1761,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               if (constraints.maxWidth >= 500) {
                 return Row(
                   children: [
-                    Container(
-                      width: 40, height: 40,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.error.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: AppIcon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
-                    ),
+                    AppIcon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 29),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
@@ -1800,14 +1793,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 40, height: 40,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.error.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: AppIcon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 22),
-                      ),
+                      AppIcon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 29),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -1867,15 +1853,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: t.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: AppIcon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
-                    ),
+                    AppIcon(icon, size: 26, color: t.colorScheme.onSurfaceVariant),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -1901,15 +1879,7 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: t.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: AppIcon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
-                        ),
+                        AppIcon(icon, size: 26, color: t.colorScheme.onSurfaceVariant),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -1951,19 +1921,11 @@ class _NavActiveStylePicker extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: AppIcon(
+              AppIcon(
                   Icons.touch_app_outlined,
-                  size: 18,
+                  size: 26,
                   color: cs.onSurfaceVariant,
                 ),
-              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -2134,19 +2096,11 @@ class _SidebarEffectPicker extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: AppIcon(
+              AppIcon(
                   Icons.palette_outlined,
-                  size: 18,
+                  size: 26,
                   color: cs.onSurfaceVariant,
                 ),
-              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -2394,15 +2348,7 @@ class _SectionTitle extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: t.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: AppIcon(icon, size: 18, color: t.colorScheme.onSurfaceVariant),
-          ),
+          AppIcon(icon, size: 26, color: t.colorScheme.onSurfaceVariant),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

@@ -330,15 +330,7 @@ class _StatCard extends StatelessWidget {
     return AppCard(
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.10),
-              borderRadius: AppRadius.inputBorder,
-            ),
-            child: AppIcon(stat.icon, size: 22, color: cs.primary),
-          ),
+          AppIcon(stat.icon, size: 32, color: cs.primary),
           const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
@@ -448,15 +440,7 @@ class _TechCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.10),
-              borderRadius: AppRadius.inputBorder,
-            ),
-            child: AppIcon(tech.icon, size: 20, color: cs.primary),
-          ),
+          AppIcon(tech.icon, size: 27, color: cs.primary),
           const SizedBox(height: AppSpace.md),
           Text(
             tech.name,
@@ -589,19 +573,11 @@ class _UpdatesCardState extends State<_UpdatesCard> {
 
     final info = Row(
       children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: cs.primary.withValues(alpha: 0.10),
-            borderRadius: AppRadius.inputBorder,
-          ),
-          child: AppIcon(
+        AppIcon(
             Icons.system_update_alt_rounded,
-            size: 20,
+            size: 29,
             color: cs.primary,
           ),
-        ),
         const SizedBox(width: AppSpace.md),
         Expanded(
           child: Column(

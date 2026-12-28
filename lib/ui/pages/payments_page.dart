@@ -2162,15 +2162,7 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: AppIcon(icon, size: 15, color: color),
-            ),
+            AppIcon(icon, size: 20, color: color),
             const SizedBox(width: 8),
             Flexible(
               child: Column(
@@ -4276,15 +4268,7 @@ class _ModernCardDialog extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: cs.onPrimary.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: AppIcon(icon, size: 21, color: cs.onPrimary),
-                          ),
+                          AppIcon(icon, size: 29, color: cs.onPrimary),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -4484,16 +4468,8 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: cs.onPrimary.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: AppIcon(Icons.payments_rounded,
-                                size: 21, color: cs.onPrimary),
-                          ),
+                          AppIcon(Icons.payments_rounded,
+                                size: 29, color: cs.onPrimary),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -4908,21 +4884,13 @@ class _PaymentFormDialogState extends State<_PaymentFormDialog> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: cs.onPrimary.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: AppIcon(
+                          AppIcon(
                               isEditing
                                   ? Icons.edit_rounded
                                   : Icons.payments_rounded,
-                              size: 21,
+                              size: 29,
                               color: cs.onPrimary,
                             ),
-                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(

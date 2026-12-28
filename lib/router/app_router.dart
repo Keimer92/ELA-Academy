@@ -883,19 +883,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              color: cs.primary.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: AppIcon(
+                          AppIcon(
                               Icons.verified_outlined,
-                              size: 14,
+                              size: 20,
                               color: cs.primary,
                             ),
-                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -975,15 +967,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: InkWell(
         onTap: _showThemePicker,
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-          ),
-          child: AppIcon(Icons.palette_outlined, size: 18, color: accent.light),
-        ),
+        child: AppIcon(Icons.palette_outlined, size: 24, color: accent.light),
       ),
     );
   }
@@ -1463,16 +1447,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ],
                     ),
                   ),
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: cs.onPrimary.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: AppIcon(Icons.check_rounded,
-                        size: 16, color: cs.onPrimary),
-                  ),
+                  AppIcon(Icons.check_rounded,
+                        size: 20, color: cs.onPrimary),
                 ],
               ),
             ),
@@ -1520,16 +1496,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                             horizontal: 10, vertical: 8),
                         child: Row(
                           children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: colors.dangerSurface,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: AppIcon(Icons.logout_rounded,
-                                  size: 18, color: colors.danger),
-                            ),
+                            AppIcon(Icons.logout_rounded,
+                                  size: 24, color: colors.danger),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -1642,16 +1610,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                         ),
                         child: Row(
                           children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: cs.onPrimary.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(13),
-                              ),
-                              child: AppIcon(Icons.palette_outlined,
-                                  size: 21, color: cs.onPrimary),
-                            ),
+                            AppIcon(Icons.palette_outlined,
+                                  size: 29, color: cs.onPrimary),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -1986,16 +1946,8 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: cs.onPrimary.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: AppIcon(Icons.switch_account_rounded,
-                            size: 21, color: cs.onPrimary),
-                      ),
+                      AppIcon(Icons.switch_account_rounded,
+                            size: 29, color: cs.onPrimary),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -2111,16 +2063,8 @@ class _SwitchUserDialogState extends State<_SwitchUserDialog> {
                           ),
                           child: Row(
                             children: [
-                              Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  color: colors.danger.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: AppIcon(Icons.error_outline_rounded,
-                                    size: 18, color: colors.danger),
-                              ),
+                              AppIcon(Icons.error_outline_rounded,
+                                    size: 22, color: colors.danger),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(

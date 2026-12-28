@@ -1339,16 +1339,7 @@ class _Feature extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-            ),
-            child: AppIcon(icon, size: 17, color: Colors.white),
-          ),
+          AppIcon(icon, size: 24, color: Colors.white),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -1439,16 +1430,8 @@ class _InlineError extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: colors.danger.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: AppIcon(Icons.error_outline_rounded,
-                size: 18, color: colors.danger),
-          ),
+          AppIcon(Icons.error_outline_rounded,
+                size: 22, color: colors.danger),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

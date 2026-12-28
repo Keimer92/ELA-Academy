@@ -33,16 +33,8 @@ Widget _syncHeader(
     ),
     child: Row(
       children: [
-        Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: cs.onPrimary.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: AppIcon(Icons.cloud_sync_outlined,
-                size: 21, color: cs.onPrimary),
-          ),
+        AppIcon(Icons.cloud_sync_outlined,
+                size: 29, color: cs.onPrimary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

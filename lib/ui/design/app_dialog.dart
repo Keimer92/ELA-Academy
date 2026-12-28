@@ -53,15 +53,7 @@ class AppDialogFrame extends StatelessWidget {
       child: Row(
         children: [
           if (icon != null) ...[
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: foreground.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: AppIcon(icon, size: 21, color: foreground),
-            ),
+            AppIcon(icon, size: 29, color: foreground),
             const SizedBox(width: 12),
           ],
           Expanded(

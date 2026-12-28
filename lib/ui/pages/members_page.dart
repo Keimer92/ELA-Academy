@@ -1613,15 +1613,7 @@ class _ModernCardDialog extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: cs.onPrimary.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: AppIcon(icon, size: 21, color: cs.onPrimary),
-                      ),
+                      AppIcon(icon, size: 29, color: cs.onPrimary),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

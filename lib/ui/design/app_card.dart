@@ -123,19 +123,11 @@ class SectionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (icon != null) ...[
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondaryContainer,
-                        borderRadius: AppRadius.inputBorder,
-                      ),
-                      child: AppIcon(
+                    AppIcon(
                         icon,
-                        size: 19,
+                        size: 26,
                         color: theme.colorScheme.onSecondaryContainer,
                       ),
-                    ),
                     const SizedBox(width: AppSpace.md),
                   ],
                   Expanded(

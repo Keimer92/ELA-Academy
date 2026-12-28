@@ -129,19 +129,11 @@ class _ConfirmDialogState extends State<ConfirmDialog> {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: colors.danger.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: AppIcon(
+                  AppIcon(
                       Icons.error_outline_rounded,
-                      size: 18,
+                      size: 22,
                       color: colors.danger,
                     ),
-                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

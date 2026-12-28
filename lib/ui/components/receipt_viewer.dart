@@ -95,19 +95,8 @@ class _ReceiptViewerDialog extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: cs.onPrimary.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: cs.onPrimary.withValues(alpha: 0.24),
-                        ),
-                      ),
-                      child: AppIcon(Icons.receipt_long_rounded,
-                          size: 22, color: cs.onPrimary),
-                    ),
+                    AppIcon(Icons.receipt_long_rounded,
+                          size: 32, color: cs.onPrimary),
                     const SizedBox(width: 13),
                     Expanded(
                       child: Column(
