@@ -11,6 +11,18 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.9] - 2026-12-28
+
+### ✨ Added
+- Add in-app selfie camera and grouped avatar picker
+
+### 🐛 Fixed
+- Retry Linux release builds on failure in CI
+
+### 🔧 Maintenance
+- Refresh generated project files
+- Add build number to the app version in pubspec
+
 ## [1.5.8] - 2026-12-28
 
 ### ✨ Added
