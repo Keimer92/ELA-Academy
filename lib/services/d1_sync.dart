@@ -156,7 +156,38 @@ const _localOnlySettings = {
   'd1_push_cursor',
   _utcTsMigrationKey,
   _pendingPushKey,
+  _pulledKeysKey,
+  // Metadatos propios de cada equipo: no deben viajar a la nube ni
+  // re-disparar syncs al escribirse (avisos, caché del actualizador, WhatsApp).
+  'reminder_last_check',
+  'reminder_due_date',
+  'reminder_due_count',
+  'reminder_due_ids',
+  'reminder_due_alert',
+  'whatsapp_daily_count',
+  'whatsapp_daily_date',
+  'update_last_check',
+  'update_etag',
+  'update_cache',
+  'update_skipped_version',
 };
+
+/// Prefijos de claves locales (p. ej. `reminder_sent_<id>`).
+const _localOnlyPrefixes = [
+  'reminder_sent_',
+];
+
+bool _isLocalOnlySetting(String key) {
+  if (key.startsWith('d1_')) return true;
+  if (_localOnlySettings.contains(key)) return true;
+  return _localOnlyPrefixes.any(key.startsWith);
+}
+
+/// Claves de filas que llegaron del servidor en el pull, con el `updated_at`
+/// con el que se aplicaron. Se guarda localmente para no reenviarlas en el
+/// siguiente push: el servidor les pone su propia marca de tiempo y, sin esto,
+/// dos equipos se las devolvían mutuamente en un bucle infinito de syncs.
+const String _pulledKeysKey = 'sync_pulled_keys_v1';
 
 /// Marca de migración única a timestamps UTC. Antes `updated_at` local iba en
 /// hora local y los del servidor en UTC; al mezclarse, el cursor de push podía
@@ -627,6 +658,9 @@ class D1SyncEngine {
       await D1Config.setPushCursor(ts);
     }
     final pendingPush = _loadPendingPush(await getSetting(_pendingPushKey));
+    final pulledKeys =
+        _loadPulledKeys(await getSetting(_pulledKeysKey));
+    final pulledKeysBefore = jsonEncode(pulledKeys);
 
     final pushCursorRaw = await D1Config.pushCursor;
     final pullCursorRaw = await D1Config.pullCursor;
@@ -648,6 +682,7 @@ class D1SyncEngine {
         spec,
         firstSync ? null : pushFrom,
         pendingPush[spec.name] ?? const <String>{},
+        pulledKeys[spec.name] ?? const <String, String>{},
       );
       if (rows.isEmpty) continue;
       final payload = <Map<String, dynamic>>[];
@@ -739,6 +774,14 @@ class D1SyncEngine {
         final rowMap = Map<String, dynamic>.from(raw);
         try {
           if (_applyPulledRow(d, spec, rowMap)) {
+            final rk = spec.name == 'settings'
+                ? rowMap['key'] as String?
+                : rowMap['sync_id'] as String?;
+            if (rk != null && rk.isNotEmpty) {
+              pulledKeys
+                  .putIfAbsent(spec.name, () => <String, String>{})[rk] =
+                  (rowMap['updated_at'] as String?) ?? '';
+            }
             pulled++;
             pulledByTable[spec.name] = (pulledByTable[spec.name] ?? 0) + 1;
             addChange(spec.name, _describeRow(d, spec.name, rowMap), 'pull');
@@ -782,6 +825,14 @@ class D1SyncEngine {
       await D1Config.setPullCursor(serverTime);
     }
 
+    _prunePulledKeys(pulledKeys);
+    if (jsonEncode(pulledKeys) != pulledKeysBefore) {
+      d.execute(
+        'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        [_pulledKeysKey, jsonEncode(pulledKeys), now()],
+      );
+    }
+
     final ts = now();
     d.execute(
       'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
@@ -813,6 +864,7 @@ class D1SyncEngine {
     D1TableSpec spec,
     DateTime? from,
     Set<String> pendingKeys,
+    Map<String, String> pulledForTable,
   ) {
     String sql;
     if (spec.name == 'settings') {
@@ -837,12 +889,21 @@ class D1SyncEngine {
       if (spec.name == 'settings') {
         final k = row['key'] as String?;
         if (k == null || k.isEmpty) continue;
-        if (k.startsWith('d1_') || _localOnlySettings.contains(k)) continue;
+        if (_isLocalOnlySetting(k)) continue;
         rowKey = k;
       } else {
         rowKey = row['sync_id'] as String?;
       }
       final isPending = rowKey != null && pendingKeys.contains(rowKey);
+      if (!isPending && rowKey != null) {
+        // La fila llegó del servidor y no se ha editado localmente desde
+        // entonces: reenviarla solo provocaría un eco entre dispositivos.
+        final pulledTs = pulledForTable[rowKey];
+        if (pulledTs != null &&
+            pulledTs == (row['updated_at'] as String?)) {
+          continue;
+        }
+      }
       if (!isPending && from != null) {
         final ts = _parseTs(row['updated_at'] as String?);
         if (ts == null || ts.isBefore(from)) continue;
@@ -903,7 +964,7 @@ class D1SyncEngine {
         final synced = k != null &&
             k.isNotEmpty &&
             (spec.name != 'settings' ||
-                (!k.startsWith('d1_') && !_localOnlySettings.contains(k)));
+                !_isLocalOnlySetting(k));
         if (synced) {
           d.execute('UPDATE ${spec.name} SET updated_at = ? WHERE rowid = ?', [ts, r['rid']]);
           pending.putIfAbsent(spec.name, () => []).add(k);
@@ -945,6 +1006,40 @@ class D1SyncEngine {
     }
   }
 
+  Map<String, Map<String, String>> _loadPulledKeys(String? raw) {
+    if (raw == null || raw.isEmpty) return <String, Map<String, String>>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return <String, Map<String, String>>{};
+      final out = <String, Map<String, String>>{};
+      decoded.forEach((table, rows) {
+        if (table is! String || rows is! Map) return;
+        final map = <String, String>{};
+        rows.forEach((k, v) {
+          if (k is String && v is String) map[k] = v;
+        });
+        if (map.isNotEmpty) out[table] = map;
+      });
+      return out;
+    } catch (_) {
+      return <String, Map<String, String>>{};
+    }
+  }
+
+  /// Descarta claves viejas: pasadas 48 h su `updated_at` ya queda fuera de la
+  /// ventana de solapamiento del push y no hace falta recordarlas.
+  void _prunePulledKeys(Map<String, Map<String, String>> pulledKeys) {
+    final cutoff = DateTime.now().toUtc().subtract(const Duration(hours: 48));
+    for (final table in pulledKeys.keys.toList()) {
+      final map = pulledKeys[table]!;
+      map.removeWhere((_, ts) {
+        final parsed = _parseTs(ts);
+        return parsed != null && parsed.isBefore(cutoff);
+      });
+      if (map.isEmpty) pulledKeys.remove(table);
+    }
+  }
+
   bool _applyPulledRow(Database d, D1TableSpec spec, Map<String, dynamic> row) {
     row.remove('sk');
     row.remove('device_id');
@@ -975,7 +1070,7 @@ class D1SyncEngine {
     if (spec.name == 'settings') {
       final k = row['key'] as String?;
       if (k == null || k.isEmpty) return false;
-      if (k.startsWith('d1_') || _localOnlySettings.contains(k)) return false;
+      if (_isLocalOnlySetting(k)) return false;
       final exists = d.select('SELECT updated_at FROM settings WHERE key = ?', [k]);
       if (exists.isEmpty) {
         _insert(d, spec.name, row);
@@ -1082,7 +1177,7 @@ class D1SyncEngine {
     if (key == null) return false;
     if (table == 'settings') {
       final k = key as String;
-      if (k.startsWith('d1_') || _localOnlySettings.contains(k)) return false;
+      if (_isLocalOnlySetting(k)) return false;
       d.execute('DELETE FROM settings WHERE key = ?', [k]);
     } else {
       d.execute('DELETE FROM $table WHERE sync_id = ?', [key]);

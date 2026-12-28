@@ -745,8 +745,6 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildAvatar(username: name, size: 26),
-                  const SizedBox(height: 4),
                   Text(
                     name,
                     maxLines: 1,
@@ -947,26 +945,16 @@ class _AppShellState extends ConsumerState<AppShell> {
               const SizedBox(height: 6),
               Padding(
                 padding: const EdgeInsets.only(left: 2),
-                child: Row(
-                  children: [
-                    if (username.isNotEmpty) ...[
-                      _buildAvatar(username: username, size: 22),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Text(
-                        username,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.2,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.85),
-                        ),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  username,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+                  ),
                 ),
               ),
             ],
