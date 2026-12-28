@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/avatar_store.dart';
+import 'selfie_camera_page.dart';
 
 /// Resuelve el valor guardado por [AvatarStore] a un `ImageProvider`:
 /// - `data:image/...` → imagen subida, guardada en base64 (sincroniza).
@@ -72,7 +73,9 @@ Future<String?> showAvatarPicker(
   String? current,
   bool allowClear = true,
 }) async {
-  final assets = await AvatarStore.available();
+  final grouped = await AvatarStore.availableGrouped();
+  final formal = grouped['formal'] ?? const <String>[];
+  final anime = grouped['anime'] ?? const <String>[];
   if (!context.mounted) return null;
   final side =
       (MediaQuery.sizeOf(context).shortestSide - 180).clamp(220.0, 400.0);
@@ -84,8 +87,48 @@ Future<String?> showAvatarPicker(
       final cs = theme.colorScheme;
       final isDark = theme.brightness == Brightness.dark;
       final headerEnd = Color.lerp(cs.primary, cs.tertiary, 0.35) ?? cs.primary;
+      var category = current != null && anime.contains(current)
+          ? 'anime'
+          : 'formal';
+      if (category == 'formal' && formal.isEmpty) category = 'anime';
 
-      return Dialog(
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final assets = category == 'formal' ? formal : anime;
+          Widget categoryChip(String label, String value, int count) {
+            final selected = category == value;
+            return Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => setModalState(() => category = value),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? cs.primaryContainer.withValues(alpha: 0.6)
+                        : cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: selected
+                          ? cs.primary
+                          : cs.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Text(
+                    '$label ($count)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? cs.primary : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -177,7 +220,15 @@ Future<String?> showAvatarPicker(
                             color: cs.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            categoryChip('Formales', 'formal', formal.length),
+                            const SizedBox(width: 8),
+                            categoryChip('Anime', 'anime', anime.length),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                         SizedBox(
                           width: side,
                           height: side,
@@ -224,7 +275,7 @@ Future<String?> showAvatarPicker(
                             defaultTargetPlatform == TargetPlatform.android) ...[
                           FilledButton.icon(
                             onPressed: () async {
-                              final shot = await AvatarStore.captureSelfie();
+                              final shot = await showSelfieCamera(ctx);
                               if (shot != null && ctx.mounted) {
                                 Navigator.of(ctx).pop(shot);
                               }
@@ -288,6 +339,8 @@ Future<String?> showAvatarPicker(
             ),
           ),
         ),
+      );
+        },
       );
     },
   );

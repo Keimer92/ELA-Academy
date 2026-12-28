@@ -12,6 +12,7 @@ import '../database/database.dart';
 class AvatarStore {
   static const _prefix = 'avatar_';
   static const _dir = 'assets/avatars/';
+  static const _formalDir = 'assets/avatars_formal/';
 
   /// Prefijo de las imágenes subidas desde el dispositivo. Se guardan como
   /// data URI base64 en `settings` para que viajen por la sincronización.
@@ -85,6 +86,31 @@ class AvatarStore {
     return list;
   }
 
+  /// Avatares empaquetados agrupados por categoría:
+  /// - `formal`: retratos ilustrados (DiceBear, licencia abierta).
+  /// - `anime`: galería existente de `assets/avatars/`.
+  static Future<Map<String, List<String>>> availableGrouped() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final formal = <String>[];
+    final anime = <String>[];
+    for (final p in manifest.listAssets()) {
+      final lower = p.toLowerCase();
+      final isImage = lower.endsWith('.jpg') ||
+          lower.endsWith('.jpeg') ||
+          lower.endsWith('.png') ||
+          lower.endsWith('.webp');
+      if (!isImage) continue;
+      if (p.startsWith(_formalDir)) {
+        formal.add(p);
+      } else if (p.startsWith(_dir)) {
+        anime.add(p);
+      }
+    }
+    formal.sort();
+    anime.sort();
+    return {'formal': formal, 'anime': anime};
+  }
+
   /// Abre el selector del sistema (PC o Android), comprime la imagen elegida y
   /// la devuelve como data URI base64. Así el avatar se sincroniza entre
   /// dispositivos, a diferencia de una ruta de archivo local.
@@ -121,7 +147,21 @@ class AvatarStore {
     if (path == null || path.isEmpty) return null;
     try {
       final raw = await File(path).readAsBytes();
-      final compressed = await compute(_compressAvatar, raw);
+      return await encodeAvatarBytes(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Comprime unos bytes de imagen y los devuelve como data URI base64.
+  /// Si [mirror] es true, invierte la imagen horizontalmente (para selfies
+  /// capturados con cámaras que guardan la imagen en modo espejo).
+  static Future<String?> encodeAvatarBytes(
+    Uint8List raw, {
+    bool mirror = false,
+  }) async {
+    try {
+      final compressed = await compute(_compressAvatar, (raw, mirror));
       if (compressed == null) return null;
       return '$_dataPrefix${'jpeg'};base64,${base64Encode(compressed)}';
     } catch (_) {
@@ -132,10 +172,12 @@ class AvatarStore {
 
 /// Recorta la imagen a un cuadrado centrado y la reduce a 256 px en JPEG.
 /// Corre en un isolate aparte vía [compute] para no bloquear la UI.
-Uint8List? _compressAvatar(Uint8List bytes) {
+Uint8List? _compressAvatar((Uint8List, bool) args) {
   try {
-    final decoded = img.decodeImage(bytes);
+    final (bytes, mirror) = args;
+    var decoded = img.decodeImage(bytes);
     if (decoded == null) return null;
+    if (mirror) decoded = img.flipHorizontal(decoded);
     final side = decoded.width < decoded.height ? decoded.width : decoded.height;
     final x = (decoded.width - side) ~/ 2;
     final y = (decoded.height - side) ~/ 2;

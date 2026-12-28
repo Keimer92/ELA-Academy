@@ -35,6 +35,7 @@ dependencies:
   material_ui: ^1.14.0
   cupertino_ui: ^1.1.8
   sentry: ^10.10.0
+  camera: ^0.12.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -60,6 +61,7 @@ flutter:
     - pubspec.yaml
     - assets/icons/
     - assets/avatars/
+    - assets/avatars_formal/
     - assets/brand/
     - assets/flags/
     - assets/receipt/receipt.html
