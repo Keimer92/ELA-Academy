@@ -56,10 +56,6 @@ android {
         // 20000 al código real de Android para que nunca baje.
         versionCode = flutter.versionCode + 20000
         versionName = flutter.versionName
-        ndk {
-            // x86_64 solo sirve para emuladores: se excluye para reducir peso.
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
-        }
     }
 
     buildTypes {
@@ -74,6 +70,22 @@ android {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    // Si se compila solo para arm64 (el APK que se distribuye), se quitan las
+    // librerías nativas de plugins para otras arquitecturas (x86_64, armv7)
+    // que Flutter empaqueta igualmente y solo suman peso.
+    val targetPlatforms = (project.findProperty("target-platform") as String?)
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?: emptyList()
+    if (targetPlatforms.isNotEmpty() && targetPlatforms.all { it == "android-arm64" }) {
+        packaging {
+            jniLibs {
+                excludes += listOf("lib/x86_64/**", "lib/armeabi-v7a/**")
             }
         }
     }
