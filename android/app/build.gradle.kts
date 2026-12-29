@@ -48,8 +48,18 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
+        // El versionCode debe ser siempre mayor que el de cualquier versión
+        // ya instalada. Builds antiguas (p. ej. 1.2.5) quedaron con 12505,
+        // por encima de la fórmula actual (1.5.9 -> 10509), y Android rechaza
+        // la actualización con INSTALL_FAILED_VERSION_DOWNGRADE. El offset
+        // mantiene la fórmula de pubspec (usada por el actualizador) y suma
+        // 20000 al código real de Android para que nunca baje.
+        versionCode = flutter.versionCode + 20000
         versionName = flutter.versionName
+        ndk {
+            // x86_64 solo sirve para emuladores: se excluye para reducir peso.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     buildTypes {

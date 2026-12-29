@@ -61,8 +61,13 @@ class AvatarStore {
     _decoded.clear();
     for (final r in rows) {
       final k = (r['key'] as String?) ?? '';
-      final v = (r['value'] as String?) ?? '';
+      var v = (r['value'] as String?) ?? '';
       if (!k.startsWith(_prefix) || v.isEmpty) continue;
+      // Los avatares formales se empaquetan como WebP; los valores guardados
+      // antes con extensión .png se redirigen al archivo nuevo.
+      if (v.startsWith(_formalDir) && v.toLowerCase().endsWith('.png')) {
+        v = '${v.substring(0, v.length - 4)}.webp';
+      }
       _cache[k.substring(_prefix.length)] = v;
     }
     revision.value++;
