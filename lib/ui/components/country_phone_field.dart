@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../design/app_dialog.dart';
 import '../design/app_icons.dart';
@@ -12,7 +11,7 @@ class Country {
 
   const Country({required this.iso, required this.name, required this.dial});
 
-  String get flagAsset => 'assets/flags/$iso.svg';
+  String get flagAsset => 'assets/flags/$iso.png';
 }
 
 const List<Country> kCountries = [
@@ -100,7 +99,7 @@ class CountryFlag extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(2.3),
-        child: SvgPicture.asset(
+        child: Image.asset(
           country.flagAsset,
           width: width,
           height: height,

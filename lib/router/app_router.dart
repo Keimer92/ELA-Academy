@@ -52,15 +52,15 @@ class _NavDest {
 }
 
 const _allDests = <_NavDest>[
-  _NavDest(Icons.home_outlined, Icons.home, 'assets/icons/color/home.png', 'Inicio', '/', null, 0),
-  _NavDest(Icons.payments_outlined, Icons.payments, 'assets/icons/color/payments.png', 'Pagos', '/payments', 'payments', 1),
-  _NavDest(Icons.calendar_month_outlined, Icons.calendar_month, 'assets/icons/color/attendance.png', 'Asistencia', '/attendance', 'attendance', 2),
-  _NavDest(Icons.grade_outlined, Icons.grade, 'assets/icons/color/grades.png', 'Notas', '/grades', 'grades', 3),
-  _NavDest(Icons.people_outline, Icons.people, 'assets/icons/color/students.png', 'Estudiantes', '/students', 'students', 4),
-  _NavDest(Icons.people_alt_outlined, Icons.people_alt, 'assets/icons/color/members.png', 'Miembros', '/members', 'members', 5),
-  _NavDest(Icons.layers_outlined, Icons.layers, 'assets/icons/color/levels.png', 'Niveles y Cursos', '/levels', 'levels', 6),
-  _NavDest(Icons.settings_outlined, Icons.settings, 'assets/icons/color/settings.png', 'Configuración', '/settings', 'settings', 7),
-  _NavDest(Icons.info_outline, Icons.info, 'assets/icons/color/info.png', 'Información', '/info', null, 8),
+  _NavDest(Icons.home_outlined, Icons.home, 'assets/icons/color/home.webp', 'Inicio', '/', null, 0),
+  _NavDest(Icons.payments_outlined, Icons.payments, 'assets/icons/color/payments.webp', 'Pagos', '/payments', 'payments', 1),
+  _NavDest(Icons.calendar_month_outlined, Icons.calendar_month, 'assets/icons/color/attendance.webp', 'Asistencia', '/attendance', 'attendance', 2),
+  _NavDest(Icons.grade_outlined, Icons.grade, 'assets/icons/color/grades.webp', 'Notas', '/grades', 'grades', 3),
+  _NavDest(Icons.people_outline, Icons.people, 'assets/icons/color/students.webp', 'Estudiantes', '/students', 'students', 4),
+  _NavDest(Icons.people_alt_outlined, Icons.people_alt, 'assets/icons/color/members.webp', 'Miembros', '/members', 'members', 5),
+  _NavDest(Icons.layers_outlined, Icons.layers, 'assets/icons/color/levels.webp', 'Niveles y Cursos', '/levels', 'levels', 6),
+  _NavDest(Icons.settings_outlined, Icons.settings, 'assets/icons/color/settings.webp', 'Configuración', '/settings', 'settings', 7),
+  _NavDest(Icons.info_outline, Icons.info, 'assets/icons/color/info.webp', 'Información', '/info', null, 8),
 ];
 
 class _RouterNotifier extends ChangeNotifier {

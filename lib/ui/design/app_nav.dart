@@ -647,7 +647,7 @@ class AppBrandMark extends StatelessWidget {
                   errorBuilder: (_, _, _) => _defaultIcon(),
                 )
               : Image.asset(
-                  'assets/icons/English ELA Academy Icon.png',
+                  'assets/icons/app_logo.png',
                   width: size,
                   height: size,
                   fit: BoxFit.cover,

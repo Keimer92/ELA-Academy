@@ -253,7 +253,7 @@ class _AppLogo extends StatelessWidget {
           ),
           child: bytes != null
               ? Image.memory(bytes, fit: BoxFit.cover)
-              : Image.asset('assets/icons/English ELA Academy Icon.png', fit: BoxFit.cover),
+              : Image.asset('assets/icons/app_logo.png', fit: BoxFit.cover),
         );
       },
     );

@@ -31,38 +31,38 @@ class ColorIconAsset extends StatelessWidget {
 /// Asset a color para los iconos de navegación y secciones principales.
 String? colorIconAssetFor(IconData icon) {
   if (icon == Icons.home_outlined || icon == Icons.home) {
-    return 'assets/icons/color/home.png';
+    return 'assets/icons/color/home.webp';
   }
   if (icon == Icons.payments_outlined || icon == Icons.payments) {
-    return 'assets/icons/color/payments.png';
+    return 'assets/icons/color/payments.webp';
   }
   if (icon == Icons.calendar_month_outlined ||
       icon == Icons.calendar_month) {
-    return 'assets/icons/color/attendance.png';
+    return 'assets/icons/color/attendance.webp';
   }
   if (icon == Icons.grade_outlined || icon == Icons.grade) {
-    return 'assets/icons/color/grades.png';
+    return 'assets/icons/color/grades.webp';
   }
   if (icon == Icons.people_outline ||
       icon == Icons.people ||
       icon == Icons.school_outlined ||
       icon == Icons.school) {
-    return 'assets/icons/color/students.png';
+    return 'assets/icons/color/students.webp';
   }
   if (icon == Icons.people_alt_outlined || icon == Icons.people_alt) {
-    return 'assets/icons/color/members.png';
+    return 'assets/icons/color/members.webp';
   }
   if (icon == Icons.layers_outlined || icon == Icons.layers) {
-    return 'assets/icons/color/levels.png';
+    return 'assets/icons/color/levels.webp';
   }
   if (icon == Icons.settings_outlined || icon == Icons.settings) {
-    return 'assets/icons/color/settings.png';
+    return 'assets/icons/color/settings.webp';
   }
   if (icon == Icons.info_outline ||
       icon == Icons.info ||
       icon == Icons.info_outline_rounded ||
       icon == Icons.info_rounded) {
-    return 'assets/icons/color/info.png';
+    return 'assets/icons/color/info.webp';
   }
   return null;
 }

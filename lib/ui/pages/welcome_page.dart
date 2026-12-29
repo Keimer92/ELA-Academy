@@ -383,7 +383,7 @@ class _Logo extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(size * 0.12),
         child: Image.asset(
-          'assets/icons/English ELA Academy Icon.png',
+          'assets/icons/app_logo.png',
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => AppIcon(
             Icons.school_rounded,
