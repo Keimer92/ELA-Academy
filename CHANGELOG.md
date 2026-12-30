@@ -11,6 +11,27 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.11] - 2026-12-29
+
+### ✨ Added
+- Download Android updates in the background with notifications
+
+### ♻️ Changed
+- Replace boxed icons with direct AppIcon widgets
+
+### 📦 Build
+- Exclude non-arm64 JNI libraries for arm64-only Android builds
+
+### 🤖 CI
+- Use Java 21 for Android release builds to satisfy AGP 9.3 lint requirements
+
+### 🔧 Maintenance
+- Replace branding icons and avatar assets and harden Android build configuration
+- Add Kotlin compiler session marker and remove tracked session file
+- Update 48 repository files including router and UI components
+- Update app router and D1 sync service
+- Add build number to the app version in pubspec
+
 ## [1.5.10] - 2026-12-29
 
 ### ✨ Added

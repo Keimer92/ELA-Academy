@@ -120,7 +120,6 @@ jobs:
           done
           BUNDLE="build/linux/x64/release/bundle"
           mkdir -p dist
-          tar -czf "dist/${APP_NAME} v${VERSION} Linux x64.tar.gz" -C "$BUNDLE" .
           APPDIR="$BUNDLE"
           SLUG="${SLUG:-$(printf '%s' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')}"
           [ -n "$SLUG" ] || SLUG="app"
@@ -198,7 +197,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   build-windows:
-    name: Windows
+    name: Windows x64
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -312,7 +311,7 @@ jobs:
           if ($iss) {
             $out = Join-Path $env:RUNNER_TEMP "compass-inno-out"
             New-Item -ItemType Directory -Force -Path $out | Out-Null
-            & $iscc "/DAppVersion=$version" "/O$out" $iss.FullName
+            & $iscc "/DAppVersion=$version" "/DAppX64=1" "/O$out" $iss.FullName
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $setup = Get-ChildItem -Path $out -Filter *.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if (-not $setup) { throw "Inno Setup no generó el instalador" }
@@ -464,8 +463,6 @@ jobs:
           APK_DIR="build/app/outputs/flutter-apk"
           flutter build apk --release
           cp "$APK_DIR/app-release.apk" "dist/${APP_NAME} v${VERSION} Android universal.apk"
-          flutter build apk --release --split-per-abi
-          cp "$APK_DIR/app-arm64-v8a-release.apk" "dist/${APP_NAME} v${VERSION} Android arm64-v8a.apk"
       - name: Verify Android signing
         shell: bash
         env:
