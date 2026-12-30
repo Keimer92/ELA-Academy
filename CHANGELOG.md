@@ -11,6 +11,21 @@ The release tooling collects the bullet points from the section of
 the version being published and puts them into `latest.json`, so the user sees
 exactly this in the update dialog.
 
+## [1.5.12] - 2026-12-29
+
+### ✨ Added
+- Show a limited-access badge for staff users in the members area.
+
+### 🐛 Fixed
+- Show the switch-account password field by default in the router.
+- Postpone the startup update prompt for the current app session.
+
+### 📦 Build
+- Add the build number to the app version in pubspec.
+
+### 💅 Style
+- Add a glow effect to the shell user pill in the router.
+
 ## [1.5.11] - 2026-12-29
 
 ### ✨ Added
