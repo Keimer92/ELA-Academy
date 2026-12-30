@@ -1467,6 +1467,12 @@ class _MembersPageState extends ConsumerState<MembersPage> {
                         icon: Icons.verified_user_outlined,
                         dense: true,
                       )
+                    : u.role == 'Staff'
+                    ? AppBadge.info(
+                        'Acceso limitado',
+                        icon: Icons.lock_outline_rounded,
+                        dense: true,
+                      )
                     : SizedBox(
                         width: 200,
                         child: SingleChildScrollView(
@@ -1532,12 +1538,11 @@ class _MembersPageState extends ConsumerState<MembersPage> {
       );
     }
     if (u.role == 'Administrador') {
-      return Text(
+      return AppBadge(
         'Sistema',
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontStyle: FontStyle.italic,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+        tone: AppTone.primary,
+        icon: Icons.settings_suggest_outlined,
+        dense: true,
       );
     }
     return Text(
