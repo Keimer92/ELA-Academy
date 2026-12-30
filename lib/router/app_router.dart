@@ -724,48 +724,71 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _buildRailUser(AuthUser? currentUser, ColorScheme cs) {
-    if (currentUser == null) return const SizedBox.shrink();
-    final name = currentUser.username;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 0, 6, AppSpace.xs),
-      child: Tooltip(
-        message: name,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => _openUserMenu(context, currentUser),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
-                    ),
-                  ),
+  /// Pill del usuario (solo el nombre) con efecto glow. La usan tanto el rail
+  /// de escritorio como el pie del drawer de Android.
+  Widget _buildUserPill(AuthUser user, ColorScheme cs) {
+    final name = user.username;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: name,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          onTap: () => _openUserMenu(context, user),
+          child: AnimatedContainer(
+            duration: AppDurations.fast,
+            curve: Curves.easeOut,
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  cs.primary.withValues(alpha: isDark ? 0.24 : 0.16),
+                  cs.tertiary.withValues(alpha: isDark ? 0.16 : 0.10),
                 ],
+              ),
+              border: Border.all(
+                color: cs.primary.withValues(alpha: isDark ? 0.45 : 0.30),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: cs.primary.withValues(alpha: isDark ? 0.45 : 0.28),
+                  blurRadius: 16,
+                  offset: const Offset(0, 2),
+                ),
+                BoxShadow(
+                  color: cs.tertiary.withValues(alpha: isDark ? 0.22 : 0.14),
+                  blurRadius: 24,
+                ),
+              ],
+            ),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: cs.onSurface,
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildRailUser(AuthUser? currentUser, ColorScheme cs) {
+    if (currentUser == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, AppSpace.xs),
+      child: _buildUserPill(currentUser, cs),
     );
   }
 
@@ -938,21 +961,24 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.only(left: 2),
-                child: Text(
-                  username,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.2,
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+              const SizedBox(height: 8),
+              if (currentUser != null)
+                _buildUserPill(currentUser, cs)
+              else if (username.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: Text(
+                    username,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+                    ),
                   ),
                 ),
-              ),
             ],
           );
         },
