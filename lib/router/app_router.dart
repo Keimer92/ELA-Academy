@@ -187,6 +187,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _checkingUpdate = false;
   StreamSubscription<String>? _waReceiptSub;
 
+  /// La comprobación automática al arrancar se programa una sola vez por
+  /// ejecución de la app, aunque el shell se reconstruya.
+  static bool _startupUpdateCheckScheduled = false;
+
   /// Etiqueta de versión (nombre + build) leída de `pubspec.yaml`.
   late final Future<String> _versionLabel = AppVersion.loadLabel();
 
@@ -198,7 +202,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
     // Comprobación silenciosa al arrancar: se retrasa para no competir con la
     // carga inicial ni interrumpir al usuario en el primer segundo.
-    _updateTimer = Timer(const Duration(seconds: 4), _checkUpdatesOnStart);
+    if (!_startupUpdateCheckScheduled) {
+      _startupUpdateCheckScheduled = true;
+      _updateTimer = Timer(const Duration(seconds: 4), _checkUpdatesOnStart);
+    }
     dataChangeCallbacks.add(_onDataChanged);
     _waReceiptSub = ref
         .read(whatsAppStateProvider.notifier)
@@ -247,7 +254,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (!mounted) return;
     final result = await UpdateService.check();
     if (!mounted) return;
-    if (result.status == UpdateStatus.available) {
+    if (result.status == UpdateStatus.available &&
+        !UpdateService.isPostponed(result.info)) {
       await showUpdateDialog(context, result);
     }
   }

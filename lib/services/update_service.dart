@@ -244,6 +244,10 @@ class UpdateService {
   static const _keyCache = 'update_cache';
   static const _keySkipped = 'update_skipped_version';
 
+  /// Versión pospuesta con "Más tarde" en esta ejecución de la app. Vive solo
+  /// en memoria: al volver a abrir la app se ofrece de nuevo.
+  static String? _postponedId;
+
   /// Evita dos comprobaciones simultáneas (arranque + botón manual).
   static Future<UpdateCheckResult>? _inFlight;
 
@@ -401,6 +405,14 @@ class UpdateService {
 
   /// Marca una versión como omitida para no volver a ofrecerla.
   static Future<void> skip(UpdateInfo info) => setSetting(_keySkipped, info.id);
+
+  /// Pospone la oferta hasta la siguiente apertura de la app (solo esta sesión).
+  static void postpone(UpdateInfo info) => _postponedId = info.id;
+
+  /// Indica si el usuario ya eligió "Más tarde" para esta versión en esta
+  /// ejecución de la app.
+  static bool isPostponed(UpdateInfo? info) =>
+      info != null && _postponedId == info.id;
 
   /// Última comprobación guardada (para diagnóstico en la UI).
   static Future<DateTime?> lastCheck() async =>

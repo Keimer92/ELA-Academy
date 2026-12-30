@@ -186,6 +186,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  void _later() {
+    UpdateService.postpone(_info);
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -196,13 +201,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             AppBadge('Instalada: ${_installed ?? '…'}', tone: AppTone.neutral),
-            const SizedBox(width: AppSpace.sm),
             AppIcon(Icons.arrow_forward_rounded,
                 size: 14, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(width: AppSpace.sm),
             AppBadge('Nueva: ${_info.label}', tone: AppTone.success),
           ],
         ),
@@ -349,7 +355,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             child: const Text('Omitir esta versión'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: _later,
             child: const Text('Más tarde'),
           ),
         ],
