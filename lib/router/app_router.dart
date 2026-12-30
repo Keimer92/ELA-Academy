@@ -1894,7 +1894,8 @@ class _SwitchUserDialog extends StatefulWidget {
 class _SwitchUserDialogState extends State<_SwitchUserDialog> {
   final _pwCtrl = TextEditingController();
   final _focus = FocusNode();
-  bool _obscure = true;
+  // En el cambio de cuenta la contraseña se muestra visible por defecto.
+  bool _obscure = false;
   bool _loading = false;
   String? _error;
 
