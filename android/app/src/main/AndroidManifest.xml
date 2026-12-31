@@ -17,10 +17,6 @@
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true">
-        <!-- PostHog se configura desde Dart (lib/services/analytics.dart). -->
-        <meta-data
-            android:name="com.posthog.posthog.AUTO_INIT"
-            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -48,6 +44,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- PostHog se configura desde Dart (lib/services/analytics.dart). -->
+        <meta-data
+            android:name="com.posthog.posthog.AUTO_INIT"
+            android:value="false" />
         <!-- Expone el APK descargado al instalador del sistema. -->
         <provider
             android:name="androidx.core.content.FileProvider"

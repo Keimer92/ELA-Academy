@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_provider.dart';
@@ -751,6 +752,21 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
               whatsappPending: !Platform.isAndroid,
             ));
           }
+          if (createdIds.isNotEmpty) {
+            Posthog().capture(
+              eventName: 'payment_recorded',
+              properties: {
+                'source': 'payment_form',
+                'method': method,
+                'month_count': createdIds.length,
+                'amount': selectedMonths.fold<double>(
+                  0,
+                  (s, m) => s + (monthAmounts[m] ?? _priceForMonth(_months.indexOf(m))),
+                ),
+                'discount': discount,
+              },
+            );
+          }
           if (!Platform.isAndroid && createdIds.isNotEmpty) {
             ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated(createdIds);
           }
@@ -819,6 +835,17 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             discount: discount,
             fine: fine,
             whatsappPending: !Platform.isAndroid,
+          );
+          Posthog().capture(
+            eventName: 'payment_recorded',
+            properties: {
+              'source': 'quick_payment',
+              'method': method,
+              'month_count': 1,
+              'amount': amount,
+              'discount': discount,
+              'fine': fine,
+            },
           );
           if (!Platform.isAndroid) {
             ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated([id]);
@@ -1102,6 +1129,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
     Future<bool> logAndReturn(bool ok) async {
       if (ok) {
+        Posthog().capture(
+          eventName: 'receipt_sent',
+          properties: {
+            'channel': 'whatsapp',
+            'delivery': 'share',
+            'payment_count': payments.length,
+          },
+        );
         await logReceiptSent(
           studentName: payments.first.studentName,
           amount: total,
@@ -1245,6 +1280,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                               fineAmount: fineAmount,
                             );
                             if (ok) {
+                              Posthog().capture(
+                                eventName: 'receipt_sent',
+                                properties: {'channel': 'print', 'payment_count': 1},
+                              );
                               await logReceiptSent(
                                 studentName: p.studentName,
                                 amount: p.amount - p.discount + p.fine,
@@ -1314,6 +1353,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
     if (ok == true) {
       await deletePayment(p.id);
+      Posthog().capture(
+        eventName: 'payment_deleted',
+        properties: {'amount': p.amount - p.discount + p.fine},
+      );
       if (mounted) {
         _showSnack('Pago eliminado');
         _load();
@@ -3521,6 +3564,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       if (!service.supported) {
         final ok = await openWhatsappChat(phone, msg);
         if (ok) await markPaymentReminderSent(target.studentId);
+        if (ok) {
+          Posthog().capture(
+            eventName: 'payment_reminder_sent',
+            properties: {'delivery': 'chat_link'},
+          );
+        }
         if (mounted) {
           _showSnack(ok
               ? 'Abriendo WhatsApp para ${target.studentName}…'
@@ -3585,6 +3634,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           final opened = await openWhatsappChat(phone, msg);
           if (opened) {
             await markPaymentReminderSent(t.studentId);
+            Posthog().capture(
+              eventName: 'payment_reminder_sent',
+              properties: {'delivery': 'chat_link'},
+            );
             sent++;
           }
         }

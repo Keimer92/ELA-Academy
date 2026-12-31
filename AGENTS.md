@@ -64,7 +64,7 @@
 | `lib/database/sync_schemas.dart` | Postgres-compatible DDL for all 12 sync tables |
 | `lib/services/auth_service.dart` | login, checkAuth, logout, initAuth |
 | `lib/services/auth_provider.dart` | authStateProvider, authInitProvider |
-| `lib/services/analytics.dart` | PostHog: `Analytics.init()` no bloqueante, `setUser`/reset, `capture`, super properties `app`/`app_version`/`app_build`/`platform`. API key en `_kPosthogApiKeyDefault` o `--dart-define=POSTHOG_API_KEY=...` (host con `POSTHOG_HOST`); sin key queda desactivado. Pantallas vía `PosthogObserver` en `app_router.dart` (rutas con `name:`) |
+| `lib/services/analytics.dart` | PostHog: `Analytics.init()` no bloqueante con token público embebido (override con `POSTHOG_PROJECT_TOKEN`/`POSTHOG_HOST` vía `.env` o `--dart-define`), `setUser(AuthUser?)` con `sync_id` + cola de identidad, `captureAfterIdentify`, `log` (PostHog Logs, servicio `ela-academy`); error tracking de Flutter/PlatformDispatcher enlazado en `error_reporting.dart`. Eventos de uso en login/pagos/estudiantes/asistencia/notas/respaldos/WhatsApp. Pantallas vía `PosthogObserver` y `_trackTabScreen` en `app_router.dart` (rutas con `name:`). `posthog.json` y `.env.example` documentan el proyecto |
 | `lib/services/avatar_store.dart` | Avatares de usuario/profesor: caché en memoria + `settings` key `avatar_<username>` (sincroniza) |
 | `lib/ui/components/user_avatar.dart` | `UserAvatar` (imagen o inicial) + `showAvatarPicker` (grid de `assets/avatars/`) |
 | `lib/ui/components/country_phone_field.dart` | `CountryPhoneField` (bandera + código de país, Nicaragua por defecto), `kCountries`, `composePhone` / `countryFromPhone` / `phoneLocalPart` — teléfonos normalizados a `+<código><número>` para WhatsApp |

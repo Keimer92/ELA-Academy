@@ -4,10 +4,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../database/database.dart';
 import '../ui/components/receipt_template.dart';
 import '../utils/date_format.dart';
+import 'analytics.dart';
 import 'payment_reminder_service.dart';
 import 'whatsapp_service.dart';
 
@@ -310,6 +312,14 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
           amount: item.amount,
           channel: 'whatsapp',
         );
+        Posthog().capture(
+          eventName: 'receipt_sent',
+          properties: {
+            'channel': 'whatsapp',
+            'delivery': 'queue',
+            'payment_count': item.paymentIds.length,
+          },
+        );
         if (!_receiptSentController.isClosed) {
           _receiptSentController.add(name.isEmpty ? 'el estudiante' : name);
         }
@@ -317,9 +327,18 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
       if (item.reminderStudentId != null) {
         _queuedReminderIds.remove(item.reminderStudentId);
         await markPaymentReminderSent(item.reminderStudentId!);
+        Posthog().capture(
+          eventName: 'payment_reminder_sent',
+          properties: {'delivery': 'queue'},
+        );
       }
     } catch (e) {
       debugPrint('[WA_QUEUE] Error enviando: $e');
+      Analytics.log(
+        'whatsapp queue send failed',
+        level: PostHogLogSeverity.warn,
+        attributes: {'error_type': e.runtimeType.toString()},
+      );
       // Re-encolar al final con reintento limitado
       _queue.add(item);
     }

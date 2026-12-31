@@ -1,21 +1,24 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
+import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../design/app_card.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
 import '../design/app_icons.dart';
 
-class FirstTimeSetupPage extends StatefulWidget {
+class FirstTimeSetupPage extends ConsumerStatefulWidget {
   const FirstTimeSetupPage({super.key});
 
   @override
-  State<FirstTimeSetupPage> createState() => _FirstTimeSetupPageState();
+  ConsumerState<FirstTimeSetupPage> createState() => _FirstTimeSetupPageState();
 }
 
-class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
+class _FirstTimeSetupPageState extends ConsumerState<FirstTimeSetupPage> {
   final _nameCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
@@ -63,8 +66,12 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
         [name, name, 'Administrador', hash, '[]', newSyncId(), now()],
       );
       afterMutation();
-      await login(name, pass);
-      if (mounted) context.go('/');
+      final user = await login(name, pass);
+      if (mounted) {
+        ref.read(authStateProvider.notifier).state = user;
+        Analytics.captureAfterIdentify('admin_account_created');
+        context.go('/');
+      }
     } catch (e) {
       setState(() => _error = 'Error al crear el administrador: $e');
     } finally {

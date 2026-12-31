@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
@@ -395,6 +396,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
 
     if (created == true && createdUser != null && mounted) {
       ref.read(authStateProvider.notifier).state = createdUser;
+      Analytics.captureAfterIdentify('admin_account_created');
       context.go('/');
     }
   }
@@ -474,6 +476,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TickerProviderStateM
       );
       if (mounted) {
         ref.read(authStateProvider.notifier).state = user;
+        Analytics.captureAfterIdentify(
+          'user_logged_in',
+          properties: {'method': 'password', 'remember': _remember},
+        );
         if (mounted) context.go('/');
       }
     } catch (e) {
