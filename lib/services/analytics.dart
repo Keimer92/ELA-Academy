@@ -7,7 +7,8 @@ import 'app_version.dart';
 
 /// Project API Key de PostHog (`phc_...`). Se puede sobreescribir en
 /// compilación con `--dart-define=POSTHOG_API_KEY=...`.
-const String _kPosthogApiKeyDefault = '';
+const String _kPosthogApiKeyDefault =
+    'phc_xC5Z8SF5UrnSshns3VoB8m26pRdmwADvdT3mLRsaTkG7';
 const String _kPosthogApiKeyEnv = String.fromEnvironment('POSTHOG_API_KEY');
 const String _kPosthogHostEnv = String.fromEnvironment('POSTHOG_HOST');
 
@@ -21,8 +22,9 @@ class Analytics {
   static bool _initialized = false;
   static String? _version;
   static int? _build;
-  static int? _lastUserId;
-  static bool _hasSetUser = false;
+  static String? _lastUserKey;
+
+  static const String _kDistinctIdPrefix = 'ela_academy_user_';
 
   /// `true` cuando PostHog quedó inicializado con una API key válida.
   static bool get isEnabled => _initialized;
@@ -42,9 +44,21 @@ class Analytics {
       config.preloadFeatureFlags = false;
       config.surveys = false;
       config.personProfiles = PostHogPersonProfiles.identifiedOnly;
+      // Autocaptura de errores no controlados.
+      config.errorTrackingConfig.captureFlutterErrors = true;
+      config.errorTrackingConfig.capturePlatformDispatcherErrors = true;
+      config.errorTrackingConfig.captureIsolateErrors = true;
+      config.errorTrackingConfig.captureNativeExceptions = true;
+      // PostHog Logs: solo se envía lo que pase por [log]. El SDK no las
+      // soporta todavía en Windows ni Linux (allí se descartan).
+      config.logsConfig.serviceName = 'ela-academy';
+      config.logsConfig.environment =
+          kReleaseMode ? 'production' : 'development';
+      config.logsConfig.serviceVersion = _version;
       await Posthog().setup(config);
       await _registerCommon();
       _initialized = true;
+      log('analytics initialized');
     } catch (_) {
       // La analítica nunca debe bloquear el arranque de la app.
     }
@@ -68,31 +82,55 @@ class Analytics {
     } catch (_) {}
   }
 
+  /// Envía una línea a PostHog Logs sin esperar la entrega. No incluir datos
+  /// personales, secretos ni mensajes de excepción.
+  static Future<void> log(
+    String message, {
+    PostHogLogSeverity level = PostHogLogSeverity.info,
+    Map<String, Object>? attributes,
+  }) async {
+    if (!_initialized) return;
+    try {
+      await Posthog().captureLog(
+        body: message,
+        level: level,
+        attributes: attributes,
+      );
+    } catch (_) {}
+  }
+
   /// Identifica al usuario activo (o limpia la sesión si `id` es null).
+  ///
+  /// El distinct id usa `users.sync_id`, que es el mismo en todos los equipos;
+  /// el `id` local solo sirve de respaldo para filas antiguas sin `sync_id`.
   static Future<void> setUser({
     int? id,
+    String? syncId,
     String? username,
     String? role,
   }) async {
     if (!_initialized) return;
-    final hadUser = _hasSetUser;
-    if (_hasSetUser && _lastUserId == id) return;
-    _hasSetUser = true;
-    _lastUserId = id;
+    final stableId = (syncId != null && syncId.isNotEmpty) ? syncId : '$id';
+    final distinctId = id == null ? null : '$_kDistinctIdPrefix$stableId';
+    final userKey = distinctId == null ? '' : '$distinctId|$username|$role';
+    if (_lastUserKey == userKey) return;
+    _lastUserKey = userKey;
     try {
-      if (id == null) {
-        if (!hadUser) return;
+      // El SDK conserva la identidad entre arranques: si era de otra persona
+      // (o ya no hay sesión), se reinicia antes de seguir.
+      final current = await Posthog().getDistinctId();
+      if (current.startsWith(_kDistinctIdPrefix) && current != distinctId) {
         await Posthog().reset();
         await _registerCommon();
-        return;
       }
+      if (distinctId == null) return;
       final properties = <String, Object>{};
       if (username != null && username.isNotEmpty) {
         properties['username'] = username;
       }
       if (role != null) properties['role'] = role;
       await Posthog().identify(
-        userId: 'ela_academy_user_$id',
+        userId: distinctId,
         userProperties: properties,
       );
       if (role != null) await Posthog().register('role', role);

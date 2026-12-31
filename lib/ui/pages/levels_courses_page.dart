@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../components/confirm_dialog.dart';
@@ -325,6 +326,9 @@ class _LevelsCoursesPageState extends ConsumerState<LevelsCoursesPage> {
       for (final id in _newEnroll) {
         await setStudentCurso(id, newId);
       }
+      Analytics.capture('course_created', {
+        'enrolled_count': _newEnroll.length,
+      });
       if (mounted) _snack('Curso "$name" creado');
     }
     await _load();

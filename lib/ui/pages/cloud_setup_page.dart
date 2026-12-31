@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/d1_defaults.dart';
 import '../../services/d1_sync.dart';
 import '../design/app_card.dart';
@@ -139,6 +140,10 @@ class _CloudSetupPageState extends State<CloudSetupPage> {
     try {
       await D1Config.configure(url, key);
       final result = await D1SyncEngine().syncNow();
+      Analytics.capture('cloud_sync_configured', {
+        'records_pushed': result.pushed,
+        'records_pulled': result.pulled,
+      });
       if (!mounted) return;
       setState(() => _status =
           'Sincronización completada: ${result.pushed} enviados, ${result.pulled} recibidos');

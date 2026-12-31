@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/whatsapp_provider.dart';
@@ -302,6 +303,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       cursoId: result['cursoId'],
       status: 'active',
     );
+    Analytics.capture('student_created', {
+      'has_curso': result['cursoId'] != null,
+    });
     if (mounted) _showSnack('Estudiante creado');
     await _load();
   }
@@ -900,6 +904,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     for (final s in targets) {
       await updateStudentStatus(s.id, 'inactive');
     }
+    Analytics.capture('students_retired', {'student_count': targets.length});
     if (!mounted) return;
     _showSnack('${targets.length} estudiante(s) retirado(s)');
     setState(() => _selectedIds.clear());
@@ -2206,6 +2211,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       'sin_curso': sinCurso,
     };
     _paymentImportResult = {'success': paymentSuccess, 'errors': paymentErrorsCount};
+    Analytics.capture('students_imported', {
+      'imported_count': studentSuccess,
+      'skipped_count': skipped,
+      'error_count': studentErrors,
+      'payments_imported_count': paymentSuccess,
+    });
   }
 
   // ── Help Modal ──

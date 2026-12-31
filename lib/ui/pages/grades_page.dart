@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/certificate_service.dart' hide formatDate;
@@ -490,6 +491,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       final level = parts.sublist(1).join('|');
       await upsertGrade(studentId, level, _gradeMap[key]);
     }
+    Analytics.capture('grades_saved', {'grade_count': _dirtyKeys.length});
     _originalMap = Map.from(_gradeMap);
     setState(() => _dirtyKeys.clear());
     if (mounted) {
@@ -875,7 +877,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
         ? 'General'
         : (_filterTeacher != null ? _teacherName(_filterTeacher) : 'Sin profesor');
 
-    return await generateCertificates(
+    final result = await generateCertificates(
       templatePath: templatePath,
       students: students,
       teacherName: teacherName,
@@ -883,6 +885,15 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       format: format,
       onProgress: onProgress,
     );
+    final generated = result['success'];
+    if (generated is int && generated > 0) {
+      Analytics.capture('certificates_generated', {
+        'certificate_count': generated,
+        'format': format,
+        'all_teachers': certForAll,
+      });
+    }
+    return result;
   }
 
   // ── Build ──

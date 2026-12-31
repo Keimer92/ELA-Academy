@@ -9,6 +9,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/file_saver.dart';
@@ -360,14 +361,19 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   void _markAllPresent() => _markAll('present');
 
   Future<void> _saveAll() async {
+    var savedCount = 0;
     for (final s in _filteredStudents) {
       if (!_dirtyIds.contains(s.id)) continue;
+      savedCount++;
       final status = _attendanceMap[s.id] ?? '';
       if (status.isNotEmpty) {
         await upsertAttendance(s.id, _selectedDate, status);
       } else {
         await deleteAttendance(s.id, _selectedDate);
       }
+    }
+    if (savedCount > 0) {
+      Analytics.capture('attendance_saved', {'record_count': savedCount});
     }
     await _loadAttendance();
     if (mounted) {

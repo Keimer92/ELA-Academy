@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_service.dart';
 import '../design/app_card.dart';
 import '../design/app_loader.dart';
@@ -64,6 +65,7 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
       );
       afterMutation();
       await login(name, pass);
+      Analytics.capture('admin_account_created');
       if (mounted) context.go('/');
     } catch (e) {
       setState(() => _error = 'Error al crear el administrador: $e');

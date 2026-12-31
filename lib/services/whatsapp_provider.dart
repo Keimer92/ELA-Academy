@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/database.dart';
 import '../ui/components/receipt_template.dart';
 import '../utils/date_format.dart';
+import 'analytics.dart';
 import 'payment_reminder_service.dart';
 import 'whatsapp_service.dart';
 
@@ -310,6 +311,10 @@ class WhatsAppStateNotifier extends StateNotifier<WhatsappStatus> {
           amount: item.amount,
           channel: 'whatsapp',
         );
+        Analytics.capture('payment_receipt_sent', {
+          'channel': 'whatsapp',
+          'month_count': item.paymentIds.length,
+        });
         if (!_receiptSentController.isClosed) {
           _receiptSentController.add(name.isEmpty ? 'el estudiante' : name);
         }

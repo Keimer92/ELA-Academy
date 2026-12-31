@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/avatar_store.dart';
@@ -227,6 +228,10 @@ class _MembersPageState extends ConsumerState<MembersPage> {
           permissions: result['permissions']!,
         );
       }
+      Analytics.capture('member_created', {
+        'member_role': result['role'] ?? 'Staff',
+        'is_teacher': isTeacher,
+      });
       await AvatarStore.set(result['username'] ?? name, result['avatar']);
       if (mounted) {
         AppSnack.success(
@@ -334,6 +339,7 @@ class _MembersPageState extends ConsumerState<MembersPage> {
       if (mounted) {
         ref.read(authStateProvider.notifier).state = AuthUser(
           id: currentUser.id,
+          syncId: currentUser.syncId,
           username: newKey,
           role: currentUser.role,
           teacherId: currentUser.teacherId,

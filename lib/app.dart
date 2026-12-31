@@ -44,16 +44,22 @@ class ElaAcademyApp extends ConsumerWidget {
       );
       Analytics.setUser(
         id: next?.id,
+        syncId: next?.syncId,
         username: next?.username,
         role: next?.role,
       );
     });
     final initialAuth = ref.read(authStateProvider);
-    Analytics.setUser(
-      id: initialAuth?.id,
-      username: initialAuth?.username,
-      role: initialAuth?.role,
-    );
+    // Sin sesión todavía no se reinicia nada: `authInitProvider` puede estar
+    // restaurándola.
+    if (initialAuth != null) {
+      Analytics.setUser(
+        id: initialAuth.id,
+        syncId: initialAuth.syncId,
+        username: initialAuth.username,
+        role: initialAuth.role,
+      );
+    }
 
     return dbInit.when(
       loading: () => _loadingApp(activeTheme, themeMode, 'Inicializando base de datos...'),

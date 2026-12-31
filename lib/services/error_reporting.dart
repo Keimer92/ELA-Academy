@@ -75,8 +75,11 @@ class ErrorReporting {
         );
         previousOnError?.call(details);
       };
+      // Se encadena el manejador previo (autocaptura de PostHog).
+      final previousPlatformOnError = PlatformDispatcher.instance.onError;
       PlatformDispatcher.instance.onError = (error, stack) {
         Sentry.captureException(error, stackTrace: stack);
+        previousPlatformOnError?.call(error, stack);
         return true;
       };
       _initialized = true;

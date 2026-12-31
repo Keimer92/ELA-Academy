@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/billing_config.dart';
@@ -754,6 +755,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           if (!Platform.isAndroid && createdIds.isNotEmpty) {
             ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated(createdIds);
           }
+          if (createdIds.isNotEmpty) {
+            Analytics.capture('payment_recorded', {
+              'month_count': createdIds.length,
+              'payment_method': method,
+              'entry_point': 'payment_form',
+              'has_discount': discount > 0,
+            });
+          }
           if (mounted) _showSnack('Pago registrado');
           await _load();
           if (Platform.isAndroid) await _promptAndroidReceipt(createdIds);
@@ -823,6 +832,12 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           if (!Platform.isAndroid) {
             ref.read(whatsAppStateProvider.notifier).notifyPaymentsCreated([id]);
           }
+          Analytics.capture('payment_recorded', {
+            'month_count': 1,
+            'payment_method': method,
+            'entry_point': 'quick_payment',
+            'has_discount': discount > 0,
+          });
           if (mounted) _showSnack('Pago registrado');
           await _load();
           if (Platform.isAndroid) await _promptAndroidReceipt([id]);
@@ -1107,6 +1122,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
           amount: total,
           channel: 'whatsapp',
         );
+        Analytics.capture('payment_receipt_sent', {
+          'channel': 'whatsapp',
+          'month_count': payments.length,
+        });
       }
       return ok;
     }
@@ -1250,6 +1269,10 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
                                 amount: p.amount - p.discount + p.fine,
                                 channel: 'print',
                               );
+                              Analytics.capture('payment_receipt_sent', {
+                                'channel': 'print',
+                                'month_count': 1,
+                              });
                             }
                             setPageState(() => sending = false);
                             if (ctx.mounted) Navigator.of(ctx).pop();
@@ -1314,6 +1337,9 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
     );
     if (ok == true) {
       await deletePayment(p.id);
+      Analytics.capture('payment_deleted', {
+        'payment_method': p.paymentMethod ?? 'unknown',
+      });
       if (mounted) {
         _showSnack('Pago eliminado');
         _load();
@@ -3520,7 +3546,14 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       final service = ref.read(whatsAppServiceProvider);
       if (!service.supported) {
         final ok = await openWhatsappChat(phone, msg);
-        if (ok) await markPaymentReminderSent(target.studentId);
+        if (ok) {
+          await markPaymentReminderSent(target.studentId);
+          Analytics.capture('payment_reminder_sent', {
+            'reminder_count': 1,
+            'delivery': 'chat_opened',
+            'is_bulk': false,
+          });
+        }
         if (mounted) {
           _showSnack(ok
               ? 'Abriendo WhatsApp para ${target.studentName}…'
@@ -3536,6 +3569,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
       await ref
           .read(whatsAppStateProvider.notifier)
           .sendReminder(target.studentId, phone, msg);
+      Analytics.capture('payment_reminder_sent', {
+        'reminder_count': 1,
+        'delivery': 'queued',
+        'is_bulk': false,
+      });
       if (mounted) _showSnack('Recordatorio en cola para ${target.studentName}');
     } catch (e) {
       if (mounted) _showSnack('Error: $e');
@@ -3588,6 +3626,13 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
             sent++;
           }
         }
+        if (sent > 0) {
+          Analytics.capture('payment_reminder_sent', {
+            'reminder_count': sent,
+            'delivery': 'chat_opened',
+            'is_bulk': true,
+          });
+        }
         if (mounted) {
           _showSnack(sent > 0
               ? 'Abriendo WhatsApp para $sent estudiante${sent == 1 ? '' : 's'}…'
@@ -3609,6 +3654,11 @@ class _PaymentsPageState extends ConsumerState<PaymentsPage> {
         );
         await notifier.sendReminder(t.studentId, phone, msg);
       }
+      Analytics.capture('payment_reminder_sent', {
+        'reminder_count': fresh.length,
+        'delivery': 'queued',
+        'is_bulk': true,
+      });
       if (mounted) {
         _showSnack(
           '${fresh.length} recordatorio${fresh.length == 1 ? '' : 's'} en cola',
