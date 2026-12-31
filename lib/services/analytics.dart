@@ -13,11 +13,13 @@ const String _kPostHogTokenDefault =
 const String _kPostHogTokenEnv = String.fromEnvironment(
   'POSTHOG_PROJECT_TOKEN',
 );
+const String _kPostHogApiKeyEnv = String.fromEnvironment('POSTHOG_API_KEY');
 
 /// Vacío = host por defecto del SDK (PostHog US Cloud).
 const String _kPostHogHostEnv = String.fromEnvironment('POSTHOG_HOST');
 
 const String _kIdentifiedIdKey = 'posthog_identified_id';
+const String _kDistinctIdPrefix = 'ela_academy_user_';
 
 /// Configura PostHog una sola vez. El resto de la app usa `Posthog()`.
 class Analytics {
@@ -30,7 +32,9 @@ class Analytics {
 
   /// Si PostHog falla, la app arranca igual.
   static Future<void> init() async {
-    final envToken = _kPostHogTokenEnv.trim();
+    final projectToken = _kPostHogTokenEnv.trim();
+    final apiKey = _kPostHogApiKeyEnv.trim();
+    final envToken = projectToken.isNotEmpty ? projectToken : apiKey;
     final config = PostHogConfig(
       envToken.isNotEmpty ? envToken : _kPostHogTokenDefault,
     );
@@ -39,6 +43,8 @@ class Analytics {
     config.debug = kDebugMode;
     config.errorTrackingConfig.captureFlutterErrors = true;
     config.errorTrackingConfig.capturePlatformDispatcherErrors = true;
+    config.errorTrackingConfig.captureIsolateErrors = true;
+    config.errorTrackingConfig.captureNativeExceptions = true;
     config.logsConfig.serviceName = 'ela-academy';
     config.logsConfig.environment =
         kReleaseMode ? 'production' : 'development';
@@ -51,6 +57,19 @@ class Analytics {
     }
   }
 
+  /// Captura un evento personalizado.
+  static Future<void> capture(
+    String event, [
+    Map<String, Object>? properties,
+  ]) async {
+    if (!_initialized) return;
+    try {
+      await Posthog().capture(eventName: event, properties: properties);
+    } catch (error, stackTrace) {
+      debugPrint('PostHog capture failed: $error\n$stackTrace');
+    }
+  }
+
   /// Único punto que envía logs a PostHog. Sin nombres, teléfonos ni textos de
   /// error en los atributos. No se espera: nunca frena la app.
   static Future<void> log(
@@ -58,6 +77,7 @@ class Analytics {
     PostHogLogSeverity level = PostHogLogSeverity.info,
     Map<String, Object>? attributes,
   }) async {
+    if (!_initialized) return;
     try {
       await Posthog().captureLog(
         body: message,
@@ -121,12 +141,22 @@ class Analytics {
     }
   }
 
-  /// `users.sync_id` es igual en todos los equipos; `users.id` no.
+  /// `users.sync_id` es igual en todos los equipos; el `id` local solo sirve de
+  /// respaldo para filas antiguas sin `sync_id`.
   static Future<String?> _distinctIdFor(AuthUser user) async {
-    final db = await getDb();
-    final rows = db.select('SELECT sync_id FROM users WHERE id = ?', [user.id]);
-    if (rows.isEmpty) return null;
-    final syncId = (rows.first['sync_id'] as String?)?.trim();
-    return (syncId == null || syncId.isEmpty) ? null : syncId;
+    var syncId = user.syncId?.trim();
+    if (syncId == null || syncId.isEmpty) {
+      try {
+        final db = await getDb();
+        final rows =
+            db.select('SELECT sync_id FROM users WHERE id = ?', [user.id]);
+        if (rows.isNotEmpty) {
+          syncId = (rows.first['sync_id'] as String?)?.trim();
+        }
+      } catch (_) {}
+    }
+    final stableId =
+        (syncId != null && syncId.isNotEmpty) ? syncId : '${user.id}';
+    return '$_kDistinctIdPrefix$stableId';
   }
 }

@@ -11,6 +11,9 @@ const _storageKey = 'school_tracker_auth';
 class AuthUser {
   final int id;
 
+  /// `users.sync_id`: identificador estable entre equipos.
+  final String? syncId;
+
   /// Identidad visible de la cuenta: `users.username` (el campo «Usuario»).
   /// Si una cuenta vieja no tiene usuario, cae al nombre.
   final String username;
@@ -20,6 +23,7 @@ class AuthUser {
 
   AuthUser({
     required this.id,
+    this.syncId,
     required this.username,
     required this.role,
     this.teacherId,
@@ -342,7 +346,7 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
   if (password.isEmpty) throw Exception('Escribe tu contraseña');
   final d = await getDb();
   final rows = d.select(
-    'SELECT id, name, username, role, password_hash, permissions, is_teacher FROM users '
+    'SELECT id, sync_id, name, username, role, password_hash, permissions, is_teacher FROM users '
     'WHERE (username = ? OR name = ?) AND deleted_at IS NULL LIMIT 1',
     [username, username],
   );
@@ -375,6 +379,7 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
   final role = u['role'] as String;
   return AuthUser(
     id: u['id'] as int,
+    syncId: u['sync_id'] as String?,
     username: (loginName != null && loginName.isNotEmpty)
         ? loginName
         : u['name'] as String,
@@ -392,7 +397,7 @@ Future<AuthUser?> checkAuth() async {
   try {
     final d = await getDb();
     final rows = d.select(
-      'SELECT id, name, username, role, permissions, is_teacher FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, sync_id, name, username, role, permissions, is_teacher FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
       [stored.userId],
     );
     if (rows.isEmpty) {
@@ -410,6 +415,7 @@ Future<AuthUser?> checkAuth() async {
     final loginName = (u['username'] as String?)?.trim();
     return AuthUser(
       id: u['id'] as int,
+      syncId: u['sync_id'] as String?,
       username: (loginName != null && loginName.isNotEmpty)
           ? loginName
           : u['name'] as String,

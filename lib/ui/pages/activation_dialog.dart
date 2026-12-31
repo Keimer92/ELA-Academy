@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/activation_service.dart';
+import '../../services/analytics.dart';
 import '../design/app_dialog.dart';
 import '../design/app_loader.dart';
 import '../design/app_tokens.dart';
@@ -43,6 +44,7 @@ class _ActivationDialogState extends State<ActivationDialog> {
     });
     try {
       final ok = await activateWithKey(_keyCtrl.text);
+      if (ok) Analytics.capture('license_activated');
       if (!mounted) return;
       if (ok) {
         Navigator.of(context).pop(true);

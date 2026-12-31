@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../database/database.dart';
+import 'analytics.dart';
 import 'd1_sync.dart';
 
 class SyncHistoryEntry {
@@ -250,6 +252,17 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
     }
     try {
       final result = await D1SyncEngine().syncNow();
+      Analytics.log(
+        'cloud sync completed',
+        level: result.failed == 0
+            ? PostHogLogSeverity.info
+            : PostHogLogSeverity.warn,
+        attributes: {
+          'pushed_count': result.pushed,
+          'pulled_count': result.pulled,
+          'failed_count': result.failed,
+        },
+      );
       if (!mounted) return;
       _update(state.copyWith(
         syncing: false,
@@ -276,6 +289,12 @@ class SyncStateNotifier extends StateNotifier<SyncState> {
       ));
     } catch (e) {
       debugPrint('[SYNC] ERROR: $e');
+      // Solo el tipo: el mensaje puede traer la URL del worker o datos.
+      Analytics.log(
+        'cloud sync failed',
+        level: PostHogLogSeverity.error,
+        attributes: {'error_type': e.runtimeType.toString()},
+      );
       if (!mounted) return;
       _update(state.copyWith(syncing: false, pending: false, lastError: e.toString()));
       await _recordHistory(SyncHistoryEntry(
