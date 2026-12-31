@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'database/database.dart' show kAppName;
 import 'database/database_provider.dart';
 import 'router/app_router.dart' show appRouterProvider;
+import 'services/analytics.dart';
 import 'services/auth_provider.dart';
 import 'services/error_reporting.dart';
 import 'services/sync_provider.dart';
@@ -41,7 +42,18 @@ class ElaAcademyApp extends ConsumerWidget {
         username: next?.username,
         role: next?.role,
       );
+      Analytics.setUser(
+        id: next?.id,
+        username: next?.username,
+        role: next?.role,
+      );
     });
+    final initialAuth = ref.read(authStateProvider);
+    Analytics.setUser(
+      id: initialAuth?.id,
+      username: initialAuth?.username,
+      role: initialAuth?.role,
+    );
 
     return dbInit.when(
       loading: () => _loadingApp(activeTheme, themeMode, 'Inicializando base de datos...'),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/database.dart';
+import 'analytics.dart';
 
 const _storageKey = 'school_tracker_auth';
 
@@ -372,12 +373,14 @@ Future<AuthUser> login(String username, String password, {bool remember = true})
     );
   }
   final loginName = (u['username'] as String?)?.trim();
+  final role = u['role'] as String;
+  await Analytics.capture('user_logged_in', {'role': role});
   return AuthUser(
     id: u['id'] as int,
     username: (loginName != null && loginName.isNotEmpty)
         ? loginName
         : u['name'] as String,
-    role: u['role'] as String,
+    role: role,
     // El profesor es la propia fila de `users`: su id hace de teacher_id para
     // que las pantallas sigan filtrando estudiantes por profesor.
     teacherId: (u['is_teacher'] as num?) == 1 ? u['id'] as int : null,
@@ -423,5 +426,6 @@ Future<AuthUser?> checkAuth() async {
 }
 
 Future<void> logout() async {
+  await Analytics.capture('user_logged_out');
   await clearStoredAuth();
 }

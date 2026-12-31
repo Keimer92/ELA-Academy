@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../database/database.dart';
+import '../services/analytics.dart';
 import '../services/app_version.dart';
 import '../services/auth_provider.dart';
 import '../services/auth_service.dart';
@@ -80,6 +82,7 @@ class _RouterNotifier extends ChangeNotifier {
 }
 
 final _routerNotifier = _RouterNotifier();
+final _analyticsObserver = PosthogObserver();
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final notifier = _routerNotifier;
@@ -100,6 +103,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: appNavigatorKey,
     refreshListenable: notifier,
     initialLocation: '/welcome',
+    observers: [if (Analytics.isEnabled) _analyticsObserver],
     redirect: (context, state) {
       final authUser = notifier.authUser;
       final uri = state.uri.toString();
@@ -136,32 +140,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/setup',
+        name: 'setup',
         builder: (_, _) => const FirstTimeSetupPage(),
       ),
       GoRoute(
         path: '/cloud-setup',
+        name: 'cloud_setup',
         builder: (_, _) => const CloudSetupPage(),
       ),
       GoRoute(
         path: '/welcome',
+        name: 'welcome',
         builder: (_, _) => const WelcomePage(),
       ),
       GoRoute(
         path: '/login',
+        name: 'login',
         builder: (_, _) => const LoginPage(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
         branches: [
-          StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const HomePage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/payments', builder: (_, state) => PaymentsPage(initialMode: state.uri.queryParameters['mode']))]),
-          StatefulShellBranch(routes: [GoRoute(path: '/attendance', builder: (_, _) => const AttendancePage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/grades', builder: (_, _) => const GradesPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/students', builder: (_, _) => const StudentsPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/members', builder: (_, _) => const MembersPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/levels', builder: (_, _) => const LevelsCoursesPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/settings', builder: (_, _) => const GeneralPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/info', builder: (_, _) => const InfoPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/', name: 'home', builder: (_, _) => const HomePage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/payments', name: 'payments', builder: (_, state) => PaymentsPage(initialMode: state.uri.queryParameters['mode']))]),
+          StatefulShellBranch(routes: [GoRoute(path: '/attendance', name: 'attendance', builder: (_, _) => const AttendancePage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/grades', name: 'grades', builder: (_, _) => const GradesPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/students', name: 'students', builder: (_, _) => const StudentsPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/members', name: 'members', builder: (_, _) => const MembersPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/levels', name: 'levels', builder: (_, _) => const LevelsCoursesPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/settings', name: 'settings', builder: (_, _) => const GeneralPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/info', name: 'info', builder: (_, _) => const InfoPage())]),
         ],
       ),
     ],
