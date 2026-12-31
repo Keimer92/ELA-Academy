@@ -5,8 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/billing_config.dart';
@@ -1545,9 +1547,16 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
     setState(() => _backupBusy = true);
     try {
       final file = await BackupService.exportBackup();
+      Posthog().capture(eventName: 'backup_created');
+      Analytics.log('backup created');
       await _loadBackups();
       _backupSnack('Respaldo creado: ${file.uri.pathSegments.last}');
     } catch (e) {
+      Analytics.log(
+        'backup failed',
+        level: PostHogLogSeverity.error,
+        attributes: {'error_type': e.runtimeType.toString()},
+      );
       _backupSnack('No se pudo crear el respaldo: $e', error: true);
     } finally {
       if (mounted) setState(() => _backupBusy = false);
@@ -1690,6 +1699,27 @@ class _GeneralPageState extends ConsumerState<GeneralPage> {
                     : () async {
                         setDState(() => importing = true);
                         final summary = await BackupService.importTables(inspection.path, selected);
+                        Analytics.log(
+                          'backup import finished',
+                          level: summary.errors > 0
+                              ? PostHogLogSeverity.warn
+                              : PostHogLogSeverity.info,
+                          attributes: {
+                            'table_count': selected.length,
+                            'created_count': summary.created,
+                            'skipped_count': summary.skipped,
+                            'error_count': summary.errors,
+                          },
+                        );
+                        Posthog().capture(
+                          eventName: 'backup_imported',
+                          properties: {
+                            'table_count': selected.length,
+                            'created_count': summary.created,
+                            'skipped_count': summary.skipped,
+                            'error_count': summary.errors,
+                          },
+                        );
                         if (!ctx.mounted) return;
                         Navigator.of(ctx).pop();
                         await Future<void>.delayed(Duration.zero);

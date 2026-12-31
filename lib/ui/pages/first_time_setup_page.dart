@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../../database/database.dart';
 import '../../services/auth_service.dart';
@@ -63,6 +64,7 @@ class _FirstTimeSetupPageState extends State<FirstTimeSetupPage> {
         [name, name, 'Administrador', hash, '[]', newSyncId(), now()],
       );
       afterMutation();
+      Posthog().capture(eventName: 'admin_account_created');
       await login(name, pass);
       if (mounted) context.go('/');
     } catch (e) {

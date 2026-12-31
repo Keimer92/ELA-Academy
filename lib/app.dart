@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -7,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'database/database.dart' show kAppName;
 import 'database/database_provider.dart';
 import 'router/app_router.dart' show appRouterProvider;
+import 'services/analytics.dart';
 import 'services/auth_provider.dart';
 import 'services/error_reporting.dart';
 import 'services/sync_provider.dart';
@@ -41,6 +44,14 @@ class ElaAcademyApp extends ConsumerWidget {
         username: next?.username,
         role: next?.role,
       );
+      unawaited(Analytics.setUser(next));
+    });
+
+    // Arranque sin sesión: `authStateProvider` sigue en null y no notifica.
+    ref.listen(authInitProvider, (_, next) {
+      if (next.hasValue && ref.read(authStateProvider) == null) {
+        unawaited(Analytics.setUser(null));
+      }
     });
 
     return dbInit.when(

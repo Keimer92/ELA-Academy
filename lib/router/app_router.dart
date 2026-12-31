@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../database/database.dart';
+import '../services/analytics.dart';
 import '../services/app_version.dart';
 import '../services/auth_provider.dart';
 import '../services/auth_service.dart';
@@ -98,6 +100,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   final router = GoRouter(
     navigatorKey: appNavigatorKey,
+    observers: [PosthogObserver()],
     refreshListenable: notifier,
     initialLocation: '/welcome',
     redirect: (context, state) {
@@ -197,6 +200,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
+    _trackTabScreen();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ReceiptRenderer.init(Overlay.of(context));
     });
@@ -248,6 +252,23 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (!changed) return;
     ref.read(authStateProvider.notifier).state = fresh;
     await storeAuth(fresh.id, fresh.username, fresh.role);
+  }
+
+  @override
+  void didUpdateWidget(AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.navigationShell.currentIndex !=
+        widget.navigationShell.currentIndex) {
+      _trackTabScreen();
+    }
+  }
+
+  /// Las pestañas del shell no pasan por `PosthogObserver` al volver a ellas.
+  void _trackTabScreen() {
+    final dest = _allDests
+        .where((d) => d.branchIndex == widget.navigationShell.currentIndex)
+        .firstOrNull;
+    if (dest != null) Posthog().screen(screenName: dest.route);
   }
 
   Future<void> _checkUpdatesOnStart() async {
@@ -1574,10 +1595,15 @@ class _AppShellState extends ConsumerState<AppShell> {
     // `login()` del diálogo ya validó la contraseña y guardó la nueva sesión;
     // no llamar a logout() aquí o se borraría la sesión recién guardada.
     ref.read(authStateProvider.notifier).state = newUser;
+    Analytics.captureAfterIdentify(
+      'user_logged_in',
+      properties: {'method': 'account_switch'},
+    );
   }
 
   Future<void> _handleLogout() async {
     await logout();
+    Analytics.captureAfterIdentify('user_logged_out');
     _routerNotifier.markLoggedOut();
     ref.read(authStateProvider.notifier).state = null;
   }

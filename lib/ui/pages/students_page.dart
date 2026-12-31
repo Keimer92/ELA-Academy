@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../../database/database.dart';
+import '../../services/analytics.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/whatsapp_provider.dart';
@@ -302,6 +304,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       cursoId: result['cursoId'],
       status: 'active',
     );
+    Posthog().capture(eventName: 'student_created');
     if (mounted) _showSnack('Estudiante creado');
     await _load();
   }
@@ -861,6 +864,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     for (final s in eligible) {
       await updateStudentStatus(s.id, 'graduated');
     }
+    if (eligible.isNotEmpty) {
+      Posthog().capture(
+        eventName: 'student_status_changed',
+        properties: {'status': 'graduated', 'student_count': eligible.length},
+      );
+    }
     if (!mounted) return;
     _showSnack(pending.isEmpty
         ? '${eligible.length} estudiante(s) graduado(s)'
@@ -900,6 +909,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     for (final s in targets) {
       await updateStudentStatus(s.id, 'inactive');
     }
+    Posthog().capture(
+      eventName: 'student_status_changed',
+      properties: {'status': 'inactive', 'student_count': targets.length},
+    );
     if (!mounted) return;
     _showSnack('${targets.length} estudiante(s) retirado(s)');
     setState(() => _selectedIds.clear());
@@ -915,6 +928,10 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     for (final s in targets) {
       await updateStudentStatus(s.id, 'active');
     }
+    Posthog().capture(
+      eventName: 'student_status_changed',
+      properties: {'status': 'active', 'student_count': targets.length},
+    );
     if (!mounted) return;
     _showSnack('${targets.length} estudiante(s) reactivado(s)');
     setState(() => _selectedIds.clear());
@@ -2198,6 +2215,28 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           .read(whatsAppStateProvider.notifier)
           .notifyPaymentsCreated(waCreatedIds);
     }
+    Analytics.log(
+      'student import finished',
+      level: studentErrors + paymentErrorsCount > 0
+          ? PostHogLogSeverity.warn
+          : PostHogLogSeverity.info,
+      attributes: {
+        'created_count': studentSuccess,
+        'error_count': studentErrors,
+        'skipped_count': skipped,
+        'payment_error_count': paymentErrorsCount,
+      },
+    );
+    Posthog().capture(
+      eventName: 'students_imported',
+      properties: {
+        'created_count': studentSuccess,
+        'error_count': studentErrors,
+        'skipped_count': skipped,
+        'payment_count': paymentSuccess,
+        'payment_error_count': paymentErrorsCount,
+      },
+    );
     _importProcessing = false;
     _importResult = {
       'success': studentSuccess,
