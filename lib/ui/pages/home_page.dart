@@ -75,6 +75,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   int _overdueCount = 0;
   List<_Overdue> _overdue = [];
+  List<StudentAbsenceStat> _absenceRisk = [];
 
   double _monthCollected = 0;
   double _monthExpected = 0;
@@ -293,6 +294,23 @@ class _HomePageState extends ConsumerState<HomePage> {
           ? await getReceiptHistory(limit: _receiptHistoryLimit)
           : const <ReceiptHistoryEntry>[];
 
+      // Estudiantes con ausencias recurrentes en el mes actual, para dar
+      // seguimiento desde el panel.
+      var absenceRisk = <StudentAbsenceStat>[];
+      if (user?.hasPageAccess('attendance') ?? false) {
+        final monthNow = DateTime.now();
+        final mm = monthNow.month.toString().padLeft(2, '0');
+        final lastDay = DateTime(monthNow.year, monthNow.month + 1, 0).day;
+        try {
+          final stats = await getStudentAbsenceStats(
+            from: '${monthNow.year}-$mm-01',
+            to: '${monthNow.year}-$mm-${lastDay.toString().padLeft(2, '0')}',
+            teacherId: isStaff ? teacherId : null,
+          );
+          absenceRisk = stats.where((s) => s.isAtRisk).toList();
+        } catch (_) {}
+      }
+
       if (!mounted) return;
       setState(() {
         _studentCount = students.length;
@@ -304,6 +322,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         _unmarked = unmarked;
         _overdueCount = overdue.length;
         _overdue = overdue;
+        _absenceRisk = absenceRisk;
         _monthCollected = monthCollected;
         _monthExpected = monthExpected;
         _monthPaidCount = monthPaidCount;
@@ -496,6 +515,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       onOpen: canPayments ? () => context.go('/payments') : null,
     );
 
+    final absencePanel = _AbsenceRiskPanel(
+      items: _absenceRisk,
+      onOpen: canAttendance
+          ? () => context.go('/attendance?view=absences')
+          : null,
+    );
+
     final panels = isMobile
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -593,6 +619,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           _buildKpis(context, canPayments: canPayments, canAttendance: canAttendance),
           const SizedBox(height: AppSpace.lg),
           panels,
+          if (canAttendance && _absenceRisk.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.lg),
+            absencePanel,
+          ],
           const SizedBox(height: AppSpace.lg),
           if (canPayments)
             twoColumns(billingPanel, promotePanel)
@@ -1400,6 +1430,96 @@ class _OverduePanel extends StatelessWidget {
                   ),
               ],
             ),
+    );
+  }
+}
+
+class _AbsenceRiskPanel extends StatelessWidget {
+  final List<StudentAbsenceStat> items;
+  final VoidCallback? onOpen;
+
+  const _AbsenceRiskPanel({
+    required this.items,
+    this.onOpen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final shown = items.take(6).toList();
+
+    return _Panel(
+      icon: Icons.warning_amber_rounded,
+      title: 'Inasistencias',
+      subtitle:
+          '${items.length} estudiante${items.length == 1 ? '' : 's'} con $kAbsenceRiskThreshold o más ausencias este mes',
+      actionLabel: 'Ver inasistencias',
+      onAction: onOpen,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                color: cs.outlineVariant.withValues(alpha: 0.35),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm + 1),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          shown[i].name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          [
+                            if ((shown[i].level ?? '').trim().isNotEmpty)
+                              shown[i].level!.trim(),
+                            '${(shown[i].attendanceRate * 100).round()}% asistencia',
+                            if (shown[i].lastAbsentDate != null)
+                              'Última: ${formatDate(shown[i].lastAbsentDate)}',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  AppBadge.danger(
+                    '${shown[i].absent} ausencia${shown[i].absent == 1 ? '' : 's'}',
+                    dense: true,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (items.length > shown.length)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Text(
+                '+${items.length - shown.length} más',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

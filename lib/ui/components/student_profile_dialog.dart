@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../database/database.dart';
 import '../../services/billing_config.dart';
 import '../../utils/date_format.dart';
+import '../design/app_badge.dart';
 import '../design/app_tokens.dart';
 import '../design/app_icons.dart';
 
@@ -742,13 +743,17 @@ class _StudentProfileDialogState extends State<_StudentProfileDialog> {
                 ),
               ),
               const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: Text(
-                  'de asistencia ($total clases)',
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    'de asistencia ($total clases)',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
                 ),
               ),
+              if (absent >= kAbsenceRiskThreshold)
+                const AppBadge.danger('En riesgo', dense: true),
             ],
           ),
           const SizedBox(height: 10),

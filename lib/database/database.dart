@@ -2523,6 +2523,88 @@ Future<void> deleteAttendance(int studentId, String date) async {
   }
 }
 
+/// Desde cuántas ausencias se considera que un estudiante necesita
+/// seguimiento (se muestra como «En riesgo»).
+const int kAbsenceRiskThreshold = 3;
+
+/// Resumen de asistencia por estudiante para un rango de fechas.
+class StudentAbsenceStat {
+  final int studentId;
+  final String name;
+  final String? level;
+  final int? cursoId;
+  final String? cursoName;
+  final int absent;
+  final int excused;
+  final int late;
+  final int present;
+  final String? lastAbsentDate;
+
+  const StudentAbsenceStat({
+    required this.studentId,
+    required this.name,
+    this.level,
+    this.cursoId,
+    this.cursoName,
+    required this.absent,
+    required this.excused,
+    required this.late,
+    required this.present,
+    this.lastAbsentDate,
+  });
+
+  int get total => present + absent + excused + late;
+
+  /// Porcentaje de asistencia (presente o tarde) sobre el total registrado.
+  double get attendanceRate => total == 0 ? 0 : (present + late) / total;
+
+  bool get isAtRisk => absent >= kAbsenceRiskThreshold;
+}
+
+/// Cuenta ausencias, justificadas, tardanzas y presentes por estudiante activo
+/// entre [from] y [to] (fechas `YYYY-MM-DD`). Ordenado por más ausencias.
+Future<List<StudentAbsenceStat>> getStudentAbsenceStats({
+  required String from,
+  required String to,
+  int? teacherId,
+}) async {
+  final d = await getDb();
+  final whereTeacher = teacherId == null ? '' : 'AND s.teacher_id = ? ';
+  final rows = d.select(
+    'SELECT s.id, s.name, s.level, s.curso_id, c.name AS curso_name, '
+    "SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) AS absent_count, "
+    "SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) AS excused_count, "
+    "SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) AS late_count, "
+    "SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) AS present_count, "
+    "MAX(CASE WHEN a.status = 'absent' THEN a.date END) AS last_absent "
+    'FROM student s '
+    'LEFT JOIN attendance a ON a.student_id = s.id '
+    'AND a.deleted_at IS NULL AND a.date >= ? AND a.date <= ? '
+    'LEFT JOIN curso c ON c.id = s.curso_id '
+    'WHERE s.deleted_at IS NULL AND s.status = \'active\' '
+    '$whereTeacher'
+    'GROUP BY s.id, s.name, s.level, s.curso_id, c.name '
+    'ORDER BY absent_count DESC, s.name ASC',
+    [from, to, ?teacherId],
+  );
+  return rows
+      .map(
+        (r) => StudentAbsenceStat(
+          studentId: (r['id'] as num).toInt(),
+          name: (r['name'] as String?) ?? '',
+          level: r['level'] as String?,
+          cursoId: (r['curso_id'] as num?)?.toInt(),
+          cursoName: r['curso_name'] as String?,
+          absent: (r['absent_count'] as num?)?.toInt() ?? 0,
+          excused: (r['excused_count'] as num?)?.toInt() ?? 0,
+          late: (r['late_count'] as num?)?.toInt() ?? 0,
+          present: (r['present_count'] as num?)?.toInt() ?? 0,
+          lastAbsentDate: r['last_absent'] as String?,
+        ),
+      )
+      .toList();
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  CRUD: GRADES
 // ═══════════════════════════════════════════════════════════════

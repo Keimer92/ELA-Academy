@@ -13,6 +13,7 @@ import '../../database/database.dart';
 import '../../services/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/file_saver.dart';
+import '../components/absences_report_dialog.dart';
 import '../components/search_overlay_button.dart';
 import '../design/app_card.dart';
 import '../design/app_control_layout.dart';
@@ -39,6 +40,7 @@ class AttendancePage extends ConsumerStatefulWidget {
 class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBindingObserver {
   bool _reportMode = false;
   bool _loading = true;
+  bool _absencesOpenedFromRoute = false;
   GoRouter? _router;
 
   /// Carrusel de modos en móvil: 0 = Marcar, 1 = Reporte.
@@ -178,11 +180,44 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
   }
 
   void _onRouteChanged() {
-    final loc = _router?.routeInformationProvider.value.uri.toString() ?? '';
-    if (loc.startsWith('/attendance') && !_loading && mounted) {
+    final uri = _router?.routeInformationProvider.value.uri;
+    if (uri == null || !uri.path.startsWith('/attendance')) {
+      _absencesOpenedFromRoute = false;
+      return;
+    }
+    if (uri.queryParameters['view'] == 'absences') {
+      _maybeOpenAbsencesFromRoute();
+    } else {
+      _absencesOpenedFromRoute = false;
+    }
+    if (!_loading && mounted) {
       _resetDefaultTeacherFilter();
       _load();
     }
+  }
+
+  void _openAbsencesReport() {
+    final students = _filteredStudents;
+    if (students.isEmpty) return;
+    showAbsencesReportDialog(context, students: students);
+  }
+
+  /// Abre el reporte cuando se llega desde el panel con
+  /// `/attendance?view=absences` (una sola vez por navegación).
+  void _maybeOpenAbsencesFromRoute() {
+    if (!mounted || _loading) return;
+    final uri = _router?.routeInformationProvider.value.uri;
+    if (uri == null ||
+        !uri.path.startsWith('/attendance') ||
+        uri.queryParameters['view'] != 'absences') {
+      _absencesOpenedFromRoute = false;
+      return;
+    }
+    if (_absencesOpenedFromRoute) return;
+    _absencesOpenedFromRoute = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openAbsencesReport();
+    });
   }
 
   /// Un profesor con rol admin vuelve a su propio profesor al entrar en la
@@ -310,9 +345,17 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
           _dirtyIds.clear();
           _loading = false;
         });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeOpenAbsencesFromRoute();
+        });
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeOpenAbsencesFromRoute();
+        });
+      }
     }
   }
 
@@ -480,6 +523,21 @@ class _AttendancePageState extends ConsumerState<AttendancePage> with WidgetsBin
                 ? 'Reporte · ${_monthNames[_reportMonthInt - 1]} $_reportYearInt'
                 : 'Sábado ${formatDate(_selectedDate)}',
             icon: Icons.fact_check_outlined,
+            actions: [
+              OutlinedButton.icon(
+                onPressed: filtered.isEmpty ? null : _openAbsencesReport,
+                icon: const AppIcon(Icons.warning_amber_rounded, size: 16),
+                label: const Text(
+                  'Inasistencias',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(0, AppControlMetrics.pillHeight),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ],
             padding: const EdgeInsets.only(bottom: AppSpace.md),
           ),
           if (isMobile)
@@ -1205,8 +1263,16 @@ Future<void> _printReport() async {
 
     final rows = <List<String>>[
       for (final s in students)
-        [s.name, ...saturdays.map((d) => mark(d, s.id))],
-      ['Total P/A/J', ...totals],
+        [
+          s.name,
+          ...saturdays.map((d) => mark(d, s.id)),
+          '${saturdays.where((d) => mark(d, s.id) == 'A').length}',
+        ],
+      [
+        'Total P/A/J',
+        ...totals,
+        '${students.fold<int>(0, (sum, s) => sum + saturdays.where((d) => mark(d, s.id) == 'A').length)}',
+      ],
     ];
 
     final doc = pw.Document();
@@ -1222,7 +1288,7 @@ Future<void> _printReport() async {
               style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['Estudiante', ...dayHeaders],
+            headers: ['Estudiante', ...dayHeaders, 'Faltas'],
             data: rows,
             border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
@@ -1232,15 +1298,17 @@ Future<void> _printReport() async {
             headerAlignment: pw.Alignment.centerLeft,
             cellAlignments: {
               0: pw.Alignment.centerLeft,
-              for (var i = 1; i <= saturdays.length; i++) i: pw.Alignment.center,
+              for (var i = 1; i <= saturdays.length + 1; i++) i: pw.Alignment.center,
             },
             columnWidths: {
               0: const pw.FlexColumnWidth(3),
               for (var i = 1; i <= saturdays.length; i++) i: const pw.FlexColumnWidth(1),
+              saturdays.length + 1: const pw.FlexColumnWidth(1),
             },
           ),
           pw.SizedBox(height: 8),
-          pw.Text('P = presente · A = ausente · J = justificado · - = sin registrar',
+          pw.Text(
+              'P = presente · A = ausente · J = justificado · - = sin registrar · Faltas = ausencias del mes',
               style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
         ],
       ),
@@ -1370,7 +1438,28 @@ Future<void> _printReport() async {
                                 : Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10)),
                           );
                         }),
+                        DataColumn(
+                          label: SizedBox(
+                            width: 48,
+                            child: Text(
+                              'Faltas',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                        ),
                       ];
+                      final totalAbsences = filtered.fold<int>(
+                        0,
+                        (sum, s) =>
+                            sum +
+                            saturdays
+                                .where((d) => satMap[d]?[s.id] == 'absent')
+                                .length,
+                      );
                       final summaryRow = DataRow(
                         cells: [
                           DataCell(SizedBox(
@@ -1383,9 +1472,24 @@ Future<void> _printReport() async {
                             '${t.present}/${t.absent}/${t.excused}',
                             style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
                           ))),
+                          DataCell(SizedBox(
+                            width: 48,
+                            child: Text(
+                              '$totalAbsences',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          )),
                         ],
                       );
                       final studentRows = filtered.map((s) {
+                        final rowColors = AppColors.of(context);
+                        final absentCount = saturdays
+                            .where((d) => satMap[d]?[s.id] == 'absent')
+                            .length;
                         return DataRow(
                           cells: [
                             DataCell(SizedBox(
@@ -1429,6 +1533,23 @@ Future<void> _printReport() async {
                                 ),
                               );
                             }),
+                            DataCell(SizedBox(
+                              width: 48,
+                              child: Center(
+                                child: Text(
+                                  '$absentCount',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: absentCount >= kAbsenceRiskThreshold
+                                        ? rowColors.danger
+                                        : absentCount > 0
+                                            ? rowColors.warning
+                                            : theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            )),
                           ],
                         );
                       }).toList();
